@@ -47,7 +47,7 @@ def artifacts_ready(target):
     if not p.exists() or not Path("rs_leadership_data.js").exists():return False
     try:
         x=json.loads(p.read_text(encoding="utf8").split("=",1)[1].strip().rstrip(";"))
-        return x.get("latest")==target and x.get("dataFreshness",{}).get("verified") and any(b.get("date")==target and b.get("source")=="Early Catch-Up" and b.get("context",{}).get("discoveryVersion")==1 and b.get("context",{}).get("dataFreshness",{}).get("verified") for b in x.get("books",[]))
+        return x.get("latest")==target and x.get("dataFreshness",{}).get("verified") and any(b.get("date")==target and b.get("source")=="Early Catch-Up" and b.get("context",{}).get("discoveryVersion")==2 and b.get("context",{}).get("dataFreshness",{}).get("verified") for b in x.get("books",[]))
     except (ValueError,IndexError,OSError):return False
 
 def run(args):
