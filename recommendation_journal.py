@@ -157,7 +157,7 @@ def archive_path(d,source):
     # Preserve the old V27 snapshot even on the deployment day.
     if source=="Rotation":name+="_v9"
     if source=="Smart Shortlist":name+="_v1"
-    if source=="Early Catch-Up":name+="_v1"
+    if source=="Early Catch-Up":name+="_v2"
     return ROOT/d/(name+".json")
 
 def capture(d,source,result,close,now,asof=None):
@@ -261,12 +261,12 @@ def update(cache=None,rs_data=None,now=None):
                 return chosen,{**context,"shortlistVersion":1,"maxIdeas":5,"maxSector":2,"candidateCount":len(rows),"dataFreshness":quality}
             def discovery():
                 raw=read_js("sector_catchup_data.js","SECTOR_CATCHUP_DATA")
-                if not raw or raw.get("discoveryVersion")!=1 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=eligible:return None
+                if not raw or raw.get("discoveryVersion")!=2 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=eligible:return None
                 snap=raw.get("dates",{}).get(d)
                 if snap is None:return None
                 macro=macro_snapshot(d,read_js("macro_data.js","MACRO_DATA"))
                 chosen=select_discovery(snap["rows"],snap["regime"],lambda sec:macro_details(sec,macro),allowed=eligible,fresh_names=fresh_names,eligible_sectors={s:sectors[s] for s in eligible if s in sectors})
-                return chosen,{"discoveryVersion":1,"regime":snap["regime"],"macro":macro,"dataFreshness":quality,"maxIdeas":5,"maxSector":2}
+                return chosen,{"discoveryVersion":2,"regime":snap["regime"],"macro":macro,"dataFreshness":quality,"maxIdeas":5,"maxSector":2}
             makers={
                 "Early Catch-Up":discovery,
                 "Smart Shortlist":shortlist,
