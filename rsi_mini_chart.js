@@ -335,6 +335,11 @@ const rsiMiniChart = (() => {
       return;
     }
   });
+  document.addEventListener('sectorrs:open-watchlist-chart',e=>{
+    const d=e.detail||{};
+    const list=unique((Array.isArray(d.list)?d.list:[]).filter(r=>r&&/^[A-Z0-9&_.-]+$/.test(r.symbol)&&stockEligibility.allowed(r.symbol)));
+    if(list.some(r=>r.symbol===d.symbol))open(list,d.symbol,'My Watchlist · Latest',d.trigger,d.date);
+  });
   function openRow(row,trigger){
     const body=row?.closest('tbody'),cfg=stockLists[body?.id];
     if(!cfg)return false;
