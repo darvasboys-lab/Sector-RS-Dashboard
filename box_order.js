@@ -34,6 +34,26 @@ const dashboardBoxOrder = (() => {
       order.forEach(id=>{const node=nodes.get(id);node.classList.toggle('box-order-half',paired&&mini(id));host.append(node);});
     }
     apply();
+    // Top section shortcuts navigate rather than accidentally collapsing an
+    // already-open panel. Existing in-panel Collapse buttons still work.
+    const shortcuts={'My Watchlist':'sectorRsWatchlist','20 EMA Smart':'ema20SmartPanel','Clean RSI Cross':'cleanRsiPanel','10 EMA Riders':'trendRidersPanel','Resilient Leaders':'resilientPanel','Sector Catch-Up':'sectorCatchupPanel','Market Suggestions':'marketSuggestionsPanel','Strategy Research Lab':'strategyLabPanel','Journal':'recommendationJournalPanel'};
+    function targetFor(btn){return nodes.get(btn.getAttribute('aria-controls'))||nodes.get(shortcuts[btn.textContent.trim().replace(/\s*[▸▾]\s*$/,'')]);}
+    function jump(node){
+      requestAnimationFrame(()=>{if(!node.hidden){
+        node.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+      }});
+    }
+    for(const btn of bar.querySelectorAll('button')){
+      const node=targetFor(btn);if(!node)continue;
+      btn.title='Open and scroll to '+labels[node.id];
+      node.style.scrollMarginTop='16px';
+    }
+    bar.addEventListener('click',e=>{
+      const btn=e.target.closest('button');if(!btn||!bar.contains(btn))return;
+      const node=targetFor(btn);if(!node)return;
+      if(!node.hidden){e.preventDefault();e.stopImmediatePropagation();}
+      jump(node);
+    },true);
     const button=document.createElement('button');button.type='button';button.textContent='⚙ Box Order';bar.insertBefore(button,document.getElementById('hint'));
     const dialog=document.createElement('dialog');dialog.id='boxOrderDialog';
     dialog.innerHTML='<div class="mini-hdr"><h3>Arrange dashboard boxes</h3><button id="boxOrderDone" style="margin-left:auto">Done</button></div><div class="sub">Drag rows or use ↑ / ↓. Changes apply immediately and are saved in this browser. The sector rankings and stock detail stay together.</div><div id="boxOrderList"></div><div class="mini-hdr" style="margin-top:12px"><button id="boxOrderReset">Reset default order</button><span id="boxOrderStatus" class="sub" style="margin:0" aria-live="polite"></span></div>';
