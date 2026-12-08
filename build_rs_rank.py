@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 from rsi_chart_data import pack_rsi_charts
+from ema20_history import pack_ema20_history
 START_DATE = "2017-01-01"
 SNAPSHOT_STEP = 5
 DAILY_DAYS = 500          # ~2 full years of daily data (increase to 1000 for ~4 yrs)
@@ -255,6 +256,10 @@ output["rsi_charts"] = pack_rsi_charts(
     rsi50, rsi50_ema23,
     avg_gain50.notna() & avg_loss50.notna() & close.notna(),
     rs_rank.index[all_idxs[0]], rs_rank.index[all_idxs[-1]]
+)
+print("Packing 20 EMA historical run-up events...")
+output["ema20_history"] = pack_ema20_history(
+    close, high, cross_20, df_map.set_index("Symbol")["Sector"].to_dict()
 )
 # Preserve the old usable dashboard data if generation fails before completion.
 with open("rs_leadership_data.js.tmp", "w", encoding="utf-8") as f:
