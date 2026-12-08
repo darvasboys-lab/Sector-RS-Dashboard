@@ -26,7 +26,7 @@ def prepare(cache):
     nh=h>k1.shift(1)
     confirm=nh.shift(3,fill_value=False)&~nh.shift(2,fill_value=False)&~nh.shift(1,fill_value=False)&~nh&(k3<k2)
     top=h.shift(3).where(confirm).ffill()
-    op=cache.get("open",pd.DataFrame(index=c.index,columns=c.columns,dtype=float)).reindex_like(c)
+    op=(cache["open"].reindex_like(c) if isinstance(cache.get("open"),pd.DataFrame) else pd.DataFrame(index=c.index,columns=c.columns,dtype=float))
     op=op.where(valid & np.isfinite(op) & (op>=l) & (op<=h))
     return c.index,c.columns,[c.where(valid),h.where(valid),l.where(valid),
         e10.where(valid),e20.where(valid),top.where(valid),op]
@@ -60,6 +60,8 @@ def write_price_charts(cache):
     old=sorted((p for p in ROOT.iterdir() if p.is_dir() and re.fullmatch(r"g[0-9a-f]{32}",p.name) and p!=folder),key=lambda p:p.stat().st_mtime,reverse=True)
     for p in old[1:]:shutil.rmtree(p,ignore_errors=True)
     print("Price charts:",len(index["symbols"]),"stocks through",index["latest_cache_date"],flush=True)
+    print("Index file:",INDEX.resolve(),flush=True)
+    print("Opening-price coverage (last 6 months):",int(frames[-1].loc[dates>=dates[-1]-pd.DateOffset(months=6)].notna().sum().sum()),"genuine opens; missing opens use HLC bars.",flush=True)
 
 def backfill_open(path="prices_hlc.pkl"):
     """Backfill recent genuine adjusted opens only where cached HLC matches.
@@ -70,7 +72,7 @@ def backfill_open(path="prices_hlc.pkl"):
     cache=pd.read_pickle(path)
     c=cache["close"]
     h=cache["high"].reindex_like(c);l=cache["low"].reindex_like(c)
-    op=cache.get("open",pd.DataFrame(index=c.index,columns=c.columns,dtype=float)).reindex_like(c)
+    op=(cache["open"].reindex_like(c) if isinstance(cache.get("open"),pd.DataFrame) else pd.DataFrame(index=c.index,columns=c.columns,dtype=float))
     names,_=read_eligible()
     start=c.index.max()-pd.DateOffset(months=6)
     days=c.index[c.index>=start]
