@@ -267,7 +267,7 @@ const rsiMiniChart = (() => {
     if(!body)return;
     const list=body.id==='mwBody'?watchlist():rows(body.id);
     const symbol=(row.cells[1].querySelector('strong')?.textContent || row.cells[1].firstChild?.textContent || '').trim();
-    open(list,symbol,body.id==='mwBody'?'My Watchlist':'Sector stocks',btn);
+    open(list,symbol,body.id==='mwBody'?'My Watchlist':body.id==='cleanRsiBody'?'Clean RSI Crossovers':'Sector stocks',btn);
   });
   document.addEventListener('DOMContentLoaded',()=>{
     const copy=document.getElementById('mwCopy');
@@ -281,4 +281,106 @@ const rsiMiniChart = (() => {
     };
     copy.after(review);
   });
+})();
+
+
+/* Pattern 1: clean bullish RSI50 / EMA23 crossover. No future bars used. */
+const cleanRsiScanner = (() => {
+  function evaluate(gaps, end, lookback=20, maxAge=3, tolerance=0.5, maxTouches=1) {
+    if(!Number.isFinite(gaps[end]) || gaps[end]<=0)return null;
+    // Ignore exact equality for sign transitions, but count it in touch episodes.
+    let cross=-1, previous=0;
+    const searchStart=Math.max(0,end-maxAge-lookback-1);
+    for(let i=searchStart;i<=end;i++){
+      const v=gaps[i];
+      if(!Number.isFinite(v)){previous=0;continue;}
+      const sign=Math.sign(v);
+      if(!sign)continue;
+      if(previous<0&&sign>0)cross=i;
+      previous=sign;
+    }
+    if(cross<0||end-cross>maxAge||cross-lookback<0)return null;
+    const start=cross-lookback;
+    const segment=gaps.slice(start,end+1);
+    if(segment.some(v=>!Number.isFinite(v)))return null;
+    let transitions=0, lastSign=0, touches=0, inTouch=false;
+    for(let i=start;i<=end;i++){
+      const v=gaps[i], sign=Math.sign(v);
+      if(sign&&lastSign&&sign!==lastSign)transitions++;
+      if(sign)lastSign=sign;
+      // Exclude the immediate crossover zone (one bar either side).
+      const touching=Math.abs(i-cross)>1&&Math.abs(v)<=tolerance;
+      if(touching&&!inTouch)touches++;
+      inTouch=touching;
+    }
+    if(transitions!==1||gaps[start]>=0||touches>maxTouches)return null;
+    // Prefer a steadily narrowing gap on approach; quantized noise <=0.1 is ignored.
+    let reversals=0;
+    for(let i=Math.max(start+1,cross-5);i<=cross;i++){
+      if(gaps[i]<gaps[i-1]-0.100001)reversals++;
+    }
+    return {cross,age:end-cross,touches,reversals,gap:gaps[end]};
+  }
+  function scan(raw, date, cfg, universe=null) {
+    const end=raw.dates.indexOf(date), rows=[];
+    if(end<0)return rows;
+    const start=Math.max(0,end-cfg.lookback-cfg.maxAge-1);
+    for(const [symbol,encoded] of Object.entries(raw.series)){
+      if(universe&&!universe.has(symbol))continue;
+      try {
+        const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+        if(bytes.length!==raw.dates.length*4)continue;
+        const view=new DataView(bytes.buffer),gaps=new Array(end-start+1);
+        for(let i=start;i<=end;i++){
+          const a=view.getUint16(i*4,true), b=view.getUint16(i*4+2,true);
+          gaps[i-start]=a<=1000&&b<=1000?(a-b)/10:NaN;
+        }
+        const found=evaluate(gaps,end-start,cfg.lookback,cfg.maxAge,cfg.tolerance,cfg.maxTouches);
+        if(found)rows.push({symbol,...found,crossDate:raw.dates[start+found.cross]});
+      }catch(_){/* malformed individual series must not break the scanner */}
+    }
+    rows.sort((a,b)=>a.touches-b.touches||a.reversals-b.reversals||a.age-b.age||a.symbol.localeCompare(b.symbol));
+    return rows;
+  }
+  function mount(){
+    const hint=document.getElementById('hint');
+    if(!hint)return;
+    const toggle=document.createElement('button');
+    toggle.type='button';toggle.className='primary';toggle.textContent='Clean RSI Cross ▸';
+    hint.before(toggle);
+    const panel=document.createElement('section');
+    panel.id='cleanRsiPanel';panel.className='card';panel.hidden=true;panel.style.marginBottom='14px';
+    panel.innerHTML='<div class="mini-hdr"><h3 style="font-size:16px">RSI Pattern 1 · Clean Bullish Crossover</h3><button id="cleanRsiCopy" class="primary" style="margin-left:auto">Copy TV</button><button id="cleanRsiCollapse">Collapse</button></div><div class="mini-hdr"><label>Cross within <select id="cleanRsiAge"><option value="0">Today</option><option value="1">1 session</option><option value="3" selected>3 sessions</option><option value="5">5 sessions</option></select></label><label>Clean history <select id="cleanRsiLookback"><option value="10">10 bars</option><option value="20" selected>20 bars</option><option value="30">30 bars</option><option value="40">40 bars</option></select></label><label>Extra touches ≤ <select id="cleanRsiTouches"><option value="0">0 · Strict</option><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select></label><label>Touch distance <select id="cleanRsiTolerance"><option value="0.3">0.3 RSI</option><option value="0.5" selected>0.5 RSI</option><option value="1">1.0 RSI</option></select></label><label>Universe <select id="cleanRsiUniverse"><option value="all">All stocks</option><option value="watch">My Watchlist</option></select></label><button id="cleanRsiScan" type="button">Scan</button></div><div id="cleanRsiInfo" class="sub" aria-live="polite"></div><div style="max-height:500px;overflow:auto"><table><thead><tr><th>#</th><th>Stock / RSI chart</th><th>RS</th><th>Cross date</th><th>Sessions ago</th><th>Extra touches</th><th>Approach reversals</th><th>RSI − EMA</th><th>Chart</th></tr></thead><tbody id="cleanRsiBody"></tbody></table></div><div class="sub" style="margin:10px 0 0">One bullish sign change from below to above, no other crossing during the selected pre-cross window or since the cross. Touches are separate near-EMA episodes outside the immediate crossover zone (±1 session). Ranked by fewest touches, fewest approach reversals, then newest signal. Pattern match only; not a measured return forecast.</div>';
+    document.getElementById('actionBar').after(panel);
+    const el=id=>document.getElementById(id);
+    let visible=[];
+    const add=(tr,txt)=>{const td=tr.insertCell();td.textContent=txt;return td};
+    function render(){
+      const raw=window.RS_DATA?.rsi_charts,date=document.getElementById('dateSelect').value;
+      const body=el('cleanRsiBody');body.replaceChildren();visible=[];
+      if(!raw||raw.version!==1){el('cleanRsiInfo').textContent='RSI history is unavailable. Rebuild data using the existing cache.';el('cleanRsiCopy').textContent='Copy TV (0)';return;}
+      const cfg={lookback:Number(el('cleanRsiLookback').value),maxAge:Number(el('cleanRsiAge').value),maxTouches:Number(el('cleanRsiTouches').value),tolerance:Number(el('cleanRsiTolerance').value)};
+      const universe=el('cleanRsiUniverse').value==='watch'?new Set((el('mwInput')?.value||'').toUpperCase().split(/[\s,;]+/).map(s=>s.replace(/^NSE:/,'').replace(/\.NS$/,'' )).filter(Boolean)):null;
+      visible=scan(raw,date,cfg,universe);
+      const rs=new Map((window.RS_DATA.snapshots?.[date]||[]).flatMap(sec=>(sec[6]||[]).map(st=>[st[0],st[1]])));
+      el('cleanRsiInfo').textContent=date+' · '+visible.length+' matches · '+(universe?universe.size+' watchlist symbols':Object.keys(raw.series).length+' cached stocks')+' · Cleanest first';
+      el('cleanRsiCopy').textContent='Copy TV ('+visible.length+')';
+      for(const [i,r] of visible.entries()){
+        const tr=body.insertRow();add(tr,i+1);
+        const td=tr.insertCell(),name=document.createElement('strong');name.textContent=r.symbol;td.append(name);td.insertAdjacentHTML('beforeend',rsiMiniChart(r.symbol,date));
+        add(tr,rs.has(r.symbol)?rs.get(r.symbol).toFixed(1):'—');
+        add(tr,r.crossDate);add(tr,r.age);add(tr,r.touches);add(tr,r.reversals);add(tr,'+'+r.gap.toFixed(1));
+        const tv=document.createElement('a');tv.className='tv-btn';tv.target='_blank';tv.rel='noopener noreferrer';tv.textContent='TV ↗';tv.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+r.symbol);add(tr,'').append(tv);
+      }
+      if(!visible.length){const td=body.insertRow().insertCell();td.colSpan=9;td.textContent='No matches on this replay date. Try more sessions, fewer clean-history bars, or allow an extra touch.';}
+    }
+    function setOpen(open){panel.hidden=!open;toggle.textContent=open?'Clean RSI Cross ▾':'Clean RSI Cross ▸';toggle.setAttribute('aria-expanded',String(open));if(open)render();}
+    toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>setOpen(panel.hidden);el('cleanRsiCollapse').onclick=()=>setOpen(false);
+    ['cleanRsiAge','cleanRsiLookback','cleanRsiTouches','cleanRsiTolerance','cleanRsiUniverse'].forEach(id=>el(id).onchange=render);
+    el('cleanRsiScan').onclick=render;
+    el('cleanRsiCopy').onclick=async()=>{const txt=visible.map(r=>'NSE:'+r.symbol).join(',');if(!txt)return;try{await navigator.clipboard.writeText(txt);el('cleanRsiCopy').textContent='Copied '+visible.length;}catch(_){window.prompt('Copy TradingView symbols',txt);}};
+    const before=renderDate;renderDate=function(...args){const out=before.apply(this,args);if(!panel.hidden)render();return out;};
+  }
+  document.addEventListener('DOMContentLoaded',mount);
+  return {evaluate,scan};
 })();
