@@ -167,6 +167,8 @@ def main():
         raise SystemExit("Incomplete circuit history (" + ", ".join(failed) + "); saved successful reports, retained previous eligibility file. Rerun to resume.")
     screen = make_screen([reports[d] for d in required], symbols)
     atomic_json(OUTPUT, screen, "window.ELIGIBILITY_DATA=", ";")
+    from eligible_breadth import write_breadth
+    write_breadth(price)
     eligible = sum(cap is not None and cap >= MIN_CAP_CR and hits <= MAX_HITS for cap, hits in screen["items"].values())
     print(f"Eligibility ready: {eligible}/{len(symbols)} stocks, report date {screen['asof']}.", flush=True)
 
