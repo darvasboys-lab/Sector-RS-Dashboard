@@ -6,6 +6,8 @@ import pandas as pd
 import yfinance as yf
 from rsi_chart_data import pack_rsi_charts
 from ema20_history import pack_ema20_history
+from yahoo_refresh import refresh_cache
+from datetime import datetime, timezone
 START_DATE = "2017-01-01"
 SNAPSHOT_STEP = 5
 DAILY_DAYS = 500          # ~2 full years of daily data (increase to 1000 for ~4 yrs)
@@ -18,11 +20,18 @@ sector_to_stocks = df_map.groupby("Sector")["Symbol"].apply(list).to_dict()
 all_symbols = sorted(df_map["Symbol"].unique())
 tickers = [f"{s}.NS" for s in all_symbols]
 loaded = False
-if "--cache" in sys.argv and os.path.exists(CACHE_FILE):
+refresh_meta = None
+if "--refresh" in sys.argv and os.path.exists(CACHE_FILE):
+    cached = refresh_cache(CACHE_FILE, all_symbols, START_DATE)
+    close, high, low = cached["close"], cached["high"], cached["low"]
+    refresh_meta = cached["refresh_meta"]
+    loaded = True
+elif "--cache" in sys.argv and os.path.exists(CACHE_FILE):
     cached = pd.read_pickle(CACHE_FILE)
     if "low" in cached:
         print(f"Loading cached Close+High+Low from {CACHE_FILE}...")
         close, high, low = cached["close"], cached["high"], cached["low"]
+        refresh_meta = cached.get("refresh_meta")
         loaded = True
 if not loaded:
     print(f"Downloading {len(tickers)} stocks (Close + High + Low) across {len(sector_to_stocks)} sectors...")
@@ -52,7 +61,12 @@ if not loaded:
     close.columns = [c.replace(".NS", "") for c in close.columns]
     high.columns = [c.replace(".NS", "") for c in high.columns]
     low.columns = [c.replace(".NS", "") for c in low.columns]
-    pd.to_pickle({"close": close, "high": high, "low": low}, CACHE_FILE)
+    latest_received = close.index.max()
+    refresh_meta = {"source": "Yahoo Finance", "fetched_at": datetime.now(timezone.utc).isoformat(),
+                    "latest_received_date": latest_received.strftime("%Y-%m-%d"),
+                    "updated": int(close.notna().any(axis=0).sum()),
+                    "latest_date_count": None, "requested": len(all_symbols)}
+    pd.to_pickle({"close": close, "high": high, "low": low, "refresh_meta": refresh_meta}, CACHE_FILE)
     print(f"Saved Close+High+Low cache to {CACHE_FILE}.")
 # Stock-level EMAs
 ema10 = close.ewm(span=10, adjust=False).mean()
@@ -163,6 +177,7 @@ for i in all_idxs:
     dt_t5 = rs_rank.index[i - 5]
     dt_str = dt_t0.strftime("%Y-%m-%d")
     t5_str = dt_t5.strftime("%Y-%m-%d")
+    close_t0 = close.loc[dt_t0]
     row_t0 = rs_rank.iloc[i]
     row_t5 = rs_rank.iloc[i - 5]
     dist_t0 = stock_dist20.loc[dt_t0]
@@ -234,7 +249,7 @@ for i in all_idxs:
                 fb_count += 1
             db_v = int(db_t0[s]) if (s in db_t0.index and pd.notna(db_t0[s]) and db_t0[s] <= 30) else -1
             pr_d = {k: [round(float(pv), 1), round(float(rv), 1)] for k, pv, rv in (("3", _p3.get(s), _r3.get(s)), ("5", _p5.get(s), _r5.get(s)), ("10", _p10.get(s), _r10.get(s))) if pd.notna(pv) and pd.notna(rv) and abs(float(pv)) <= 4.0 and float(rv) >= 3.0}
-            stock_list.append([s, round(v0, 1), round(v5, 1), round(e20, 1), round(e10, 1), round(r14, 1), flags, db_v, pr_d if pr_d else None])
+            stock_list.append([s, round(v0, 1), round(v5, 1), round(e20, 1), round(e10, 1), round(r14, 1), flags, db_v, pr_d if pr_d else None, round(float(close_t0[s]), 2) if pd.notna(close_t0[s]) else None])
         stock_list.sort(key=lambda x: x[1], reverse=True)
         sflags = (1 if fresh_cross else 0) | (2 if sec_fb else 0)
         sec_rs_arr = [
@@ -250,6 +265,7 @@ for i in all_idxs:
     if i in daily_set:
         output["daily_dates"].append([dt_str, t5_str])
     output["snapshots"][dt_str] = sectors_data
+output["price_meta"] = {"source": "Yahoo Finance", "latest_cache_date": close.index.max().strftime("%Y-%m-%d"), "refresh": refresh_meta}
 # Keep one compact daily series per symbol instead of duplicating it in every snapshot.
 print("Packing RSI50 / EMA23 chart history...")
 output["rsi_charts"] = pack_rsi_charts(

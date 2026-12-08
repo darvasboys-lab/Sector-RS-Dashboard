@@ -64,14 +64,14 @@ const ema20Smart = (() => {
       const asof=raw.dates.indexOf(selected);
       const target=Number(el('e20Target').value),window=Number(el('e20Window').value),min=Number(el('e20Min').value);
       const result=scan(raw,asof,window,target,min,el('e20Sort').value);
-      const rs=new Map(currentSectors.flatMap(sec=>sec.stocks.map(st=>[st.symbol,st.t0])));
+      const rs=new Map(currentSectors.flatMap(sec=>sec.stocks.map(st=>[st.symbol,st])));
       visible=result.rows;
       el('e20Info').textContent=selected+' · '+result.count+' bullish daily EMA20 crosses · '+visible.length+' meet history filter · Cache since '+raw.dates[0]+(asof<0?' · Date not available':'');
       el('e20Copy').textContent='Copy TV ('+visible.length+')';
       visible.forEach((r,i)=>{
         const tr=body.insertRow();cell(tr,i+1);
         const stock=cell(tr,r.symbol);const sec=document.createElement('div');sec.className='sub';sec.style.margin='2px 0';sec.textContent=r.sector;stock.append(sec);
-        cell(tr,rs.has(r.symbol)?rs.get(r.symbol).toFixed(1):'—');
+        const match=rs.get(r.symbol);if(Number.isFinite(match?.price)){const price=document.createElement('div');price.className='snapshot-price';price.textContent='₹'+match.price.toFixed(2);stock.append(price);}cell(tr,match?match.t0.toFixed(1):'—');
         cell(tr,r.total);cell(tr,r.n);cell(tr,r.wins,'up');cell(tr,pct(r.rate),r.rate===null?'':r.rate>=70?'up':r.rate<40?'dn':'');
         cell(tr,pct(r.median));cell(tr,pct(r.best));cell(tr,r.pending+' / '+r.missing);
         const history=document.createElement('button');history.type='button';history.textContent='View';history.onclick=()=>showDetail(r.symbol);cell(tr,'').append(history);

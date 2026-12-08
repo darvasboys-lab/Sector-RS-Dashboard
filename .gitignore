@@ -17,3 +17,4 @@ __pycache__/
 .env.*
 *.log
 rs_leadership_data.js.tmp
+prices_hlc.pkl.tmp
