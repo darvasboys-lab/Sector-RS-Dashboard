@@ -20,12 +20,12 @@ const recommendationJournal=(()=>{
     const panel=document.createElement('section');
     panel.id='recommendationJournalPanel';panel.className='card';panel.hidden=true;panel.style.marginBottom='14px';
     panel.innerHTML='<div class="mini-hdr"><h3>Recommendation Journal · since 08 Dec 2026</h3><button id="rjExport" class="primary" style="margin-left:auto">Export CSV</button><button id="rjClose">Collapse</button></div>'+
-      '<div class="mini-hdr"><label>Signal date <select id="rjDate"></select></label><label>Source <select id="rjSource"></select></label><label>Status <select id="rjState"><option value="">All</option><option>Qualified</option><option>Trigger</option><option>Watch</option><option>Screen</option></select></label><label><input id="rjFull" type="checkbox"> Full performance</label></div>'+
+      '<div class="mini-hdr"><label>Signal date <select id="rjDate"></select></label><label>Source <select id="rjSource"></select></label><label>Status <select id="rjState"><option value="">All</option><option>Qualified</option><option>Trigger</option><option>Watch</option><option>Independent</option><option>Screen</option></select></label><label>Rotation version <select id="rjVersion"><option value="">All versions</option><option value="8" selected>New confirmed-sector (V27.2)</option><option value="7">Legacy V27</option></select></label><label><input id="rjFull" type="checkbox"> Full performance</label></div>'+
       '<div id="rjSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"></div><div class="sub" id="rjInfo"></div><div style="max-height:560px;overflow:auto;margin:8px 0"><table id="rjTable"><thead><tr>'+
       ['Date / source','Stock / setup','Signal ₹','Latest ₹','Since signal','5D','10D','Peak close gain','Model status','Model return'].map(h=>'<th>'+h+'</th>').join('')+
       ['1D','3D','20D','Worst close return','First EMA20 exit','Modeled entry / exit'].map(h=>'<th class="rj-extra">'+h+'</th>').join('')+
       '<th>Details</th></tr></thead><tbody id="rjBody"></tbody></table></div>'+
-      '<details><summary>Daily archive coverage and calculation rules</summary><div id="rjCoverage" class="sub"></div><p class="sub">First saved default list per source and date; original JSON files in recommendation_journal/ never overwritten. Zero matches are recorded, unavailable sources are not fabricated. No replay backfill. Late captures retain actual recording timestamp. Signal returns use adjusted daily closes, not actual broker P&amp;L. Peak/worst include zero baseline; no intraday highs/lows. 1/3/5/10/20D count subsequent cached market sessions. Revised price history is flagged. Model: Rotation / Master only, next-session close entry; pending trigger must be met; risk 0.5–3% / 0.5–5%, remaining R/R ≥2 / ≥1.5; exit on close below EMA20 or structural stop/target, or after 10 / 20 held sessions. No costs or portfolio sizing. Hypothetical close-reference results, not actual trades. Repeated stocks across lists/dates are distinct signals. Averages are signal-level, not portfolio returns.</p></details>';
+      '<details><summary>Daily archive coverage and calculation rules</summary><div id="rjCoverage" class="sub"></div><p class="sub">First saved list per source and date (rotation version separately); new rotation stores qualified, awaiting entry and independent leaders in separate states. Legacy archives are retained; new-version view excludes legacy rotation by default. original JSON files in recommendation_journal/ never overwritten. Zero matches are recorded, unavailable sources are not fabricated. No replay backfill. Late captures retain actual recording timestamp. Signal returns use adjusted daily closes, not actual broker P&amp;L. Peak/worst include zero baseline; no intraday highs/lows. 1/3/5/10/20D count subsequent cached market sessions. Revised price history is flagged. Model: Rotation / Master only, next-session close entry; pending trigger must be met; risk 0.5–3% / 0.5–5%, remaining R/R ≥2 / ≥1.5; exit on close below EMA20 or structural stop/target, or after 10 / 20 held sessions. No costs or portfolio sizing. Hypothetical close-reference results, not actual trades. Repeated stocks across lists/dates are distinct signals. Averages are signal-level, not portfolio returns.</p></details>';
     bar.after(panel);
     const style=document.createElement('style');
     style.textContent='#rjTable{font-size:12px;font-variant-numeric:tabular-nums}#rjTable th{position:sticky;top:0;background:#161b22;white-space:nowrap;z-index:1}#rjTable td{padding:7px;vertical-align:middle}#rjTable:not(.rj-full) .rj-extra{display:none}#rjTable .rj-pos{color:#7ee787}#rjTable .rj-neg{color:#f85149}#rjSummary>div{border:1px solid #30363d;border-radius:7px;padding:8px 12px;min-width:100px}#rjSummary strong{display:block;font-size:20px}#rjDialog{width:min(760px,94vw);max-height:85vh;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:10px;padding:16px;overflow:auto}#rjDialog::backdrop{background:#000b}#rjDialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}';
@@ -52,7 +52,7 @@ const recommendationJournal=(()=>{
       dialog.showModal();
     }
     function render(){
-      visible=selected(books,el('rjDate').value,el('rjSource').value,el('rjState').value);
+      const version=el('rjVersion').value;visible=selected(books.filter(b=>b.source!=='Rotation'||!version||String(b.context?.scannerVersion)===version),el('rjDate').value,el('rjSource').value,el('rjState').value);
       visible.sort((a,b)=>b.date.localeCompare(a.date)||a.source.localeCompare(b.source)||a.rank-b.rank);
       const body=el('rjBody');body.replaceChildren();el('rjTable').classList.toggle('rj-full',el('rjFull').checked);
       const s=summary(visible),host=el('rjSummary');host.replaceChildren();
@@ -65,12 +65,12 @@ const recommendationJournal=(()=>{
       for(const [key,val] of Object.entries(raw?.statuses||{}))coverage.append(make('div',key+' · '+val));
       for(const d of dates){
         if(el('rjDate').value&&el('rjDate').value!==d)continue;
-        const counts=books.filter(b=>b.date===d).map(b=>b.source+': '+b.rows.length);
+        const counts=books.filter(b=>b.date===d).map(b=>b.source+(b.source==='Rotation'?' v'+b.context?.scannerVersion:'')+': '+b.rows.length);
         coverage.append(make('div',d+' · '+counts.join(' | ')));
       }
       for(const r of visible){
         const p=r.performance||{},tr=body.insertRow(),a=add(tr,r.date);
-        a.append(make('div',r.source,'sub'));
+        a.append(make('div',r.source+(r.source==='Rotation'?' · '+(r.context?.scannerVersion===8?'V27.2':'Legacy V27'):''),'sub'));
         const stock=add(tr,'');stock.append(make('strong',r.symbol),make('div',r.setup,'sub'),make('div',r.state+' · RS '+num(r.rs),'sub'));
         add(tr,money(r.signalPrice));
         const latest=add(tr,money(p.latest));if(p.latestDate)latest.append(make('div',p.latestDate,'sub'));
@@ -88,11 +88,11 @@ const recommendationJournal=(()=>{
       el('rjExport').disabled=!visible.length;
     }
     function csv(rows){
-      const fields=['Signal date','Source','Rank','Stock','Setup','State','RS','Signal close','Recorded at','Latest quote date','Latest close','Signal return %','1D %','3D %','5D %','10D %','20D %','Peak close %','Worst close %','EMA20 exit date','EMA20 exit return %','Model status','Model entry date','Model entry','Model exit date','Model exit','Model return %'];
+      const fields=['Signal date','Source','Scanner version','Rank','Stock','Setup','State','RS','Signal close','Recorded at','Latest quote date','Latest close','Signal return %','1D %','3D %','5D %','10D %','20D %','Peak close %','Worst close %','EMA20 exit date','EMA20 exit return %','Model status','Model entry date','Model entry','Model exit date','Model exit','Model return %'];
       const safe=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
       const data=rows.map(r=>{
         const p=r.performance||{};
-        return [r.date,r.source,r.rank,r.symbol,r.setup,r.state,r.rs,r.signalPrice,r.recordedAt,p.latestDate,p.latest,p.return,...['1','3','5','10','20'].map(k=>p.horizons?.[k]),p.peak,p.worst,p.emaExit?.date,p.emaExit?.return,p.modelStatus,p.modelEntry?.date,p.modelEntry?.price,p.modelExit?.date,p.modelExit?.price,p.modelReturn];
+        return [r.date,r.source,r.context?.scannerVersion,r.rank,r.symbol,r.setup,r.state,r.rs,r.signalPrice,r.recordedAt,p.latestDate,p.latest,p.return,...['1','3','5','10','20'].map(k=>p.horizons?.[k]),p.peak,p.worst,p.emaExit?.date,p.emaExit?.return,p.modelStatus,p.modelEntry?.date,p.modelEntry?.price,p.modelExit?.date,p.modelExit?.price,p.modelReturn];
       });
       return [fields,...data].map(row=>row.map(safe).join(',')).join('\r\n');
     }
@@ -102,7 +102,7 @@ const recommendationJournal=(()=>{
     };
     function open(v){panel.hidden=!v;toggle.textContent='Journal '+(v?'▾':'▸');if(v)render();}
     toggle.onclick=()=>open(panel.hidden);el('rjClose').onclick=()=>open(false);
-    ['rjDate','rjSource','rjState','rjFull'].forEach(id=>el(id).onchange=render);render();
+    ['rjDate','rjSource','rjState','rjVersion','rjFull'].forEach(id=>el(id).onchange=render);render();
   }
   document.addEventListener('DOMContentLoaded',mount);
   return {selected,summary};
