@@ -47,7 +47,7 @@ def artifacts_ready(target):
     if not p.exists() or not Path("rs_leadership_data.js").exists():return False
     try:
         x=json.loads(p.read_text(encoding="utf8").split("=",1)[1].strip().rstrip(";"))
-        return x.get("latest")==target and x.get("dataFreshness",{}).get("verified") and any(b.get("date")==target and b.get("source")=="Smart Shortlist" and b.get("context",{}).get("dataFreshness",{}).get("verified") for b in x.get("books",[]))
+        return x.get("latest")==target and x.get("dataFreshness",{}).get("verified") and any(b.get("date")==target and b.get("source")=="Early Catch-Up" and b.get("context",{}).get("discoveryVersion")==1 and b.get("context",{}).get("dataFreshness",{}).get("verified") for b in x.get("books",[]))
     except (ValueError,IndexError,OSError):return False
 
 def run(args):
@@ -80,7 +80,7 @@ def run(args):
             if rc:print("NSE eligibility refresh unavailable; existing eligibility retained.",flush=True)
         status("BUILDING","Regenerating scanners, macro context and recommendation journal.",target)
         subprocess.run([sys.executable,"build_rs_rank.py","--cache","--research","--update-context"],check=True)
-        if not artifacts_ready(target):raise RuntimeError("Build completed but verified shortlist archive is missing; inspect journal status.")
+        if not artifacts_ready(target):raise RuntimeError("Build completed but verified early catch-up archive is missing; inspect journal status.")
         status("CURRENT","Latest completed-session dashboard and journal rebuilt.",target,coverage=quality.get("coveragePct"))
     except Exception as exc:
         status("STALE","Refresh/check incomplete: "+str(exc)+". Opening saved dashboard; do not treat it as a fresh recommendation.",target)
