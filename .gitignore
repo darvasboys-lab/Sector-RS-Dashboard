@@ -45,3 +45,6 @@ macro_prices.pkl.tmp
 recommendation_journal/
 recommendation_journal_data.js
 recommendation_journal_data.js.tmp
+
+# Private local six-year research results
+six_year_research/
