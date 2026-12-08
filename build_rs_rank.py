@@ -301,7 +301,7 @@ if os.path.exists("eligibility_data.js"):
     write_breadth(close)
     from sector_catchup import write_radar
     write_radar({"close":close,"high":high,"low":low,"open":opening},df_map.set_index("Symbol")["Sector"].to_dict())
-if "--refresh" in sys.argv:
+if "--refresh" in sys.argv or "--update-context" in sys.argv:
     try:
         from macro_data import refresh as refresh_macro
         refresh_macro()
