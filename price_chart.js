@@ -153,7 +153,7 @@ const priceChart=(()=>{
     return '<div class="rsi-large-chart">'+svg+values+'</div>';
   }
   async function chart(symbol,date,size){
-    const m=index();if(!m)throw Error('Price charts not generated. Run price_chart_data.py.');
+    const m=index();if(!m)throw Error('Local stock chart index missing or invalid. In the SectorRS folder run price_chart_data.py, then Ctrl+F5.');
     const cacheDate=window.RS_DATA?.price_meta?.latest_cache_date;
     if(cacheDate&&m.latest_cache_date!==cacheDate)throw Error('Price charts need refresh. Run price_chart_data.py.');
     return render(await load(symbol,m),m.dates,date,size,m.version,rsiReader(symbol));
