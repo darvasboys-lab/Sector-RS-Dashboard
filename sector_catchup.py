@@ -10,7 +10,6 @@ import pandas as pd
 from eligible_breadth import read_eligible, calculate
 from rotation_patterns import detect
 from clean_runner import profile as clean_profile
-from pillar_intelligence import features as pillar_features, pack_stock
 
 HORIZON=10
 MATURITY=HORIZON+1
@@ -180,7 +179,6 @@ def build(cache,mapping,eligible,asof):
     # Prefer recent confirmation, not a compulsory RSI crossover on the exact day.
     intent=intent+fresh_month.astype(np.uint8)
     pattern,pattern_age=detect(c,h,l,cache.get('open'),e10,e20)
-    pillars=pillar_features(c,h,l,e10,e20,e50,e200,rs,high52,cache.get('volume'))
     setup,entry,stop,target,risk,rr,entry_ok=entry_setups(c,h,l,e10,e20,monthly,yearly,high52,pattern,pattern_age)
     # Pullback and base setups have their own structural confirmation.
     # Keep stock-strength and entry gates separate for diagnostics.
@@ -195,9 +193,6 @@ def build(cache,mapping,eligible,asof):
     watch=np.zeros((n,m),dtype=bool)
     strict_sector=np.zeros((n,m),dtype=bool)
     metrics={}
-    clusters={}
-    near_high=(c/high52>=.95)&high52.notna()
-    named_or_base=(pattern>0)|pillars["tcb"]
     def peers(frame,ok):
         v=frame.where(ok)
         total=v.sum(axis=1)
@@ -231,18 +226,13 @@ def build(cache,mapping,eligible,asof):
         # Mandatory strong-stock universe FIRST; peer movement only ranks survivors.
         peer_ok=(pn>=required)&(nn>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)
         strict_sector[:,cols]=peer_ok
-        near_valid=high52[members].notna()&c[members].notna()
-        nh=near_high[members].sum(axis=1).to_numpy()[:,None]-near_high[members].to_numpy(dtype=int)
-        hn=near_valid.sum(axis=1).to_numpy()[:,None]-near_valid.to_numpy(dtype=int)
-        setup_count=named_or_base[members].sum(axis=1).to_numpy()[:,None]-named_or_base[members].to_numpy(dtype=int)
-        for k,j in enumerate(cols):clusters[j]=(nh[:,k],hn[:,k],setup_count[:,k])
         match=peer_ok&strength[members].to_numpy()&(regime[:,None]!="Unknown")
         # Monitoring permits emerging participation without misrepresenting
         # it as full sector confirmation.
         peer_watch=(pn>=required)&(nn>=required)&(moved>=2)&(health>=.5)&(sr>=50)&(cm>=0)
         # Named patterns can be monitored before sector rotation confirms;
         # require reliable peer coverage and strong stock watch gates.
-        pattern_watch=((pattern[members].to_numpy()>0)|one_reclaim[members].to_numpy()|pillars["tcb"][members].to_numpy())&(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
+        pattern_watch=((pattern[members].to_numpy()>0)|one_reclaim[members].to_numpy())&(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
         watch[:,cols]=(peer_watch|pattern_watch)&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
@@ -329,10 +319,7 @@ def build(cache,mapping,eligible,asof):
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:
                 if bool(flag.iat[t,j]):tags.append(label)
-            nh,hn,sc=clusters[j]
-            pillar=pack_stock(pillars,t,j,number)
-            pillar.update({"peersNearHigh":int(nh[t]),"peersHighCoverage":int(hn[t]),"peerSetups":int(sc[t])})
-            row={"pillar":pillar,"symbol":s,"sector":sec,"state":"ready" if ready else "watch","pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
+            row={"symbol":s,"sector":sec,"state":"ready" if ready else "watch","pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
                 "price":round(float(c.iat[t,j]),2),"moved":int(moved[t]),"peers":int(pn[t]),"health":round(float(health[t]*100),1),
                 "peer5":round(float(pm[t]),2),"sector5":round(float(cm[t]),2),"sectorRS":round(float(sr[t]),1),
                 "stock5":round(float(r5.iat[t,j]),2),"gap":round(float(gap[t]),2),"distance":round(float(dist.iat[t,j]),2),
@@ -348,13 +335,13 @@ def build(cache,mapping,eligible,asof):
                 "history":evidence,"trigger":round(float(h.iat[t,j]),2),"low":round(float(l.iat[t,j]),2)}
             rows.append(row)
         rows.sort(key=lambda r:(-r["score"],-r["rs"],r["symbol"]))
-        snapshots[dates[t]]={"regime":reg,"rows":rows,"feedback":{k:number(v,0) for k,v in pillars["market"].iloc[t].items()},"counts":{
+        snapshots[dates[t]]={"regime":reg,"rows":rows,"counts":{
             "eligibleWithPrices":int(c.iloc[t].notna().sum()),
             "rs80":int((rs.iloc[t]>=80).sum()),
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
             "ready":int(signals[t].sum()),"watch":int(watch[t].sum())}}
-    return {"version":8,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+    return {"version":7,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
