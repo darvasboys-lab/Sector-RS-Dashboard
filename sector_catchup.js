@@ -19,9 +19,13 @@ const sectorCatchup=(()=>{
   }
   function rank(rows,cfg){
     const allowed=cfg.allowed||(()=>true);
-    const list=rows.filter(r=>allowed(r.symbol)&&r.score>=cfg.score&&r.rs>=Math.max(80,cfg.rs)&&r.moved>=cfg.moved&&r.vsMonth>=0&&r.vsYear>=-15&&r.offHigh<=10&&r.held10>=18&&r.held20===20&&r.rr>=2&&r.riskPct>=.5&&r.riskPct<=3&&r.dist10<=2.5&&r.distance<=6&&(!cfg.sector||r.sector===cfg.sector));
-    return list.sort((a,b)=>priority(b)-priority(a)||b.score-a.score||b.rs-a.rs||a.symbol.localeCompare(b.symbol));
+    const list=rows.filter(r=>allowed(r.symbol)&&r.rs>=Math.max(80,cfg.rs)&&r.moved>=cfg.moved&&(!cfg.sector||r.sector===cfg.sector)&&
+      (r.state==='ready'?(cfg.view!=='watch'&&r.score>=cfg.score):r.state==='watch'&&cfg.view!=='ready'));
+    return list.sort((a,b)=>(a.state==='ready'?0:1)-(b.state==='ready'?0:1)||priority(b)-priority(a)||b.score-a.score||b.rs-a.rs||a.symbol.localeCompare(b.symbol));
   }
+  const cash=v=>Number.isFinite(v)?'₹'+v.toFixed(2):'—';
+  const ratio=v=>Number.isFinite(v)?v.toFixed(2)+':1':'Unknown';
+  const percent=v=>Number.isFinite(v)?v.toFixed(2)+'%':'—';
   function observed(h,min=10){
     if(!Array.isArray(h)||h[0]<min)return {label:h?.[0]?h[0]+' setups · small sample':'No prior sample',rate:null};
     return {label:(100*h[1]/h[0]).toFixed(1)+'% · '+h[1]+'/'+h[0],rate:100*h[1]/h[0]};
@@ -39,7 +43,7 @@ const sectorCatchup=(()=>{
       r.moved+' of '+r.peers+' observed eligible peers had already gained at least 3% over five sessions and were above 20 EMA as of the preceding session.',
       r.health.toFixed(1)+'% of currently observed peers are above 20 EMA; mean peer RS is '+r.sectorRS.toFixed(1)+'/100.',
       'Mean peer five-session gain was '+r.peer5.toFixed(2)+'% yesterday and '+r.sector5.toFixed(2)+'% today. '+r.symbol+' returned '+r.stock5.toFixed(2)+'% over its latest five sessions. Lagging peers is no longer rewarded.',
-      'Individual RS '+r.rs.toFixed(1)+'/100; close is '+r.vsMonth.toFixed(2)+'% above monthly R1 and '+r.vsYear.toFixed(2)+'% versus yearly R1. It is '+r.offHigh.toFixed(2)+'% below its 252-session high and held 10 EMA on '+r.held10+'/20 and 20 EMA on '+r.held20+'/20 daily closes. EMA10 is above EMA20.'
+      'Individual RS '+r.rs.toFixed(1)+'/100; close is '+r.vsMonth.toFixed(2)+'% versus monthly R1 and '+r.vsYear.toFixed(2)+'% versus yearly R1. It is '+r.offHigh.toFixed(2)+'% below its 252-session high and held 10 EMA on '+r.held10+'/20 and 20 EMA on '+r.held20+'/20 daily closes. EMA10 is above EMA20.'
     ];
   }
   let reasonDialog,reasonOpener;
@@ -56,7 +60,7 @@ const sectorCatchup=(()=>{
     reasonOpener=opener;
     reasonDialog.replaceChildren();
     const make=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!==undefined)node.textContent=txt;if(cls)node.className=cls;return node;};
-    const head=make('div',undefined,'mini-hdr');const title=make('h2',r.symbol+' · Why suggested?');title.id='scReasonTitle';head.append(title);
+    const head=make('div',undefined,'mini-hdr');const title=make('h2',r.symbol+(r.state==='watch'?' · Why on watch?':' · Why suggested?'));title.id='scReasonTitle';head.append(title);
     const close=make('button','Close ×');close.type='button';close.style.marginLeft='auto';close.onclick=()=>reasonDialog.close();head.append(close);reasonDialog.append(head);
     const copy=make('button','Copy Movers (Top 30)','primary');copy.type='button';
     const list=top30Copy.pick(r.leaders.map(([symbol])=>symbol).filter(symbol=>symbol!==r.symbol&&stockEligibility.allowed(symbol)));
@@ -69,6 +73,7 @@ const sectorCatchup=(()=>{
       catch(_){window.prompt('Copy up to 30 TradingView watchlist symbols',txt);}
     };
     reasonDialog.append(make('div',r.sector+' · '+date+' · '+regime+' market breadth','sub'));
+    if(r.state==='watch'){const heading=make('h3','WATCH ONLY · not an entry recommendation');heading.style.color='#eab308';reasonDialog.append(heading);for(const blocker of r.blockers||[])reasonDialog.append(make('p','• '+blocker));}
     const grid=make('div',undefined,'sc-facts');
     const fact=(label,value,col)=>{const b=make('div',undefined,'sc-fact');b.append(make('div',label,'sub'));const v=make('strong',value);if(col)v.style.color=col;b.append(v);grid.append(b);};
     fact('Priority score',priority(r).toFixed(1)+'/100','#7ee787');fact('Peers already moved',r.moved+'/'+r.peers,'#7ee787');fact('Peer health',r.health.toFixed(1)+'%');fact('Stock RS',r.rs.toFixed(1));reasonDialog.append(grid);
@@ -88,9 +93,9 @@ const sectorCatchup=(()=>{
     reasonDialog.append(make('h3','3. Why '+r.symbol+' specifically?'));
     for(const t of reasons(r).slice(2))reasonDialog.append(make('p',t));
     const strength=make('div',undefined,'sc-facts');
-    for(const [label,value,detail] of [['Monthly R1','₹'+r.monthlyR1.toFixed(2),'+'+r.vsMonth.toFixed(2)+'% above'+(r.freshMonth?' · Fresh break':'')],['Yearly R1','₹'+r.yearlyR1.toFixed(2),(r.vsYear>=0?'+':'')+r.vsYear.toFixed(2)+'% versus R1'],['52-week high','₹'+r.high52.toFixed(2),r.offHigh.toFixed(2)+'% below high'],['EMA holding',r.held10+'/20 · '+r.held20+'/20','10 EMA / 20 EMA daily closes']]){const box=make('div',undefined,'sc-fact');box.append(make('div',label,'sub'),make('strong',value),make('div',detail,'sc-detail-note'));strength.append(box);}reasonDialog.append(strength);
+    for(const [label,value,detail] of [['Monthly R1','₹'+r.monthlyR1.toFixed(2),(r.vsMonth>=0?'+':'')+r.vsMonth.toFixed(2)+'% versus R1'+(r.freshMonth?' · Fresh break':'')],['Yearly R1','₹'+r.yearlyR1.toFixed(2),(r.vsYear>=0?'+':'')+r.vsYear.toFixed(2)+'% versus R1'],['52-week high','₹'+r.high52.toFixed(2),r.offHigh.toFixed(2)+'% below high'],['EMA holding',r.held10+'/20 · '+r.held20+'/20','10 EMA / 20 EMA daily closes']]){const box=make('div',undefined,'sc-fact');box.append(make('div',label,'sub'),make('strong',value),make('div',detail,'sc-detail-note'));strength.append(box);}reasonDialog.append(strength);
     for(const tag of r.tags){const p=make('p','✓ '+(tagReasons[tag]||tag));p.style.color='#7ee787';reasonDialog.append(p);}
-    reasonDialog.append(make('h3','4. Has a similar setup worked before?'));
+    reasonDialog.append(make('h3','4. Historical outcomes of strict qualifying setups'));
     const hist=make('div',undefined,'sc-facts');
     for(const [label,k,min] of [['This stock',2,10],['This sector',1,20],['All sectors',0,30]]){
       const box=make('div',undefined,'sc-fact'),h=r.history[k],obs=observed(h,min);
@@ -102,7 +107,7 @@ const sectorCatchup=(()=>{
     reasonDialog.append(make('p','Priority = 85% current quality ('+r.score.toFixed(1)+') + 15% '+(ev===null?'neutral historical evidence (50; insufficient market sample)':'smoothed historical evidence ('+ev.toFixed(1)+')')+'. This is a ranking score, not a forecast probability.'));
     reasonDialog.append(make('h3','5. Entry quality and risk / reward'));
     const plan=make('div',undefined,'sc-facts');
-    for(const [label,value,detail] of [['Setup',r.entryType,r.entryType.includes('pending')?'Wait for trigger; not an executed entry':'Reference close; reassess actual fill'],['Entry / trigger','₹'+r.entry.toFixed(2),'EMA10 ₹'+r.ema10.toFixed(2)],['Structural stop','₹'+r.stop.toFixed(2),r.riskPct.toFixed(2)+'% reference risk'],['Resistance target','₹'+r.target.toFixed(2),r.rr.toFixed(2)+':1 potential reward/risk']]){
+    for(const [label,value,detail] of [['Setup',r.entryType,r.entryType.includes('pending')?'Wait for trigger; not an executed entry':'Reference close; reassess actual fill'],['Entry / trigger',cash(r.entry),'EMA10 ₹'+r.ema10.toFixed(2)],['Structural stop',cash(r.stop),percent(r.riskPct)+' reference risk'],['Resistance target',cash(r.target),ratio(r.rr)+' potential reward/risk']]){
       const box=make('div',undefined,'sc-fact');box.append(make('div',label,'sub'),make('strong',value),make('div',detail,'sc-detail-note'));plan.append(box);
     }reasonDialog.append(plan);
     reasonDialog.append(make('p','Close is '+r.dist10.toFixed(2)+'% above EMA10 and '+r.distance.toFixed(2)+'% above EMA20. Stop is below the lesser of the recent three-bar low and EMA10 with a 0.2% buffer. Target is the nearest known overhead pivot or prior price high. Do not chase a higher entry that fails the risk/reward gate.','sc-detail-note'));
@@ -118,7 +123,7 @@ const sectorCatchup=(()=>{
     const bar=el('actionBar'),hint=el('hint');if(!bar||!hint)return;
     const toggle=document.createElement('button');toggle.type='button';toggle.className='primary';toggle.textContent='Sector Catch-Up ▾';hint.before(toggle);
     const panel=document.createElement('section');panel.className='card';panel.id='sectorCatchupPanel';panel.style.marginBottom='14px';
-    panel.innerHTML='<div class="mini-hdr"><h3 style="font-size:16px">Sector Catch-Up Radar · Strength-first Rotation</h3><button id="scCopy" class="primary" style="margin-left:auto">Copy TV</button><button id="scClose">Collapse</button></div><div class="mini-hdr"><label>Min quality <select id="scScore"><option value="0">All qualified</option><option value="55">55</option><option value="65" selected>65</option><option>75</option><option>85</option></select></label><label>Min RS <select id="scRS"><option value="80" selected>80</option><option>85</option><option>90</option><option>95</option></select></label><label>Peers already moved ≥ <select id="scPeers"><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label><label>Sector <select id="scSector"><option value="">All sectors</option></select></label></div><div class="sub" id="scInfo" aria-live="polite"></div><div style="overflow:auto;max-height:510px"><table><thead><tr><th>#</th><th>Stock / sector / RSI</th><th>Priority /100</th><th>Quality /100</th><th>RS</th><th>Peers moved</th><th>Peers above 20E</th><th>Peer 5D*</th><th>Stock 5D</th><th>Monthly R1 %</th><th>Yearly R1 %</th><th>Below 52W high</th><th>10E held /20</th><th>20E held /20</th><th>Sector RS*</th><th>vs 20E</th><th>Bullish intent</th><th>Stock history</th><th>Sector history</th><th>Market history</th><th>Entry setup</th><th>Entry / trigger</th><th>Stop</th><th>Resistance target</th><th>Risk %</th><th>Reward / risk</th><th>Chart</th></tr></thead><tbody id="scBody"></tbody></table></div><div class="sub">* Peer 5D and moved count use yesterday’s completed 5-session returns (≥3% and above 20 EMA); sector RS is today’s mean peer RS. Candidate excluded from peer metrics. Strict universe: RS ≥80, at or above monthly R1, no more than 15% below yearly R1, within 10% of the 252-session high, 18/20 closes at or above EMA10 and 20/20 at or above EMA20, EMA10 above EMA20, current close at or above EMA10 and within 2.5% of EMA10 / 6% of EMA20; rising EMA10 and non-declining EMA20. Entry setup must be a controlled EMA10 pullback, prior breakout retest or tight three-session base. Reference risk 0.5–3%, reward/risk ≥2 using nearest known overhead resistance; no assumed target if price is at new highs with no known resistance. Traditional R1 = 2 × (prior completed period high + low + close)/3 − low; adjusted daily prices. Sector peers must confirm strength. Quality combines 70% strength/sector score and 30% entry quality. Priority combines 85% quality with 15% historical evidence shrunk toward broader peers; neutral evidence if fewer than 30 market observations. Neither score is probability. Historical success: next-close reference fill still satisfying 2:1 reward/risk and 0.5–3% risk (tight-base trigger must be confirmed at close); signal-time resistance target reached on a daily close before signal-time stop within following 10 sessions; conditional on qualifying fills, not all signals; last 252 mature signal sessions, same breadth regime, 10-session stock cooldown. No transaction costs or actual fills modeled. Current eligibility and cached data apply to history (selection bias); small samples are not predictive. Entry, target and stop are reference levels only. Gap risk, slippage and intraday stop behavior are not modeled.</div>';
+    panel.innerHTML='<div class="mini-hdr"><h3 style="font-size:16px">Sector Catch-Up Radar · Strength-first Rotation</h3><button id="scCopy" class="primary" style="margin-left:auto">Copy TV</button><button id="scClose">Collapse</button></div><div class="mini-hdr"><label>Show <select id="scView"><option value="all" selected>Ready + Watch</option><option value="ready">Qualified only</option><option value="watch">Watch only</option></select></label><label>Min ready quality <select id="scScore"><option value="0" selected>All qualified</option><option value="55">55</option><option value="65">65</option><option>75</option><option>85</option></select></label><label>Min RS <select id="scRS"><option value="80" selected>80</option><option>85</option><option>90</option><option>95</option></select></label><label>Peers already moved ≥ <select id="scPeers"><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label><label>Sector <select id="scSector"><option value="">All sectors</option></select></label></div><div class="sub" id="scInfo" aria-live="polite"></div><div style="overflow:auto;max-height:510px"><table><thead><tr><th>#</th><th>Stock / sector / RSI</th><th>Priority /100</th><th>Quality /100</th><th>RS</th><th>Peers moved</th><th>Peers above 20E</th><th>Peer 5D*</th><th>Stock 5D</th><th>Monthly R1 %</th><th>Yearly R1 %</th><th>Below 52W high</th><th>10E held /20</th><th>20E held /20</th><th>Sector RS*</th><th>vs 20E</th><th>Bullish intent</th><th>Stock history</th><th>Sector history</th><th>Market history</th><th>Status / missing conditions</th><th>Entry setup</th><th>Entry / trigger</th><th>Stop</th><th>Resistance target</th><th>Risk %</th><th>Reward / risk</th><th>Chart</th></tr></thead><tbody id="scBody"></tbody></table></div><div class="sub">* Peer 5D and moved count use yesterday’s completed 5-session returns (≥3% and above 20 EMA); sector RS is today’s mean peer RS. Candidate excluded from peer metrics. WATCH tier is monitoring only: RS ≥80, above or at EMA20 with EMA10 above EMA20, within 15% of 252-session high, within 3% below monthly R1 and 25% below yearly R1, 15/20 EMA10 and 18/20 EMA20 holds, and emerging sector participation. No strict entry or historical success is implied. Strict qualified universe: RS ≥80, at or above monthly R1, no more than 15% below yearly R1, within 10% of the 252-session high, 18/20 closes at or above EMA10 and 20/20 at or above EMA20, EMA10 above EMA20, current close at or above EMA10 and within 2.5% of EMA10 / 6% of EMA20; rising EMA10 and non-declining EMA20. Entry setup must be a controlled EMA10 pullback, prior breakout retest or tight three-session base. Reference risk 0.5–3%, reward/risk ≥2 using nearest known overhead resistance; no assumed target if price is at new highs with no known resistance. Traditional R1 = 2 × (prior completed period high + low + close)/3 − low; adjusted daily prices. Sector peers must confirm strength. Quality combines 70% strength/sector score and 30% entry quality. Priority combines 85% quality with 15% historical evidence shrunk toward broader peers; neutral evidence if fewer than 30 market observations. Neither score is probability. Historical success: next-close reference fill still satisfying 2:1 reward/risk and 0.5–3% risk (tight-base trigger must be confirmed at close); signal-time resistance target reached on a daily close before signal-time stop within following 10 sessions; conditional on qualifying fills, not all signals; last 252 mature signal sessions, same breadth regime, 10-session stock cooldown. No transaction costs or actual fills modeled. Current eligibility and cached data apply to history (selection bias); small samples are not predictive. Entry, target and stop are reference levels only. Gap risk, slippage and intraday stop behavior are not modeled.</div>';
     bar.after(panel);
     let visible=[];
     const money=n=>'₹'+n.toFixed(2),pct=n=>(n>=0?'+':'')+n.toFixed(2)+'%';
@@ -126,32 +131,34 @@ const sectorCatchup=(()=>{
     function render(){
       const raw=window.SECTOR_CATCHUP_DATA,date=el('dateSelect').value,body=el('scBody'),info=el('scInfo');
       body.replaceChildren();visible=[];el('scCopy').textContent='Copy TV (0)';
-      if(!raw||raw.version!==3){info.textContent='Generate NEW entry-quality rotation data: python sector_catchup.py';return;}
+      if(!raw||raw.version!==4){info.textContent='Generate NEW rotation readiness data: python sector_catchup.py';return;}
       if(raw.asof!==window.ELIGIBILITY_DATA?.asof||raw.eligible.length!==Object.keys(window.ELIGIBILITY_DATA?.items||{}).filter(s=>stockEligibility.allowed(s)).length||!raw.eligible.every(s=>stockEligibility.allowed(s))||raw.latest!==window.RS_DATA?.price_meta?.latest_cache_date){info.textContent='Catch-up data and eligibility/price cache differ. Rerun sector_catchup.py.';return;}
       const snap=raw.dates[date];if(!snap){info.textContent='No radar history for '+date;return;}
       const select=el('scSector'),prior=select.value;
       select.replaceChildren(new Option('All sectors',''),...[...new Set(snap.rows.map(r=>r.sector))].sort().map(s=>new Option(s,s)));
       if([...select.options].some(o=>o.value===prior))select.value=prior;
-      visible=rank(snap.rows,{score:+el('scScore').value,rs:+el('scRS').value,moved:+el('scPeers').value,sector:select.value,allowed:s=>stockEligibility.allowed(s)});
-      info.textContent=date+' · '+snap.regime+' breadth · '+visible.length+' candidates · historical success is descriptive, not a forecast';
+      visible=rank(snap.rows,{view:el('scView').value,score:+el('scScore').value,rs:+el('scRS').value,moved:+el('scPeers').value,sector:select.value,allowed:s=>stockEligibility.allowed(s)});
+      const counts=snap.counts||{},ready=visible.filter(r=>r.state==='ready').length;
+      info.textContent=date+' · '+snap.regime+' · '+ready+' qualified / '+(visible.length-ready)+' watch only. Filter funnel (all sectors): '+counts.eligibleWithPrices+' priced → '+counts.rs80+' RS≥80 → '+counts.strength+' strict stock strength → '+counts.sectorStrength+' sector confirmed → '+counts.ready+' entry qualified. Watch only is not a buy signal.';
       el('scCopy').textContent='Copy TV ('+visible.length+')';
       for(const [i,r] of visible.entries()){
         const tr=body.insertRow();add(tr,i+1);const td=tr.insertCell(),name=document.createElement('strong');name.textContent=r.symbol;td.append(name);
         const sub=document.createElement('div');sub.className='sub';sub.textContent=r.sector;td.append(sub);td.insertAdjacentHTML('beforeend',rsiMiniChart(r.symbol,date));
-        const why=document.createElement('button');why.type='button';why.dataset.catchupReason='1';why.textContent='Why suggested?';why.style.cssText='display:block;margin-top:5px;font-size:11px;padding:4px 7px;color:#7ee787';why.onclick=()=>showReason(r,date,snap.regime,why);td.append(why);
+        const why=document.createElement('button');why.type='button';why.dataset.catchupReason='1';why.textContent=r.state==='watch'?'Why on watch?':'Why suggested?';why.style.cssText='display:block;margin-top:5px;font-size:11px;padding:4px 7px;color:#7ee787';why.onclick=()=>showReason(r,date,snap.regime,why);td.append(why);
         const p=add(tr,priority(r).toFixed(1));p.style.fontWeight='bold';p.title='85% setup quality + 15% smoothed historical evidence (neutral 50 if insufficient sample)';
         const q=add(tr,r.score.toFixed(1));q.style.color=typeof breadthHealthColor==='function'?breadthHealthColor(r.score):'#3fb950';q.style.fontWeight='bold';
         add(tr,r.rs.toFixed(1));const peer=add(tr,r.moved+'/'+r.peers);const details=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Leaders';details.append(sum);for(const [s,v] of r.leaders){const d=document.createElement('div');d.textContent=s+' '+pct(v);details.append(d);}peer.append(details);
         add(tr,r.health.toFixed(1)+'%');add(tr,pct(r.peer5));add(tr,pct(r.stock5));add(tr,pct(r.vsMonth)+(r.freshMonth?' · NEW':''));add(tr,pct(r.vsYear));add(tr,r.offHigh.toFixed(2)+'%');add(tr,r.held10+'/20');add(tr,r.held20+'/20');add(tr,r.sectorRS.toFixed(1));add(tr,pct(r.distance));add(tr,r.tags.join(' · '));
         for(const [k,min] of [[2,10],[1,20],[0,30]]){const h=observed(r.history[k],min),c=add(tr,h.label);c.title='Observed success, not a predicted probability';}
-        add(tr,r.entryType);add(tr,money(r.entry));add(tr,money(r.stop));add(tr,money(r.target));add(tr,r.riskPct.toFixed(2)+'%');const rrCell=add(tr,r.rr.toFixed(2)+':1');rrCell.style.color='#7ee787';rrCell.style.fontWeight='700';
+        const status=add(tr,r.state==='ready'?(r.entryType.includes('pending')?'QUALIFIED · trigger pending':'QUALIFIED'):'WATCH · '+(r.blockers||[]).join(' · '));status.style.color=r.state==='ready'?'#7ee787':'#eab308';status.style.fontWeight='700';status.style.minWidth='170px';
+        add(tr,r.entryType);add(tr,cash(r.entry));add(tr,cash(r.stop));add(tr,cash(r.target));add(tr,percent(r.riskPct));const rrCell=add(tr,ratio(r.rr));rrCell.style.color=r.state==='ready'?'#7ee787':'#8b949e';rrCell.style.fontWeight='700';
         const a=document.createElement('a');a.className='tv-btn';a.target='_blank';a.rel='noopener noreferrer';a.textContent='TV ↗';a.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+r.symbol);tr.insertCell().append(a);
       }
-      if(!visible.length){const td=body.insertRow().insertCell();td.colSpan=27;td.textContent='No qualified strength + entry setups on this date. Extended stocks, stocks below EMA20, or setups without measurable 2:1 reward/risk are not recommended.';}
+      if(!visible.length){const td=body.insertRow().insertCell();td.colSpan=28;td.textContent='No matches in this view. Check the filter funnel above or switch to Ready + Watch. No weak stocks are added just to fill the list.';}
     }
     function open(v){panel.hidden=!v;toggle.textContent=v?'Sector Catch-Up ▾':'Sector Catch-Up ▸';if(v)render();}
     toggle.onclick=()=>open(panel.hidden);el('scClose').onclick=()=>open(false);
-    ['scScore','scRS','scPeers','scSector'].forEach(id=>el(id).onchange=render);
+    ['scView','scScore','scRS','scPeers','scSector'].forEach(id=>el(id).onchange=render);
     el('scCopy').onclick=async()=>{const list=visible.map(r=>'NSE:'+r.symbol).join(',');if(!list)return;try{await navigator.clipboard.writeText(list);}catch(_){window.prompt('Copy TradingView symbols',list);}};
     const prev=renderDate;renderDate=function(...args){const out=prev.apply(this,args);if(!panel.hidden)render();return out;};render();
   }
