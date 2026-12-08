@@ -39,7 +39,7 @@ def prior_r1(c,h,l,freq):
     previous.index=c.index
     return previous
 
-def entry_setups(c,h,l,e10,e20,monthly,yearly,high52):
+def entry_setups(c,h,l,e10,e20,monthly,yearly,high52,pattern=None,pattern_age=None):
     """Reference trade plans, using only information at the signal close.
     EMA pullbacks are close-based setups; tight bases require a future trigger.
     Targets are known prior highs or R1 levels, not risk multiples.
@@ -63,10 +63,21 @@ def entry_setups(c,h,l,e10,e20,monthly,yearly,high52):
     tight=(base_top/base_low-1<=.035)&(d10>=0)&(d10<=2.5)&(base_top/c-1<=.015)&(base_low>=e20*.99)
     near=pullback|((d10>=0)&(d10<=1.0)&(c>=c.shift(1))&(c>=l+(h-l)*.5))
     kind=pd.DataFrame(np.select([retest,near,tight],[2,1,3],default=0),index=c.index,columns=c.columns)
-    entry=c.where(kind!=3,base_top*1.001)
+    # Named contraction setups get an explicit conditional breakout plan,
+    # with the full post-impulse contraction range, excluding the impulse.
+    if pattern is not None and pattern_age is not None:
+        for k in range(2,7):
+            top=h.rolling(k,min_periods=k).max()
+            bottom=l.rolling(k,min_periods=k).min()
+            candidate=(pattern_age==k)&(pattern>0)&(d10>=0)&(d10<=2.5)&(top/c-1<=.015)&(top/bottom-1<=.035)
+            kind=kind.mask(candidate&(pattern==1),4).mask(candidate&(pattern==2),5)
+            base_top=base_top.mask(candidate,top)
+            base_low=base_low.mask(candidate,bottom)
+    pending=kind>=3
+    entry=c.where(~pending,base_top*1.001)
     # Invalidation under the recent structural low AND EMA10, with small
     # buffer; no artificial tight stop to inflate the projected R/R.
-    swing_low=l.rolling(3,min_periods=3).min()
+    swing_low=l.rolling(3,min_periods=3).min().where(~pending,base_low)
     support=swing_low.where(swing_low<=e10,e10)
     stop=support*.998
     risk=(entry-stop)/entry*100
@@ -80,7 +91,7 @@ def entry_setups(c,h,l,e10,e20,monthly,yearly,high52):
         target=target.where(above.isna()|((target.notna())&(target<=above)),above)
     rr=(target-entry)/(entry-stop)
     # Do not chase, buy below EMA20, or label a pending breakout as filled.
-    ok=structure&(kind>0)&(d10<=2.5)&(d20<=6)&(risk>=.5)&(risk<=3)&(rr>=2)
+    ok=structure&(kind>0)&(d10<=2.5)&(d20<=6)&(entry/e10<=1.025)&(entry/e20<=1.06)&(risk>=.5)&(risk<=3)&(rr>=2)
     return kind,entry,stop,target,risk,rr,ok
 
 def build(cache,mapping,eligible,asof):
@@ -146,7 +157,7 @@ def build(cache,mapping,eligible,asof):
     # Prefer recent confirmation, not a compulsory RSI crossover on the exact day.
     intent=intent+fresh_month.astype(np.uint8)
     pattern,pattern_age=detect(c,h,l,cache.get('open'),e10,e20)
-    setup,entry,stop,target,risk,rr,entry_ok=entry_setups(c,h,l,e10,e20,monthly,yearly,high52)
+    setup,entry,stop,target,risk,rr,entry_ok=entry_setups(c,h,l,e10,e20,monthly,yearly,high52,pattern,pattern_age)
     # Pullback and base setups have their own structural confirmation.
     # Keep stock-strength and entry gates separate for diagnostics.
     strength_only=strength.copy()
@@ -228,7 +239,7 @@ def build(cache,mapping,eligible,asof):
             fill=arr[t+1,j];path=arr[t+2:t+MATURITY+1,j]
             plan_entry=float(entry.iat[t,j]);plan_stop=float(stop.iat[t,j]);plan_target=float(target.iat[t,j])
             if len(path)!=HORIZON or not np.isfinite(fill) or fill<=plan_stop or not np.isfinite(path).all():continue
-            if setup.iat[t,j]==3 and fill<plan_entry:continue
+            if setup.iat[t,j]>=3 and fill<plan_entry:continue
             # Only study next-close fills still inside the planned R/R and risk gates.
             actual_risk=fill-plan_stop
             if (plan_target-fill)/actual_risk<2 or not .005<=actual_risk/fill<=.03:continue
@@ -288,7 +299,7 @@ def build(cache,mapping,eligible,asof):
                 "monthlyR1":round(float(monthly.iat[t,j]),2),"yearlyR1":round(float(yearly.iat[t,j]),2),
                 "vsMonth":round(float(mr.iat[t,j]),2),"vsYear":round(float(yr.iat[t,j]),2),"high52":round(float(high52.iat[t,j]),2),"offHigh":round(float(off52.iat[t,j]),2),
                 "held10":int(held10.iat[t,j]),"held20":int(held20.iat[t,j]),"dist10":round(float(dist10.iat[t,j]),2),"freshMonth":bool(fresh_month.iat[t,j]),
-                "entryType":{0:"Await entry confirmation",1:"10 EMA pullback",2:"Breakout retest",3:"Tight base / pending breakout"}[int(setup.iat[t,j])],
+                "entryType":{0:"Await entry confirmation",1:"10 EMA pullback",2:"Breakout retest",3:"Tight base / pending breakout",4:"Humble / pending breakout",5:"Ziddi / pending breakout"}[int(setup.iat[t,j])],
                 "entry":number(entry.iat[t,j]) if setup.iat[t,j]>0 else None,"stop":number(stop.iat[t,j]) if setup.iat[t,j]>0 else None,"target":number(target.iat[t,j]) if setup.iat[t,j]>0 else None,
                 "riskPct":number(risk.iat[t,j]) if setup.iat[t,j]>0 else None,"rr":number(rr.iat[t,j]) if setup.iat[t,j]>0 else None,
                 "ema10":round(float(e10.iat[t,j]),2),"ema20":round(float(e20.iat[t,j]),2),
