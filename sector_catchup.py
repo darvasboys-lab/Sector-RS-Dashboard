@@ -39,6 +39,11 @@ def prior_r1(c,h,l,freq):
     previous.index=c.index
     return previous
 
+def one_day_reclaim(c,e20):
+    # Exactly one completed close below EMA20, then next-session close above.
+    # A multi-day breakdown is not treated as a one-day stop-out/re-entry.
+    return (c>e20)&(c.shift(1)<e20.shift(1))&(c.shift(2)>=e20.shift(2))
+
 def entry_setups(c,h,l,e10,e20,monthly,yearly,high52,pattern=None,pattern_age=None):
     """Reference trade plans, using only information at the signal close.
     EMA pullbacks are close-based setups; tight bases require a future trigger.
@@ -73,12 +78,23 @@ def entry_setups(c,h,l,e10,e20,monthly,yearly,high52,pattern=None,pattern_age=No
             kind=kind.mask(candidate&(pattern==1),4).mask(candidate&(pattern==2),5)
             base_top=base_top.mask(candidate,top)
             base_low=base_low.mask(candidate,bottom)
+    reclaim20=one_day_reclaim(c,e20)
+    # Re-entry only after a confirmed reclaim close. A new high trigger
+    # is required; do not assume that a stopped-out position still exists.
+    reentry=reclaim20&(c>c.shift(1))&(d10>=0)&(d10<=2.5)&(d20<=6)
+    kind=kind.mask(reentry,6)
+    base_top=base_top.mask(reentry,h)
+    base_low=base_low.mask(reentry,l.rolling(2,min_periods=2).min())
     pending=kind>=3
     entry=c.where(~pending,base_top*1.001)
     # Invalidation under the recent structural low AND EMA10, with small
     # buffer; no artificial tight stop to inflate the projected R/R.
     swing_low=l.rolling(3,min_periods=3).min().where(~pending,base_low)
     support=swing_low.where(swing_low<=e10,e10)
+    # Preserve the previous structural stop plan; for the reclaim plan
+    # use the lower of the two-session shakeout low and current EMA20.
+    reclaim_support=base_low.where(base_low<=e20,e20)
+    support=support.mask(kind==6,reclaim_support)
     stop=support*.998
     risk=(entry-stop)/entry*100
     # Nearest known overhead reference. A prior high below the entry is
@@ -153,7 +169,11 @@ def build(cache,mapping,eligible,asof):
     cross_month &= same_month.to_numpy()[:,None]
     # Prevent the previous month's cross from carrying across a pivot reset.
     fresh_month=cross_month.groupby(c.index.to_period("M")).transform(lambda x:x.rolling(5,min_periods=1).max()).eq(1)
-    strength=(rs>=80)&(mr>=0)&(yr>=-15)&(off52>=-1e-8)&(off52<=10)&complete20&(held10>=18)&(held20==20)&(e10>e20)&(c>=e10)&(dist>=0)&(dist<=8)&(dist10<=5)
+    one_reclaim=one_day_reclaim(c,e20)
+    # Exception to the 20/20 holding rule: exactly one below-20 close,
+    # yesterday, followed immediately by a reclaim. Other strength gates stay.
+    hold20_ok=(held20==20)|(one_reclaim&(held20==19))
+    strength=(rs>=80)&(mr>=0)&(yr>=-15)&(off52>=-1e-8)&(off52<=10)&complete20&(held10>=18)&hold20_ok&(e10>e20)&(c>=e10)&(dist>=0)&(dist<=8)&(dist10<=5)
     # Prefer recent confirmation, not a compulsory RSI crossover on the exact day.
     intent=intent+fresh_month.astype(np.uint8)
     pattern,pattern_age=detect(c,h,l,cache.get('open'),e10,e20)
@@ -210,7 +230,7 @@ def build(cache,mapping,eligible,asof):
         peer_watch=(pn>=required)&(nn>=required)&(moved>=2)&(health>=.5)&(sr>=50)&(cm>=0)
         # Named patterns can be monitored before sector rotation confirms;
         # require reliable peer coverage and strong stock watch gates.
-        pattern_watch=(pattern[members].to_numpy()>0)&(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
+        pattern_watch=((pattern[members].to_numpy()>0)|one_reclaim[members].to_numpy())&(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
         watch[:,cols]=(peer_watch|pattern_watch)&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
@@ -243,7 +263,12 @@ def build(cache,mapping,eligible,asof):
             # Only study next-close fills still inside the planned R/R and risk gates.
             actual_risk=fill-plan_stop
             if (plan_target-fill)/actual_risk<2 or not .005<=actual_risk/fill<=.03:continue
-            hit=np.flatnonzero(path>=plan_target);stopped=np.flatnonzero(path<=plan_stop)
+            ema_path=e20.iloc[t+2:t+MATURITY+1,j].to_numpy(dtype=float)
+            if fill<e20.iat[t+1,j] or not np.isfinite(ema_path).all():continue
+            # Close-based exit below the contemporaneous EMA20 OR fixed
+            # structural stop. Exit wins ties; no assumed intraday execution.
+            hit=np.flatnonzero(path>=plan_target)
+            stopped=np.flatnonzero((path<=plan_stop)|(path<ema_path))
             win=bool(len(hit) and (not len(stopped) or hit[0]<stopped[0]))
             events[t+MATURITY].append((t,j,mapping[names[j]],str(regime[t]),int(win)))
     # Rolling mature evidence. Pooled / sector / stock, same breadth regime.
@@ -274,7 +299,7 @@ def build(cache,mapping,eligible,asof):
             if yr.iat[t,j]<-15:blockers.append("More than 15% below yearly R1")
             if off52.iat[t,j]>10:blockers.append("More than 10% below 52-week high")
             if held10.iat[t,j]<18:blockers.append("10 EMA holding below 18/20")
-            if held20.iat[t,j]<20:blockers.append("20 EMA holding below 20/20")
+            if not hold20_ok.iat[t,j]:blockers.append("20 EMA holding below 20/20 without qualifying one-day reclaim")
             if dist10.iat[t,j]<0:blockers.append("Wait for 10 EMA reclaim")
             elif dist10.iat[t,j]>2.5:blockers.append("Wait for retracement toward 10 EMA")
             if dist.iat[t,j]>6:blockers.append("Extended above 20 EMA")
@@ -292,14 +317,14 @@ def build(cache,mapping,eligible,asof):
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:
                 if bool(flag.iat[t,j]):tags.append(label)
-            row={"symbol":s,"sector":sec,"state":"ready" if ready else "watch","pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
+            row={"symbol":s,"sector":sec,"state":"ready" if ready else "watch","pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
                 "price":round(float(c.iat[t,j]),2),"moved":int(moved[t]),"peers":int(pn[t]),"health":round(float(health[t]*100),1),
                 "peer5":round(float(pm[t]),2),"sector5":round(float(cm[t]),2),"sectorRS":round(float(sr[t]),1),
                 "stock5":round(float(r5.iat[t,j]),2),"gap":round(float(gap[t]),2),"distance":round(float(dist.iat[t,j]),2),
                 "monthlyR1":round(float(monthly.iat[t,j]),2),"yearlyR1":round(float(yearly.iat[t,j]),2),
                 "vsMonth":round(float(mr.iat[t,j]),2),"vsYear":round(float(yr.iat[t,j]),2),"high52":round(float(high52.iat[t,j]),2),"offHigh":round(float(off52.iat[t,j]),2),
                 "held10":int(held10.iat[t,j]),"held20":int(held20.iat[t,j]),"dist10":round(float(dist10.iat[t,j]),2),"freshMonth":bool(fresh_month.iat[t,j]),
-                "entryType":{0:"Await entry confirmation",1:"10 EMA pullback",2:"Breakout retest",3:"Tight base / pending breakout",4:"Humble / pending breakout",5:"Ziddi / pending breakout"}[int(setup.iat[t,j])],
+                "entryType":{0:"Await entry confirmation",1:"10 EMA pullback",2:"Breakout retest",3:"Tight base / pending breakout",4:"Humble / pending breakout",5:"Ziddi / pending breakout",6:"20 EMA reclaim / pending re-entry"}[int(setup.iat[t,j])],
                 "entry":number(entry.iat[t,j]) if setup.iat[t,j]>0 else None,"stop":number(stop.iat[t,j]) if setup.iat[t,j]>0 else None,"target":number(target.iat[t,j]) if setup.iat[t,j]>0 else None,
                 "riskPct":number(risk.iat[t,j]) if setup.iat[t,j]>0 else None,"rr":number(rr.iat[t,j]) if setup.iat[t,j]>0 else None,
                 "ema10":round(float(e10.iat[t,j]),2),"ema20":round(float(e20.iat[t,j]),2),
@@ -313,7 +338,7 @@ def build(cache,mapping,eligible,asof):
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
             "ready":int(signals[t].sum()),"watch":int(watch[t].sum())}}
-    return {"version":5,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+    return {"version":6,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
