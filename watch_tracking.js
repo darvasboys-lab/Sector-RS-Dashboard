@@ -57,7 +57,7 @@ const watchTracking=(()=>{
         td.append(button);
       }
     }
-    const sources={stockBody:['Sector stocks',1],ema20Body:['20 EMA Smart',1],cleanRsiBody:['Clean RSI Cross',1],rlBody:['Resilient Leaders',1],trBody:['10 EMA Trend Riders',1],prDivBody:['Flat Price + Rising RSI',0]};
+    const sources={stockBody:['Sector stocks',1],e20Body:['20 EMA Smart',1],cleanRsiBody:['Clean RSI Cross',1],rlBody:['Resilient Leaders',1],trBody:['10 EMA Trend Riders',1],prDivBody:['Flat Price + Rising RSI',0]};
     function decorate(id){
       const tableBody=el(id);if(!tableBody)return;
       const [source,idx]=sources[id],list=new Set(symbols());
@@ -76,7 +76,7 @@ const watchTracking=(()=>{
     // Watch existing row renders only, not cell mutations made by this module.
     for(const id of Object.keys(sources)){const b=el(id);if(b)new MutationObserver(()=>decorate(id)).observe(b,{childList:true});}
     new MutationObserver(()=>decorateWatch()).observe(body,{childList:true});
-    save.addEventListener('click',()=>{decorateWatch();decorateAll();});
+    save.addEventListener('click',()=>{const list=new Set(symbols());let changed=false;for(const symbol of Object.keys(records)){if(!list.has(symbol)){delete records[symbol];changed=true;}}if(changed)persist();decorateWatch();decorateAll();});
     decorateWatch();decorateAll();
   }
   document.addEventListener('DOMContentLoaded',mount);
