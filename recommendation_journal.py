@@ -69,18 +69,22 @@ def rotation_priority(r,macro):
 def base_row(symbol,sector,setup,state,rs=None,entry=None,stop=None,target=None,pending=False):
     return dict(symbol=symbol,sector=sector,setup=setup,state=state,rs=rs,entry=entry,stop=stop,target=target,pending=pending)
 def rotation(raw,d,eligible,asof,macro):
-    if not raw or raw.get("version")!=7 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=eligible:return None
+    if not raw or raw.get("version")!=8 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=eligible:return None
     snap=raw.get("dates",{}).get(d)
     if snap is None:return None
     rows=[]
     for r in snap["rows"]:
-        if r["symbol"] not in eligible or r["rs"]<80 or not (r["moved"]>=2 or (r["state"]=="watch" and (r.get("pattern") or r.get("reclaim20")))):continue
-        if r["state"] not in ("watch","ready"):continue
+        if r["symbol"] not in eligible or r["rs"]<80:continue
+        if r["state"]=="independent":
+            if r["rs"]<90 or r.get("sectorConfirmed"):continue
+        elif r["state"] in ("watch","ready"):
+            if not r.get("sectorConfirmed") or r["moved"]<2:continue
+        else:continue
         macropts=macro_score(r["sector"],macro)
-        row=base_row(r["symbol"],r["sector"],r["entryType"],"Watch" if r["state"]=="watch" else ("Trigger" if "pending" in r["entryType"] else "Qualified"),r["rs"],r.get("entry"),r.get("stop"),r.get("target"),"pending" in r["entryType"])
+        row=base_row(r["symbol"],r["sector"],r["entryType"],"Independent" if r["state"]=="independent" else "Watch" if r["state"]=="watch" else ("Trigger" if "pending" in r["entryType"] else "Qualified"),r["rs"],r.get("entry"),r.get("stop"),r.get("target"),"pending" in r["entryType"])
         row.update(priority=num(rotation_priority(r,macropts),4),signalPrice=r["price"],detail=r,macroPoints=num(macropts,4))
         rows.append(row)
-    return sorted(rows,key=lambda r:(r["state"]=="Watch",-r["priority"],-r["detail"]["score"],-r["rs"],r["symbol"])),{"regime":snap["regime"],"macro":macro,"scannerVersion":raw["version"]}
+    return sorted(rows,key=lambda r:({"Qualified":0,"Trigger":0,"Watch":1,"Independent":2}[r["state"]],-r["priority"],-r["detail"]["score"],-r["rs"],r["symbol"])),{"regime":snap["regime"],"macro":macro,"scannerVersion":raw["version"]}
 def master(raw,d,eligible,asof,breadth,sectors):
     if not raw or raw.get("version")!=1 or raw.get("eligibility_asof")!=asof or raw.get("dates",[None])[-1]!=d:return None
     dates=raw["dates"];cut=len(dates)-1-raw["maturity"]
@@ -135,11 +139,17 @@ def ema_smart(raw,d,eligible,close,sectors,rsmap):
         row.update(signalPrice=num(close[s]),detail={"completed":n,"wins":wins,"hitRate":num(100*wins/n) if n else None,"medianRunup":num(statistics.median(done)) if n else None})
         rows.append(row)
     return sorted(rows,key=lambda r:(-(r["detail"]["hitRate"] if r["detail"]["hitRate"] is not None else -1),-r["detail"]["wins"],-r["detail"]["completed"],r["symbol"])),{"scannerVersion":1,"defaults":"5% max run-up within 20 sessions; all sample sizes"}
+def archive_path(d,source):
+    name=source.lower().replace(" ","_")
+    # Preserve the old V27 snapshot even on the deployment day.
+    if source=="Rotation":name+="_v8"
+    return ROOT/d/(name+".json")
+
 def capture(d,source,result,close,now,asof=None):
     if result is None:return "Unavailable/stale"
     # First archived list per source and session is immutable. No replay capture.
     folder=ROOT/d;folder.mkdir(parents=True,exist_ok=True)
-    path=folder/(source.lower().replace(" ","_")+".json")
+    path=archive_path(d,source)
     if path.exists():return "Already saved"
     rows,context=result
     for i,r in enumerate(rows,1):
@@ -172,7 +182,7 @@ def performance(r,series,ema,d,source):
         e=ema.get(day)
         if not finite(float(p)) or not finite(e):break
         if p<e:out["emaExit"]={"date":day,"price":num(p),"return":num((p/baseline-1)*100)};break
-    if source not in ("Rotation","Master Entry Plans") or r["state"]=="Watch":return out
+    if source not in ("Rotation","Master Entry Plans") or r["state"] in ("Watch","Independent"):return out
     trigger,stop,target=r.get("entry"),r.get("stop"),r.get("target")
     if not all(map(finite,(trigger,stop,target))) or not 0<stop<trigger<target:return out
     out["modelStatus"]="Await next session"
@@ -228,7 +238,7 @@ def update(cache=None,rs_data=None,now=None):
                 "20 EMA Smart":lambda:ema_smart(rs_data.get("ema20_history"),d,eligible,close.loc[d],sectors,rsmap)}
             for source,make in makers.items():
                 try:
-                    path=ROOT/d/(source.lower().replace(" ","_")+".json")
+                    path=archive_path(d,source)
                     statuses[source]="Already saved" if path.exists() else capture(d,source,make(),close.loc[d],now,asof)
                 except Exception as exc:statuses[source]="Not saved: "+str(exc)
         except Exception as exc:statuses["Capture"]="Not saved: "+str(exc)
