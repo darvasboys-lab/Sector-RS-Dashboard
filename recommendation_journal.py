@@ -11,13 +11,13 @@ from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
 import pandas as pd
 from eligible_breadth import read_eligible
-from smart_shortlist import freshness, select as select_smart
+from smart_shortlist import freshness, select as select_smart, discovery as select_discovery
 
 START="2026-12-08"
 IST=timezone(timedelta(hours=5,minutes=30))
 ROOT=Path("recommendation_journal")
 OUTPUT=Path("recommendation_journal_data.js")
-SOURCES=("Smart Shortlist","Rotation","Master Entry Plans","Sector divergence","20 EMA Smart")
+SOURCES=("Early Catch-Up","Smart Shortlist","Rotation","Master Entry Plans","Sector divergence","20 EMA Smart")
 HORIZONS=(1,3,5,10,20)
 
 def finite(x):
@@ -157,6 +157,7 @@ def archive_path(d,source):
     # Preserve the old V27 snapshot even on the deployment day.
     if source=="Rotation":name+="_v9"
     if source=="Smart Shortlist":name+="_v1"
+    if source=="Early Catch-Up":name+="_v1"
     return ROOT/d/(name+".json")
 
 def capture(d,source,result,close,now,asof=None):
@@ -258,7 +259,16 @@ def update(cache=None,rs_data=None,now=None):
                 rows,context=result
                 chosen=select_smart(rows,context["regime"],fresh_names,{s:sectors[s] for s in eligible if s in sectors})
                 return chosen,{**context,"shortlistVersion":1,"maxIdeas":5,"maxSector":2,"candidateCount":len(rows),"dataFreshness":quality}
+            def discovery():
+                raw=read_js("sector_catchup_data.js","SECTOR_CATCHUP_DATA")
+                if not raw or raw.get("discoveryVersion")!=1 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=eligible:return None
+                snap=raw.get("dates",{}).get(d)
+                if snap is None:return None
+                macro=macro_snapshot(d,read_js("macro_data.js","MACRO_DATA"))
+                chosen=select_discovery(snap["rows"],snap["regime"],lambda sec:macro_details(sec,macro),allowed=eligible,fresh_names=fresh_names,eligible_sectors={s:sectors[s] for s in eligible if s in sectors})
+                return chosen,{"discoveryVersion":1,"regime":snap["regime"],"macro":macro,"dataFreshness":quality,"maxIdeas":5,"maxSector":2}
             makers={
+                "Early Catch-Up":discovery,
                 "Smart Shortlist":shortlist,
                 "Rotation":rotation_rows,
                 "Master Entry Plans":lambda:master(read_js("strategy_research_data.js","STRATEGY_RESEARCH_DATA"),d,eligible,asof,breadth,sectors),
