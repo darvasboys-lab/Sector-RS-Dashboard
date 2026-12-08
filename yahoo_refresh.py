@@ -5,7 +5,8 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-FIELDS = ("close", "high", "low", "open")
+PRICE_FIELDS = ("close", "high", "low", "open")
+FIELDS = PRICE_FIELDS + ("volume",)
 
 
 def fetch_batch(symbols, start):
@@ -18,13 +19,18 @@ def fetch_batch(symbols, start):
     for s in symbols:
         try:
             parts = {}
-            for f in FIELDS:
+            for f in PRICE_FIELDS:
                 col = raw[f.title()]
                 parts[f] = col[s + ".NS"] if isinstance(col, pd.DataFrame) else col
+            try:
+                vol = raw["Volume"]
+                parts["volume"] = vol[s + ".NS"] if isinstance(vol,pd.DataFrame) else vol
+            except KeyError:
+                parts["volume"] = np.nan
             frame = pd.DataFrame(parts)
             frame.index = pd.DatetimeIndex(frame.index).tz_localize(None).normalize()
             frame = frame[~frame.index.duplicated(keep="last")].sort_index()
-            frame = frame.where(np.isfinite(frame) & (frame > 0)).dropna()
+            frame = frame.where(np.isfinite(frame) & (frame > 0)).dropna(subset=list(PRICE_FIELDS))
             if not frame.empty:
                 result[s] = frame
         except (KeyError, TypeError, ValueError):
@@ -48,7 +54,7 @@ def refresh_cache(path, symbols, start_date, batch_size=80):
     old = pd.read_pickle(path)
     if not all(f in old for f in ("close","high","low")):
         raise ValueError("Close/High/Low cache required")
-    frames = {f: old[f].copy() if f in old else pd.DataFrame(index=old["close"].index,columns=old["close"].columns,dtype=float) for f in FIELDS}
+    frames = {f: old[f].copy() if isinstance(old.get(f),pd.DataFrame) else pd.DataFrame(index=old["close"].index,columns=old["close"].columns,dtype=float) for f in FIELDS}
     for f in FIELDS:
         frames[f].index = pd.DatetimeIndex(frames[f].index).tz_localize(None).normalize()
         frames[f] = frames[f].sort_index()
@@ -96,7 +102,8 @@ def refresh_cache(path, symbols, start_date, batch_size=80):
             if full:
                 frames[f][s] = frame[f].reindex(idx)
             else:
-                frames[f].loc[frame.index, s] = frame[f].to_numpy()
+                values=frame[f].dropna() if f=="volume" else frame[f]
+                frames[f].loc[values.index, s] = values.to_numpy()
     latest = max(frame.index.max() for frame, _ in accepted.values())
     fresh = sum(frame.index.max() == latest for frame, _ in accepted.values())
     meta = {"source": "Yahoo Finance", "fetched_at": datetime.now(timezone.utc).isoformat(),
