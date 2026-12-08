@@ -8,6 +8,7 @@ from collections import defaultdict, deque
 import numpy as np
 import pandas as pd
 from eligible_breadth import read_eligible, calculate
+from rotation_patterns import detect
 
 HORIZON=10
 MATURITY=HORIZON+1
@@ -144,6 +145,7 @@ def build(cache,mapping,eligible,asof):
     strength=(rs>=80)&(mr>=0)&(yr>=-15)&(off52>=-1e-8)&(off52<=10)&complete20&(held10>=18)&(held20==20)&(e10>e20)&(c>=e10)&(dist>=0)&(dist<=8)&(dist10<=5)
     # Prefer recent confirmation, not a compulsory RSI crossover on the exact day.
     intent=intent+fresh_month.astype(np.uint8)
+    pattern,pattern_age=detect(c,h,l,cache.get('open'),e10,e20)
     setup,entry,stop,target,risk,rr,entry_ok=entry_setups(c,h,l,e10,e20,monthly,yearly,high52)
     # Pullback and base setups have their own structural confirmation.
     # Keep stock-strength and entry gates separate for diagnostics.
@@ -195,7 +197,10 @@ def build(cache,mapping,eligible,asof):
         # Monitoring permits emerging participation without misrepresenting
         # it as full sector confirmation.
         peer_watch=(pn>=required)&(nn>=required)&(moved>=2)&(health>=.5)&(sr>=50)&(cm>=0)
-        watch[:,cols]=peer_watch&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
+        # Named patterns can be monitored before sector rotation confirms;
+        # require reliable peer coverage and strong stock watch gates.
+        pattern_watch=(pattern[members].to_numpy()>0)&(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
+        watch[:,cols]=(peer_watch|pattern_watch)&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
         yr_now=yr[members].to_numpy()
@@ -276,7 +281,7 @@ def build(cache,mapping,eligible,asof):
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:
                 if bool(flag.iat[t,j]):tags.append(label)
-            row={"symbol":s,"sector":sec,"state":"ready" if ready else "watch","blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
+            row={"symbol":s,"sector":sec,"state":"ready" if ready else "watch","pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
                 "price":round(float(c.iat[t,j]),2),"moved":int(moved[t]),"peers":int(pn[t]),"health":round(float(health[t]*100),1),
                 "peer5":round(float(pm[t]),2),"sector5":round(float(cm[t]),2),"sectorRS":round(float(sr[t]),1),
                 "stock5":round(float(r5.iat[t,j]),2),"gap":round(float(gap[t]),2),"distance":round(float(dist.iat[t,j]),2),
@@ -297,7 +302,7 @@ def build(cache,mapping,eligible,asof):
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
             "ready":int(signals[t].sum()),"watch":int(watch[t].sum())}}
-    return {"version":4,"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+    return {"version":5,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
