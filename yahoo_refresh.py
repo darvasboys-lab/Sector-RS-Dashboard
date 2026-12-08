@@ -56,14 +56,22 @@ def fetch_recent(symbols,start,end,batch_size=80):
     # non-trading/delisted symbols. Otherwise try up to 12 smaller batches.
     if len(missing)>.2*total:
         print(f"Yahoo retry: {len(missing)} missing/stale symbols; smaller batches (bounded)",flush=True)
-        for i in range(0,min(len(missing),12*25),25):
+        empty_streak=0
+        for i in range(0,len(missing),25):
             batch=missing[i:i+25]
             try:
                 r=fetch_batch(batch,start,end)
                 for s,f in r.items():
                     if s not in received or f.index.max()>=received[s].index.max():received[s]=f
-                print(f"  retry {i+1}-{i+len(batch)}: {len(r)}/{len(batch)} usable",flush=True)
-            except Exception as exc:print("  Retry failed:",exc,flush=True)
+                usable=sum(target is None or f.index.max()>=target for f in r.values())
+                empty_streak=0 if usable else empty_streak+1
+                print(f"  retry {i+1}-{i+len(batch)}: {usable}/{len(batch)} latest-session usable",flush=True)
+            except Exception as exc:
+                print("  Retry failed:",exc,flush=True)
+                empty_streak+=1
+            if empty_streak>=4:
+                print("  Stopping retry after four consecutive batches without current bars.",flush=True)
+                break
     return received
 
 def compatible(old, new):
