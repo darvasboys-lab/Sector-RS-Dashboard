@@ -91,6 +91,44 @@ def select(rows,regime,fresh_names,eligible_sectors=None):
         if len(result)>=MAX_IDEAS:break
     return result
 
+def discovery(rows,regime,macro_details,allowed=None,fresh_names=None,eligible_sectors=None,limit=5,min_rs=80,min_moved=2):
+    """Select chart-research ideas, not entries. Strict setups remain separate.
+    Freshness is mandatory for journal capture, not for explicitly cached review."""
+    found=[]
+    for r in rows:
+        sec=r["sector"];symbol=r["symbol"];tier=r.get("discoveryTier",0)
+        if tier not in (1,2,3) or not finite(r.get("discoveryScore")) or r["rs"]<min_rs:continue
+        if allowed is not None and symbol not in allowed:continue
+        if tier>=2 and r["moved"]<min_moved:continue
+        if fresh_names is not None:
+            if symbol not in fresh_names:continue
+            peers={s for s,v in (eligible_sectors or {}).items() if v==sec and s!=symbol}
+            if not peers or len(peers&fresh_names)<.8*len(peers):continue
+            if any(x[0] not in fresh_names for x in r.get("leaders",[])):continue
+        macro=macro_details(sec)
+        score=round(max(0,min(100,r["discoveryScore"]+macro["score"])),4)
+        clean=r.get("cleanRunner",{}).get("score")
+        sc=r.get("sectorChecks",{})
+        why=[f"RS {r['rs']:.1f}; "+(f"historical Clean Runner {clean:.1f}" if finite(clean) else "Clean Runner sample insufficient"),
+             f"{r['moved']}/{r['peers']} prior movers; {r['health']:.1f}% peers above EMA20; peer RS {r['sectorRS']:.1f}",
+             f"Sector median 5D return {sc.get('median'):+.2f}% versus {sc.get('earlierMedian'):+.2f}% two sessions earlier",
+             f"Market breadth: {regime}; "+("confirmed rotation" if tier==3 else "early sector interest; confirmation pending" if tier==2 else "independent leader; not sector rotation"),
+             f"Macro adjustment {macro['score']:+.2f} points; "+("sector exposure assumptions only" if macro.get("evidence") else "no applicable fresh factor"),
+             "Research the chart yourself; no entry, stop or target required or supplied."]
+        found.append(dict(symbol=symbol,sector=sec,setup="Chart research",state="Sector Idea" if tier>=2 else "Independent",rs=r["rs"],entry=None,stop=None,target=None,pending=False,signalPrice=r["price"],priority=score,detail=r,macroPoints=macro["score"],macroDetails=macro,shortlistReasons=why))
+    found.sort(key=lambda x:(-x["detail"]["discoveryTier"],-x["priority"],-x["rs"],x["symbol"]))
+    result=[];counts={}
+    # Show independent leaders only as a separate fallback when no
+    # sector ideas pass, never disguise them as sector rotation.
+    sector_ideas=any(r["detail"]["discoveryTier"]>=2 for r in found)
+    for r in found:
+        if sector_ideas and r["detail"]["discoveryTier"]==1:continue
+        sec=r["sector"]
+        if counts.get(sec,0)>=2:continue
+        counts[sec]=counts.get(sec,0)+1;result.append(r)
+        if len(result)>=limit:break
+    return result
+
 def self_test():
     def row(s,sec="A",state="Qualified",rs=96,moved=12,clean=75):
         return dict(symbol=s,sector=sec,state=state,rs=rs,priority=85,macroPoints=0,entry=100,stop=98,target=106,
