@@ -18,7 +18,7 @@ const stockEligibility = (() => {
   }
   function mount(){
     const bar=document.querySelector('.top-bar');if(!bar)return;
-    const box=document.createElement('details');box.className='card';box.style.marginBottom='14px';
+    const box=document.createElement('details');box.id='eligibilityBox';box.className='card';box.style.marginBottom='14px';
     const summary=document.createElement('summary');summary.style.cursor='pointer';summary.textContent=description();box.append(summary);
     const note=document.createElement('div');note.className='sub';note.style.margin='8px 0';note.textContent='All stock recommendations and exports use this filter. Market breadth, sector benchmark indices and original RS ranks retain the full historical universe. Latest downloaded eligibility is used even on historical dates; not a point-in-time backtest. Band hits count distinct sessions, not necessarily all-day circuit locks.';box.append(note);
     const raw=window.ELIGIBILITY_DATA;
