@@ -49,13 +49,13 @@ const watchTracking=(()=>{
     style.textContent=
       '#fixedWatchlist{position:fixed;top:12px;right:10px;width:252px;box-sizing:border-box;z-index:300;background:#161b22;border:1px solid #30363d;border-radius:10px;box-shadow:0 6px 22px #0005;overflow:hidden;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}'+
       '#fixedWatchlist .fw-head{display:flex;align-items:center;gap:5px;padding:9px 9px 5px}#fixedWatchlist .fw-title{font-size:12px;font-weight:800;flex:1;letter-spacing:.25px}#fixedWatchlist .fw-head button{padding:3px 6px;font-size:11px;min-width:25px}'+
-      '#fixedWatchlist .fw-date{font-size:10px;color:#8b949e;padding:0 9px 7px}#fixedWatchlist .fw-columns,#fixedWatchlist .fw-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.95fr) minmax(0,.76fr);align-items:center;gap:5px;padding:6px 8px}#fixedWatchlist .fw-columns{font-size:10px;color:#8b949e;border-top:1px solid #30363d;border-bottom:1px solid #30363d;background:#11151b}'+
+      '#fixedWatchlist .fw-date{font-size:10px;color:#8b949e;padding:0 9px 7px}#fixedWatchlist .fw-columns,#fixedWatchlist .fw-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.95fr) minmax(0,.76fr) 23px;align-items:center;gap:5px;padding:6px 8px}#fixedWatchlist .fw-columns{font-size:10px;color:#8b949e;border-top:1px solid #30363d;border-bottom:1px solid #30363d;background:#11151b}'+
       '#fixedWatchlist .fw-columns span:not(:first-child),#fixedWatchlist .fw-row span:not(:first-child){text-align:right;white-space:nowrap}#fixedWatchlist .fw-rows{overflow-y:auto;min-height:0;max-height:calc(100dvh - 102px);overscroll-behavior:contain}'+
-      '#fixedWatchlist .fw-row{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #21262d;border-radius:0;background:transparent;text-align:left;font:500 11px system-ui;color:#e6edf3;min-height:30px;cursor:pointer}#fixedWatchlist .fw-row:hover{background:#263344}#fixedWatchlist .fw-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#fixedWatchlist .fw-empty{padding:12px 8px;font-size:11px;color:#8b949e}#fixedWatchlist .fw-body[hidden]{display:none}'+
+      '#fixedWatchlist .fw-row{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #21262d;border-radius:0;background:transparent;text-align:left;font:500 11px system-ui;color:#e6edf3;min-height:30px;cursor:pointer}#fixedWatchlist .fw-row:hover{background:#263344}#fixedWatchlist .fw-trash{display:grid;place-items:center;color:#f85149;background:transparent;border:0;padding:3px;min-width:0;width:23px;height:24px;border-radius:4px;cursor:pointer}#fixedWatchlist .fw-trash:hover{background:#f8514922;color:#ff7b72}#fixedWatchlist .fw-trash svg{width:13px;height:13px;pointer-events:none}#fixedWatchlist .fw-clear{font-size:10px;color:#f85149;background:transparent;border:1px solid #f8514966;border-radius:4px;padding:3px 6px;cursor:pointer}#fixedWatchlist .fw-clear:hover{background:#f8514922}#fixedWatchlist .fw-clear:disabled{opacity:.35;cursor:default}#fixedWatchlist .fw-date{display:flex;align-items:center;justify-content:space-between;gap:4px}#fixedWatchlist .fw-row:focus-visible{outline:1px solid #58a6ff}#fixedWatchlist .fw-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#fixedWatchlist .fw-empty{padding:12px 8px;font-size:11px;color:#8b949e}#fixedWatchlist .fw-body[hidden]{display:none}'+
       '@media(min-width:1150px){#fixedWatchlist.fw-min{width:170px}}'+
       '@media(max-width:1149px){#fixedWatchlist{width:230px;max-width:52vw;top:8px;right:8px;max-height:42dvh}#fixedWatchlist .fw-rows{max-height:30dvh}#fixedWatchlist .fw-row{font-size:10px;gap:3px;padding:5px}#fixedWatchlist.fw-min{width:150px}}';
     document.head.append(style);
-    dock.innerHTML='<div class="fw-head"><span class="fw-title">MY WATCHLIST <span id="fwCount"></span></span><button type="button" id="fwManage" title="Open full watchlist">↗</button><button type="button" id="fwToggle" aria-label="Minimize fixed watchlist" aria-expanded="true">−</button></div><div class="fw-body" id="fwBody"><div class="fw-date" id="fwDate"></div><div class="fw-columns"><span>Stock</span><span>CMP ₹</span><span>1D %</span></div><div class="fw-rows" id="fwRows"></div></div>';
+    dock.innerHTML='<div class="fw-head"><span class="fw-title">MY WATCHLIST <span id="fwCount"></span></span><button type="button" id="fwManage" title="Open full watchlist">↗</button><button type="button" id="fwToggle" aria-label="Minimize fixed watchlist" aria-expanded="true">−</button></div><div class="fw-body" id="fwBody"><div class="fw-date"><span id="fwDate"></span><button type="button" id="fwClear" class="fw-clear" title="Remove every saved watchlist stock">Clear all</button></div><div class="fw-columns"><span>Stock</span><span>CMP ₹</span><span>1D %</span><span></span></div><div class="fw-rows" id="fwRows"></div></div>';
     document.body.append(dock);
     const dockKey='SectorRS.fixedWatchlistMin.v1';
     function minimize(v){
@@ -72,21 +72,38 @@ const watchTracking=(()=>{
       if(panel.hidden)document.querySelector('[aria-controls="sectorRsWatchlist"]')?.click();
       panel.scrollIntoView({behavior:'smooth',block:'start'});
     };
+    function removeStock(symbol){
+      delete records[symbol];persist();
+      input.value=symbols().filter(x=>x!==symbol).join(', ');
+      save.click();message.textContent=symbol+' removed from watchlist.';
+    }
+    el('fwClear').onclick=()=>{
+      const count=symbols().length;if(!count)return;
+      if(!window.confirm('Clear all '+count+' saved watchlist stocks and their tracking baselines?'))return;
+      records={};persist();input.value='';save.click();
+      message.textContent='Watchlist cleared.';
+    };
     function drawDock(){
       const rows=dockRows(symbols(),prices,window.RS_DATA,s=>stockEligibility.allowed(s));
       const host=el('fwRows'),scroll=host.scrollTop;
       el('fwCount').textContent='('+rows.length+')';
+      el('fwClear').disabled=symbols().length===0;
       el('fwDate').textContent='Cached daily close · '+(prices.latest||'unavailable');
       host.replaceChildren();
       if(!rows.length){const empty=document.createElement('div');empty.className='fw-empty';empty.textContent='Add eligible stocks to your watchlist.';host.append(empty);return;}
       for(const r of rows){
-        const row=document.createElement('button');row.type='button';row.className='fw-row';
+        const row=document.createElement('div');row.className='fw-row';row.tabIndex=0;row.setAttribute('role','group');row.setAttribute('aria-label',r.symbol+' quote and removal controls');
         row.title=r.symbol+' · Latest cached quote; click to open watchlist charts';
         for(const [value,color] of [[r.symbol,null],[Number.isFinite(r.price)?r.price.toFixed(2):'—',null],[pct(r.change),r.change===null?'#8b949e':r.change>0?'#4ade80':r.change<0?'#f85149':'#8b949e']]){
           const span=document.createElement('span');span.textContent=value;if(color)span.style.color=color;row.append(span);
         }
         row.onclick=()=>document.dispatchEvent(new CustomEvent('sectorrs:open-watchlist-chart',{detail:{list:rows.map(x=>({symbol:x.symbol,rs:Number.isFinite(x.rs)?x.rs.toFixed(1):''})),symbol:r.symbol,date:prices.latest,trigger:row}}));
-        host.append(row);
+        row.onkeydown=e=>{if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();row.click();}};
+        const trash=document.createElement('button');trash.type='button';trash.className='fw-trash';
+        trash.title='Remove '+r.symbol;trash.setAttribute('aria-label',trash.title);
+        trash.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 10v6M14 10v6"/></svg>';
+        trash.onclick=e=>{e.stopPropagation();removeStock(r.symbol);};
+        row.append(trash);host.append(row);
       }
       host.scrollTop=scroll;
     }
