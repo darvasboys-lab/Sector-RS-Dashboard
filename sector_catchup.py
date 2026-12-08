@@ -146,10 +146,17 @@ def build(cache,mapping,eligible,asof):
     intent=intent+fresh_month.astype(np.uint8)
     setup,entry,stop,target,risk,rr,entry_ok=entry_setups(c,h,l,e10,e20,monthly,yearly,high52)
     # Pullback and base setups have their own structural confirmation.
+    # Keep stock-strength and entry gates separate for diagnostics.
+    strength_only=strength.copy()
+    # Strong near-entry names, never below EMA20 or low RS. These are
+    # explicitly monitoring candidates, not executable recommendations.
+    watch_strength=(rs>=80)&(mr>=-3)&(yr>=-25)&(off52<=15)&complete20&(held10>=15)&(held20>=18)&(e10>e20)&(dist>=0)&(dist<=10)&(dist10>=-2)&(dist10<=6)
     strength &= entry_ok
     # Prior 5-day peer move: >=3% and above 20 EMA. Exclude the candidate
     # from all peer counts, means and sector relative-strength estimates.
     signals=np.zeros((n,m),dtype=bool)
+    watch=np.zeros((n,m),dtype=bool)
+    strict_sector=np.zeros((n,m),dtype=bool)
     metrics={}
     def peers(frame,ok):
         v=frame.where(ok)
@@ -182,8 +189,13 @@ def build(cache,mapping,eligible,asof):
         rsi_now=rsi[members].to_numpy()
         required=max(3,int(np.ceil((len(members)-1)*.6)))
         # Mandatory strong-stock universe FIRST; peer movement only ranks survivors.
-        match=(pn>=required)&(nn>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)&strength[members].to_numpy()
-        match &= (regime[:,None]!="Unknown")
+        peer_ok=(pn>=required)&(nn>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)
+        strict_sector[:,cols]=peer_ok
+        match=peer_ok&strength[members].to_numpy()&(regime[:,None]!="Unknown")
+        # Monitoring permits emerging participation without misrepresenting
+        # it as full sector confirmation.
+        peer_watch=(pn>=required)&(nn>=required)&(moved>=2)&(health>=.5)&(sr>=50)&(cm>=0)
+        watch[:,cols]=peer_watch&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
         yr_now=yr[members].to_numpy()
@@ -193,7 +205,7 @@ def build(cache,mapping,eligible,asof):
         # Preserve strong-stock universe; favor smaller actual stop distance,
         # nearest EMA10 and better room to the known resistance.
         er=rr[members].to_numpy();rk=risk[members].to_numpy()
-        entry_quality=50*np.clip(er/4,0,1)+30*np.clip(1-rk/4,0,1)+20*np.clip(1-dist10[members].to_numpy()/3,0,1)
+        entry_quality=50*np.clip(np.nan_to_num(er,nan=0,posinf=0,neginf=0)/4,0,1)+30*np.clip(1-np.nan_to_num(rk,nan=4,posinf=4,neginf=4)/4,0,1)+20*np.clip(1-np.abs(dist10[members].to_numpy())/3,0,1)
         score=.7*score+.3*entry_quality
         signals[:,cols]=match
         for k,j in enumerate(cols):
@@ -228,6 +240,8 @@ def build(cache,mapping,eligible,asof):
             _,w=q.popleft();wins[key]-=w
         return [len(q),wins[key]]
     snapshots={}
+    def number(x,digits=2):
+        return round(float(x),digits) if np.isfinite(x) else None
     for t in range(252,n):
         for sig,j,sec,reg,w in events.get(t,[]):
             for k in keys(j,sec,reg):
@@ -235,8 +249,25 @@ def build(cache,mapping,eligible,asof):
         if t<max(252,n-750):continue
         rows=[]
         reg=str(regime[t])
-        for j in np.flatnonzero(signals[t]):
+        for j in np.flatnonzero(signals[t]|watch[t]):
             s=names[j];sec=mapping[s]
+            ready=bool(signals[t,j])
+            blockers=[]
+            if not strict_sector[t,j]:blockers.append("Sector participation below strict threshold")
+            if mr.iat[t,j]<0:blockers.append("Wait for monthly R1 breakout")
+            if yr.iat[t,j]<-15:blockers.append("More than 15% below yearly R1")
+            if off52.iat[t,j]>10:blockers.append("More than 10% below 52-week high")
+            if held10.iat[t,j]<18:blockers.append("10 EMA holding below 18/20")
+            if held20.iat[t,j]<20:blockers.append("20 EMA holding below 20/20")
+            if dist10.iat[t,j]<0:blockers.append("Wait for 10 EMA reclaim")
+            elif dist10.iat[t,j]>2.5:blockers.append("Wait for retracement toward 10 EMA")
+            if dist.iat[t,j]>6:blockers.append("Extended above 20 EMA")
+            if not (e10.iat[t,j]>e10.iat[t-5,j] and e20.iat[t,j]>=e20.iat[t-5,j]):blockers.append("EMA slopes not yet confirmed")
+            if setup.iat[t,j]==0:blockers.append("Wait for pullback confirmation or tight base")
+            if not np.isfinite(rr.iat[t,j]):blockers.append("No measurable overhead target; price-discovery watch")
+            elif rr.iat[t,j]<2:blockers.append("Reward/risk below 2:1 at reference entry")
+            if not .5<=risk.iat[t,j]<=3:blockers.append("Structural stop risk outside 0.5–3%")
+            if not ready and not blockers:blockers.append("Strict strength/entry confirmation incomplete")
             pn,moved,health,pm,cm,sr,gap,score=metrics[j]
             evidence=[history(k,t) for k in keys(j,sec,reg)]
             # Store peers by name for explainability, using only prior-day move.
@@ -245,23 +276,28 @@ def build(cache,mapping,eligible,asof):
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:
                 if bool(flag.iat[t,j]):tags.append(label)
-            row={"symbol":s,"sector":sec,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
+            row={"symbol":s,"sector":sec,"state":"ready" if ready else "watch","blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
                 "price":round(float(c.iat[t,j]),2),"moved":int(moved[t]),"peers":int(pn[t]),"health":round(float(health[t]*100),1),
                 "peer5":round(float(pm[t]),2),"sector5":round(float(cm[t]),2),"sectorRS":round(float(sr[t]),1),
                 "stock5":round(float(r5.iat[t,j]),2),"gap":round(float(gap[t]),2),"distance":round(float(dist.iat[t,j]),2),
                 "monthlyR1":round(float(monthly.iat[t,j]),2),"yearlyR1":round(float(yearly.iat[t,j]),2),
                 "vsMonth":round(float(mr.iat[t,j]),2),"vsYear":round(float(yr.iat[t,j]),2),"high52":round(float(high52.iat[t,j]),2),"offHigh":round(float(off52.iat[t,j]),2),
                 "held10":int(held10.iat[t,j]),"held20":int(held20.iat[t,j]),"dist10":round(float(dist10.iat[t,j]),2),"freshMonth":bool(fresh_month.iat[t,j]),
-                "entryType":{1:"10 EMA pullback",2:"Breakout retest",3:"Tight base / pending breakout"}[int(setup.iat[t,j])],
-                "entry":round(float(entry.iat[t,j]),2),"stop":round(float(stop.iat[t,j]),2),"target":round(float(target.iat[t,j]),2),
-                "riskPct":round(float(risk.iat[t,j]),2),"rr":round(float(rr.iat[t,j]),2),
+                "entryType":{0:"Await entry confirmation",1:"10 EMA pullback",2:"Breakout retest",3:"Tight base / pending breakout"}[int(setup.iat[t,j])],
+                "entry":number(entry.iat[t,j]) if setup.iat[t,j]>0 else None,"stop":number(stop.iat[t,j]) if setup.iat[t,j]>0 else None,"target":number(target.iat[t,j]) if setup.iat[t,j]>0 else None,
+                "riskPct":number(risk.iat[t,j]) if setup.iat[t,j]>0 else None,"rr":number(rr.iat[t,j]) if setup.iat[t,j]>0 else None,
                 "ema10":round(float(e10.iat[t,j]),2),"ema20":round(float(e20.iat[t,j]),2),
                 "tags":tags,"leaders":[[x,round(float(old5.at[c.index[t],x]),2)] for x in peer_names],
                 "history":evidence,"trigger":round(float(h.iat[t,j]),2),"low":round(float(l.iat[t,j]),2)}
             rows.append(row)
         rows.sort(key=lambda r:(-r["score"],-r["rs"],r["symbol"]))
-        snapshots[dates[t]]={"regime":reg,"rows":rows}
-    return {"version":3,"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+        snapshots[dates[t]]={"regime":reg,"rows":rows,"counts":{
+            "eligibleWithPrices":int(c.iloc[t].notna().sum()),
+            "rs80":int((rs.iloc[t]>=80).sum()),
+            "strength":int(strength_only.iloc[t].sum()),
+            "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
+            "ready":int(signals[t].sum()),"watch":int(watch[t].sum())}}
+    return {"version":4,"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
@@ -272,7 +308,7 @@ def write_radar(cache,mapping,path="sector_catchup_data.js"):
     with open(tmp,"w",encoding="utf-8") as f:
         f.write("window.SECTOR_CATCHUP_DATA="+json.dumps(result,separators=(",",":"),allow_nan=False)+";")
     os.replace(tmp,path)
-    print("Sector Catch-Up:",len(result["dates"]),"sessions;",len(result["dates"].get(result["latest"],{}).get("rows",[])),"latest candidates.",flush=True)
+    print("Sector Catch-Up:",len(result["dates"]),"sessions; latest filter funnel:",result["dates"].get(result["latest"],{}).get("counts",{}),flush=True)
 
 if __name__=="__main__":
     mapping=pd.read_csv("sectors.csv")
