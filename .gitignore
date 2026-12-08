@@ -71,3 +71,6 @@ rotation_reentry_research/
 
 # Local portfolio-wide stop and breadth recovery research
 rotation_portfolio_stop_research/
+
+# Local progressive protection research
+rotation_progressive_research/
