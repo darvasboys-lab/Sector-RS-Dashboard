@@ -131,11 +131,11 @@ def ema_smart(raw,d,eligible,close,sectors,rsmap):
         if s not in eligible or not any(x[0]==i for x in ev) or s not in close or not finite(float(close[s])):continue
         done=[x[wi] for x in ev if x[0]<i and x[0]+20<=i and finite(x[wi])]
         wins=sum(v>=5 for v in done);n=len(done)
-        row=base_row(s,sectors.get(s,""),"20 EMA bullish crossover","Screen",rsmap.get(s))
+        row=base_row(s,sectors.get(s,""),"20 EMA bullish crossover","Screen",num(rsmap.get(s),1))
         row.update(signalPrice=num(close[s]),detail={"completed":n,"wins":wins,"hitRate":num(100*wins/n) if n else None,"medianRunup":num(statistics.median(done)) if n else None})
         rows.append(row)
     return sorted(rows,key=lambda r:(-(r["detail"]["hitRate"] if r["detail"]["hitRate"] is not None else -1),-r["detail"]["wins"],-r["detail"]["completed"],r["symbol"])),{"scannerVersion":1,"defaults":"5% max run-up within 20 sessions; all sample sizes"}
-def capture(d,source,result,close,now):
+def capture(d,source,result,close,now,asof=None):
     if result is None:return "Unavailable/stale"
     # First archived list per source and session is immutable. No replay capture.
     folder=ROOT/d;folder.mkdir(parents=True,exist_ok=True)
@@ -144,7 +144,7 @@ def capture(d,source,result,close,now):
     rows,context=result
     for i,r in enumerate(rows,1):
         r["rank"]=i;r["baseline"]=num(close.get(r["symbol"]),8)
-    data={"date":d,"source":source,"recordedAt":now.isoformat(timespec="seconds"),"context":context,"rows":rows}
+    data={"date":d,"source":source,"recordedAt":now.isoformat(timespec="seconds"),"context":{**context,"eligibilityAsOf":asof},"rows":rows}
     # Exclusive publication; even simultaneous refreshes cannot overwrite.
     tmp=path.with_name(path.name+"."+str(os.getpid())+".tmp")
     try:
@@ -203,10 +203,18 @@ def update(cache=None,rs_data=None,now=None):
     close.index=pd.DatetimeIndex(close.index).strftime("%Y-%m-%d")
     if not close.index.is_unique or not close.columns.is_unique:raise ValueError("Duplicate price index")
     d=close.index[-1];statuses={}
-    if d>=START and d<=now.date().isoformat() and (d<now.date().isoformat() or (now.hour,now.minute)>=(15,30)):
+    # A cache known to have been fetched intraday is not an EOD archive.
+    fetched=(cache.get("refresh_meta") or {}).get("fetched_at")
+    provisional=False
+    if fetched:
+        try:
+            ts=datetime.fromisoformat(fetched.replace("Z","+00:00")).astimezone(IST)
+            provisional=ts.date().isoformat()==d and (ts.hour,ts.minute)<(15,30)
+        except (ValueError,TypeError):pass
+    if not provisional and d>=START and d<=now.date().isoformat() and (d<now.date().isoformat() or (now.hour,now.minute)>=(15,30)):
         try:
             allowed,asof=read_eligible();eligible=set(allowed)
-            if asof!=d:raise ValueError("Eligibility date differs from latest price session")
+            if asof>d:raise ValueError("Eligibility is dated after the latest price session")
             mapping=pd.read_csv("sectors.csv");sectors=dict(zip(mapping["Symbol"].str.strip().str.upper(),mapping["Sector"].str.strip()))
             rs_data=rs_data if rs_data is not None else read_js("rs_leadership_data.js","RS_DATA")
             rs_data=rs_data or {}
@@ -219,10 +227,12 @@ def update(cache=None,rs_data=None,now=None):
                 "Sector divergence":lambda:divergence(read_js("resilient_leaders_data.js","RESILIENT_DATA"),d,eligible,sectors,close.loc[d]),
                 "20 EMA Smart":lambda:ema_smart(rs_data.get("ema20_history"),d,eligible,close.loc[d],sectors,rsmap)}
             for source,make in makers.items():
-                try:statuses[source]=capture(d,source,make(),close.loc[d],now)
+                try:
+                    path=ROOT/d/(source.lower().replace(" ","_")+".json")
+                    statuses[source]="Already saved" if path.exists() else capture(d,source,make(),close.loc[d],now,asof)
                 except Exception as exc:statuses[source]="Not saved: "+str(exc)
         except Exception as exc:statuses["Capture"]="Not saved: "+str(exc)
-    else:statuses["Capture"]="Waiting for completed latest session on/after "+START
+    else:statuses["Capture"]="Known intraday cache; refresh after market close" if provisional else "Waiting for completed latest session on/after "+START
     # Re-evaluate outcomes from the current cache, never rewrite archived rows.
     books=[]
     if ROOT.exists():
@@ -231,6 +241,8 @@ def update(cache=None,rs_data=None,now=None):
             if data.get("date","")>=START:books.append(data)
     symbols=sorted({r["symbol"] for b in books for r in b["rows"] if r["symbol"] in close.columns})
     prices=close.loc[:,symbols].where(lambda x:x.notna()&(x>0))
+    # Do not score a known intraday last bar as a completed close.
+    if provisional:prices=prices.iloc[:-1]
     emas=prices.ewm(span=20,adjust=False,min_periods=20).mean()
     for book in books:
         for r in book["rows"]:
