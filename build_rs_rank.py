@@ -299,6 +299,12 @@ write_price_charts({"close":close,"high":high,"low":low,**({"open":opening} if o
 if os.path.exists("eligibility_data.js"):
     from eligible_breadth import write_breadth
     write_breadth(close)
+if "--refresh" in sys.argv:
+    try:
+        from market_index_data import refresh as refresh_indices
+        refresh_indices()
+    except Exception as exc:
+        print("Index charts update failed; keeping saved index data:",exc)
 if "--research" in sys.argv:
     from strategy_research import write_research
     write_research({"close":close,"high":high,"low":low},df_map.set_index("Symbol")["Sector"].to_dict())
