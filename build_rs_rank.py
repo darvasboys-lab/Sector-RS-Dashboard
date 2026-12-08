@@ -300,8 +300,13 @@ if os.path.exists("eligibility_data.js"):
     from eligible_breadth import write_breadth
     write_breadth(close)
     from sector_catchup import write_radar
-    write_radar({"close":close,"high":high,"low":low},df_map.set_index("Symbol")["Sector"].to_dict())
+    write_radar({"close":close,"high":high,"low":low,"open":opening},df_map.set_index("Symbol")["Sector"].to_dict())
 if "--refresh" in sys.argv:
+    try:
+        from macro_data import refresh as refresh_macro
+        refresh_macro()
+    except Exception as exc:
+        print("Macro refresh failed; preserving cached context:",exc)
     try:
         from market_index_data import refresh as refresh_indices
         refresh_indices()
