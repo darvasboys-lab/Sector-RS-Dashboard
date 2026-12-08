@@ -294,6 +294,16 @@
     }
     renderDate(dateSelect.value);
   }
+  function breadthHealthColor(value) {
+    if(!Number.isFinite(value))return "#8b949e";
+    const stops=[[0,"#dc2626"],[25,"#f05243"],[40,"#f59e0b"],[50,"#eab308"],[60,"#a3d635"],[75,"#4ade80"],[90,"#22c55e"],[100,"#16a34a"]];
+    const v=Math.max(0,Math.min(100,value));
+    const i=stops.findIndex(s=>s[0]>=v);
+    if(i<=0)return stops[0][1];
+    const [a,c]=stops[i-1],[b,d]=stops[i],t=(v-a)/(b-a);
+    const mix=(shift)=>Math.round(((parseInt(c.slice(1),16)>>shift)&255)*(1-t)+((parseInt(d.slice(1),16)>>shift)&255)*t).toString(16).padStart(2,"0");
+    return "#"+mix(16)+mix(8)+mix(0);
+  }
   function renderBreadth(dateId) {
     const rawB = filteredBreadth.row(dateId);
     if (!rawB) { breadthBar.style.display = "block"; breadthBar.textContent = "Eligible breadth unavailable for this date. Run eligible_breadth.py from the cached prices and reload."; return null; }
@@ -311,20 +321,20 @@
     if (b.score >= 80) sigs.push(`<span class="sig-pill sig-warn">OVEREXTENDED: Tighten stops</span>`);
     if (b.score < 35 && b.chg >= 10) sigs.push(`<span class="sig-pill sig-good">BREADTH THRUST: +${b.chg.toFixed(1)} pts off washout</span>`);
     if (!sigs.length) sigs.push(`<span class="sig-pill sig-warn">NO SPECIAL SIGNAL</span>`);
-    const barColor = v => v >= 60 ? "#3fb950" : (v >= 40 ? "#d29922" : "#f85149");
+    const barColor = breadthHealthColor;
     const items = [
       { label: "> 10 EMA", val: b.e10 }, { label: "> 20 EMA", val: b.e20 },
       { label: "> 50 EMA", val: b.e50 }, { label: "> 200 EMA", val: b.e200 }
     ];
-    const scoreColor=b.score>=60&&b.score<80?"#3fb950":b.score<45?"#f85149":"#eab308";
+    const scoreColor=breadthHealthColor(b.score);
     breadthBar.innerHTML = `
       <div class="b-score-box">
         <div class="b-title" title="Current eligible universe, equal weighted; historical replay uses current eligibility.">MARKET BREADTH</div>
-        <div class="b-num" style="color:${scoreColor}">${b.score.toFixed(1)}</div>
-        <span class="b-pill" style="background:${bg}22;color:${scoreColor}">${regime}</span>
+        <div class="b-num" style="color:${scoreColor};text-shadow:0 0 18px ${scoreColor}20">${b.score.toFixed(1)}</div>
+        <span class="b-pill" style="background:${scoreColor}22;color:${scoreColor}">${regime}</span>
         <strong style="font-size:13px">${b.n} stocks</strong>
         <div style="font-size:10px;color:#8b949e">${filteredBreadth.count()} eligible · ${dateId}</div>
-        <div style="font-size:11px;">5D: ${Number.isFinite(b.chg)?fmtChg(b.chg)+" pts":"—"}</div>
+        <div style="font-size:11px;color:${Number.isFinite(b.chg)?b.chg>0?"#4ade80":b.chg<0?"#f85149":"#8b949e":"#8b949e"};">5D: ${Number.isFinite(b.chg)?fmtChg(b.chg)+" pts":"—"}</div>
       </div>
       ${marketIndexCharts.card("nifty50","NIFTY 50",dateId)}
       ${marketIndexCharts.card("midsmall400","NIFTY MIDSMALLCAP 400",dateId)}
