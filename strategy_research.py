@@ -135,4 +135,10 @@ def write_research(cache,mapping,path="strategy_research_data.js"):
 if __name__=="__main__":
     m=pd.read_csv("sectors.csv")
     m["Symbol"]=m["Symbol"].str.strip().str.upper();m["Sector"]=m["Sector"].str.strip()
-    write_research(pd.read_pickle("prices_hlc.pkl"),m.set_index("Symbol")["Sector"].to_dict())
+    cache=pd.read_pickle("prices_hlc.pkl")
+    write_research(cache,m.set_index("Symbol")["Sector"].to_dict())
+    try:
+        from recommendation_journal import update as update_journal
+        update_journal(cache)
+    except Exception as exc:
+        print("Recommendation journal update failed; existing archive retained:",exc)
