@@ -191,8 +191,12 @@ def build(cache,mapping,eligible,asof):
     # from all peer counts, means and sector relative-strength estimates.
     signals=np.zeros((n,m),dtype=bool)
     watch=np.zeros((n,m),dtype=bool)
+    independent=np.zeros((n,m),dtype=bool)
     strict_sector=np.zeros((n,m),dtype=bool)
     metrics={}
+    sector_details={}
+    near_high=(off52<=5)&(off52>=-1e-8)&c.notna()
+    high_valid=off52.notna()&c.notna()
     def peers(frame,ok):
         v=frame.where(ok)
         total=v.sum(axis=1)
@@ -223,17 +227,38 @@ def build(cache,mapping,eligible,asof):
         stock_rs=rs[members].to_numpy()
         rsi_now=rsi[members].to_numpy()
         required=max(3,int(np.ceil((len(members)-1)*.6)))
-        # Mandatory strong-stock universe FIRST; peer movement only ranks survivors.
-        peer_ok=(pn>=required)&(nn>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)
+        # Use the same observed peers across three dates for momentum comparison.
+        # Median excludes the candidate and is robust to a single extreme mover.
+        comparable=(nv&ov&old_valid[members].shift(1,fill_value=False))
+        current=r5[members].where(comparable).to_numpy(dtype=float)
+        previous=old5[members].where(comparable).to_numpy(dtype=float)
+        earlier=old5[members].shift(1).where(comparable).to_numpy(dtype=float)
+        coverage=comparable.sum(axis=1).to_numpy()[:,None]-comparable.to_numpy(dtype=int)
+        def median_ex_self(a):
+            import warnings
+            out=np.full_like(a,np.nan)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore",RuntimeWarning)
+                for k in range(a.shape[1]):
+                    out[:,k]=np.nanmedian(np.delete(a,k,axis=1),axis=1)
+            return out
+        med=median_ex_self(current);prevmed=median_ex_self(previous);med2=median_ex_self(earlier)
+        nh=near_high[members].sum(axis=1).to_numpy()[:,None]-near_high[members].to_numpy(dtype=int)
+        hc=high_valid[members].sum(axis=1).to_numpy()[:,None]-high_valid[members].to_numpy(dtype=int)
+        improving=(med>=prevmed)&(prevmed>=med2)&(med>med2)
+        broad_highs=(hc>=required)&(nh>=2)&(nh>=.15*hc)
+        peer_ok=(pn>=required)&(nn>=required)&(coverage>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)&(med>0)&(prevmed>0)&improving&broad_highs
+        for k,j in enumerate(cols):
+            sector_details[j]=(nn[:,k],coverage[:,k],med[:,k],prevmed[:,k],med2[:,k],nh[:,k],hc[:,k],required)
+
         strict_sector[:,cols]=peer_ok
         match=peer_ok&strength[members].to_numpy()&(regime[:,None]!="Unknown")
-        # Monitoring permits emerging participation without misrepresenting
-        # it as full sector confirmation.
-        peer_watch=(pn>=required)&(nn>=required)&(moved>=2)&(health>=.5)&(sr>=50)&(cm>=0)
-        # Named patterns can be monitored before sector rotation confirms;
-        # require reliable peer coverage and strong stock watch gates.
-        pattern_watch=((pattern[members].to_numpy()>0)|one_reclaim[members].to_numpy())&(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
-        watch[:,cols]=(peer_watch|pattern_watch)&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
+        # Awaiting entry is reserved for fully confirmed sectors.
+        watch[:,cols]=peer_ok&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
+        # Exceptional individual strength without sector confirmation is a
+        # separate observation, never a rotation recommendation or modeled trade.
+        observed=(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
+        independent[:,cols]=~peer_ok&observed&watch_strength[members].to_numpy()&(stock_rs>=90)&(regime[:,None]!="Unknown")
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
         yr_now=yr[members].to_numpy()
@@ -292,11 +317,22 @@ def build(cache,mapping,eligible,asof):
         if t<max(252,n-750):continue
         rows=[]
         reg=str(regime[t])
-        for j in np.flatnonzero(signals[t]|watch[t]):
+        for j in np.flatnonzero(signals[t]|watch[t]|independent[t]):
             s=names[j];sec=mapping[s]
             ready=bool(signals[t,j])
             blockers=[]
-            if not strict_sector[t,j]:blockers.append("Sector participation below strict threshold")
+            nn,coverage,med,prevmed,med2,nh,hc,required=sector_details[j]
+            pn,moved,health,pm,cm,sr,gap,score=metrics[j]
+            sector_fail=[]
+            if pn[t]<required or nn[t]<required or coverage[t]<required or hc[t]<required:sector_fail.append("Insufficient comparable peer coverage")
+            if moved[t]<2 or moved[t]<.3*pn[t]:sector_fail.append("Less than 30% of peers moved")
+            if health[t]<.6:sector_fail.append("Fewer than 60% of peers above EMA20")
+            if pm[t]<2 or cm[t]<1:sector_fail.append("Mean peer returns below confirmation thresholds")
+            if sr[t]<60:sector_fail.append("Mean peer RS below 60")
+            if not (med[t]>0 and prevmed[t]>0):sector_fail.append("Median peer return not positive on both sessions")
+            if not (med[t]>=prevmed[t]>=med2[t] and med[t]>med2[t]):sector_fail.append("Median momentum not improving across three sessions")
+            if nh[t]<2 or nh[t]<.15*hc[t]:sector_fail.append("Too few peers near 52-week highs")
+            if not strict_sector[t,j]:blockers.extend(sector_fail or ["Sector confirmation incomplete"])
             if mr.iat[t,j]<0:blockers.append("Wait for monthly R1 breakout")
             if yr.iat[t,j]<-15:blockers.append("More than 15% below yearly R1")
             if off52.iat[t,j]>10:blockers.append("More than 10% below 52-week high")
@@ -307,9 +343,12 @@ def build(cache,mapping,eligible,asof):
             if dist.iat[t,j]>6:blockers.append("Extended above 20 EMA")
             if not (e10.iat[t,j]>e10.iat[t-5,j] and e20.iat[t,j]>=e20.iat[t-5,j]):blockers.append("EMA slopes not yet confirmed")
             if setup.iat[t,j]==0:blockers.append("Wait for pullback confirmation or tight base")
-            if not np.isfinite(rr.iat[t,j]):blockers.append("No measurable overhead target; price-discovery watch")
-            elif rr.iat[t,j]<2:blockers.append("Reward/risk below 2:1 at reference entry")
-            if not .5<=risk.iat[t,j]<=3:blockers.append("Structural stop risk outside 0.5–3%")
+            if setup.iat[t,j]>0:
+                if not np.isfinite(rr.iat[t,j]):blockers.append("No measurable overhead target; price-discovery watch")
+                elif rr.iat[t,j]<2:blockers.append("Reward/risk below 2:1 at reference entry")
+                if not .5<=risk.iat[t,j]<=3:blockers.append("Structural stop risk outside 0.5–3%")
+                if entry.iat[t,j]>e10.iat[t,j]*1.025 or entry.iat[t,j]>e20.iat[t,j]*1.06:blockers.append("Trigger would be extended from EMA")
+            else:blockers.append("Entry risk/reward not measurable until a setup forms")
             if not ready and not blockers:blockers.append("Strict strength/entry confirmation incomplete")
             pn,moved,health,pm,cm,sr,gap,score=metrics[j]
             evidence=[history(k,t) for k in keys(j,sec,reg)]
@@ -319,7 +358,7 @@ def build(cache,mapping,eligible,asof):
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:
                 if bool(flag.iat[t,j]):tags.append(label)
-            row={"symbol":s,"sector":sec,"state":"ready" if ready else "watch","pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
+            row={"symbol":s,"sector":sec,"state":"ready" if ready else "independent" if independent[t,j] else "watch","sectorConfirmed":bool(strict_sector[t,j]),"sectorChecks":{"required":required,"comparable":int(coverage[t]),"median":number(med[t]),"previousMedian":number(prevmed[t]),"earlierMedian":number(med2[t]),"nearHigh":int(nh[t]),"highCoverage":int(hc[t]),"failures":sector_fail},"pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
                 "price":round(float(c.iat[t,j]),2),"moved":int(moved[t]),"peers":int(pn[t]),"health":round(float(health[t]*100),1),
                 "peer5":round(float(pm[t]),2),"sector5":round(float(cm[t]),2),"sectorRS":round(float(sr[t]),1),
                 "stock5":round(float(r5.iat[t,j]),2),"gap":round(float(gap[t]),2),"distance":round(float(dist.iat[t,j]),2),
@@ -340,8 +379,8 @@ def build(cache,mapping,eligible,asof):
             "rs80":int((rs.iloc[t]>=80).sum()),
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
-            "ready":int(signals[t].sum()),"watch":int(watch[t].sum())}}
-    return {"version":7,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+            "ready":int(signals[t].sum()),"watch":int(watch[t].sum()),"independent":int(independent[t].sum())}}
+    return {"version":8,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
