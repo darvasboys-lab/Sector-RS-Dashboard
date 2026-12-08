@@ -285,6 +285,8 @@ write_trend_riders(close, df_map.set_index("Symbol")["Sector"].to_dict(), rs_ran
 with open("rs_leadership_data.js.tmp", "w", encoding="utf-8") as f:
     f.write("window.RS_DATA = " + json.dumps(output, separators=(",", ":")) + ";")
 os.replace("rs_leadership_data.js.tmp", "rs_leadership_data.js")
+from price_chart_data import write_price_charts
+write_price_charts({"close":close,"high":high,"low":low})
 if os.path.exists("eligibility_data.js"):
     from eligible_breadth import write_breadth
     write_breadth(close)
