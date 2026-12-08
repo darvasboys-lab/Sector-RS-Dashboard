@@ -42,12 +42,17 @@ def load_cache():
     return cache,cache["close"].index.max().strftime("%Y-%m-%d")
 
 def artifacts_ready(target):
-    # Journal and generated scanner data must be from the same session.
-    p=Path("recommendation_journal_data.js")
-    if not p.exists() or not Path("rs_leadership_data.js").exists():return False
+    # Restored V27.3 does not have discovery shortlists. Check generated
+    # dashboard/radar/journal session alignment rather than shortlist capture.
     try:
-        x=json.loads(p.read_text(encoding="utf8").split("=",1)[1].strip().rstrip(";"))
-        return x.get("latest")==target and x.get("dataFreshness",{}).get("verified") and any(b.get("date")==target and b.get("source")=="Early Catch-Up" and b.get("context",{}).get("discoveryVersion")==2 and b.get("context",{}).get("dataFreshness",{}).get("verified") for b in x.get("books",[]))
+        def read(name):
+            return json.loads(Path(name).read_text(encoding="utf8").split("=",1)[1].strip().rstrip(";"))
+        radar=read("sector_catchup_data.js")
+        if radar.get("version")!=9 or "discoveryVersion" in radar or radar.get("latest")!=target:return False
+        journal=read("recommendation_journal_data.js")
+        if journal.get("latest")!=target:return False
+        data=read("rs_leadership_data.js")
+        return data.get("price_meta",{}).get("latest_cache_date")==target
     except (ValueError,IndexError,OSError):return False
 
 def run(args):
@@ -80,7 +85,7 @@ def run(args):
             if rc:print("NSE eligibility refresh unavailable; existing eligibility retained.",flush=True)
         status("BUILDING","Regenerating scanners, macro context and recommendation journal.",target)
         subprocess.run([sys.executable,"build_rs_rank.py","--cache","--research","--update-context"],check=True)
-        if not artifacts_ready(target):raise RuntimeError("Build completed but verified early catch-up archive is missing; inspect journal status.")
+        if not artifacts_ready(target):raise RuntimeError("Build completed but restored dashboard, radar or journal session is not aligned.")
         status("CURRENT","Latest completed-session dashboard and journal rebuilt.",target,coverage=quality.get("coveragePct"))
     except Exception as exc:
         status("STALE","Refresh/check incomplete: "+str(exc)+". Opening saved dashboard; do not treat it as a fresh recommendation.",target)

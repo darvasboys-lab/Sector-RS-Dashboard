@@ -189,47 +189,6 @@ def build(cache,mapping,eligible,asof):
     # Balanced entry evidence: relax past holding count, not present entry risk.
     recent_hold=(c>=e20).rolling(5,min_periods=5).sum().eq(5)
     balanced_entry=(rs>=85)&(mr>=0)&(yr>=-15)&(off52<=12)&complete20&(held10>=16)&(held20>=18)&(recent_hold|(one_reclaim&(held20==19)))&entry_ok
-    # Stock quality is a hard gate, never compensated by sector scores.
-    # No entry, stop, target, or risk/reward requirement.
-    historical_hold=clean["held"]/clean["days"].replace(0,np.nan)
-    stock_gates={
-        "RS >=85":rs>=85,
-        "Complete last 20 bars":complete20,
-        "EMA20 held >=18/20":held20>=18,
-        "Close >= EMA20":c>=e20,
-        "EMA10 > EMA20":e10>e20,
-        "EMA20 nondeclining over 5D":e20>=e20.shift(5),
-        "Close >= EMA200":c>=e200,
-        "Within 15% above EMA20":dist<=15,
-        "Within 15% of 52W high":off52<=15,
-        "Monthly R1 distance >= -5%":mr>=-5,
-        "Yearly R1 distance >= -15%":yr>=-15,
-        "Positive stock 5D return":r5>0,
-        "Clean Runner >=65":clean["score"]>=65,
-        "Historical EMA20 holding >=85%":historical_hold>=.85,
-        "EMA20 breakdowns <=5 per 100 exposed sessions":clean["rate"]<=5,
-        "Completed clean-run trials >=4":clean["samples"]>=4}
-    discovery_stock=next(iter(stock_gates.values())).copy()
-    for gate in stock_gates.values():discovery_stock &= gate
-    # Small sidecar for the most recent 10 cached sessions. Every eligible
-    # stock is included even when it cannot enter the recommendation rows.
-    audit_indices=list(range(max(0,n-10),n))
-    audits={dates[t]:[] for t in audit_indices}
-    def av(x):
-        return round(float(x),4) if np.isfinite(x) else None
-    def audit_stock(t,j):
-        return dict(symbol=names[j],sector=mapping[names[j]],rs=av(rs.iat[t,j]),
-                    price=av(c.iat[t,j]),clean=av(clean["score"].iat[t,j]),
-                    historyHold=av(historical_hold.iat[t,j]*100),
-                    breakRate=av(clean["rate"].iat[t,j]),breaks=av(clean["breaks"].iat[t,j]),
-                    trials=av(clean["samples"].iat[t,j]),held20=av(held20.iat[t,j]),
-                    stock5=av(r5.iat[t,j]),monthly=av(mr.iat[t,j]),yearly=av(yr.iat[t,j]),
-                    distance=av(dist.iat[t,j]),offHigh=av(off52.iat[t,j]),
-                    failures=[name for name,gate in stock_gates.items() if not bool(gate.iat[t,j])])
-    for s in sorted(eligible-set(names)):
-        if s not in mapping:continue
-        for t in audit_indices:
-            audits[dates[t]].append(dict(symbol=s,sector=mapping[s],failures=["No mapped cached price column"],sectorFailures=["Peer comparison unavailable"],passed=False))
     strength &= entry_ok
     # Prior 5-day peer move: >=3% and above 20 EMA. Exclude the candidate
     # from all peer counts, means and sector relative-strength estimates.
@@ -239,8 +198,6 @@ def build(cache,mapping,eligible,asof):
     emerging=np.zeros((n,m),dtype=bool)
     early_plan=np.zeros((n,m),dtype=bool)
     strict_sector=np.zeros((n,m),dtype=bool)
-    discovery=np.zeros((n,m),dtype=np.uint8)
-    discovery_scores={}
     metrics={}
     sector_details={}
     near_high=(off52<=5)&(off52>=-1e-8)&c.notna()
@@ -252,13 +209,7 @@ def build(cache,mapping,eligible,asof):
         return v.rsub(total,axis=0).where(v.notna(),np.nan),count
     for sec in sorted(set(mapping[s] for s in names)):
         members=[s for s in names if mapping[s]==sec]
-        if len(members)<4:
-            for t in audit_indices:
-                for s in members:
-                    row=audit_stock(t,names.index(s))
-                    row.update(sectorFailures=["Fewer than 4 eligible sector members"],passed=False)
-                    audits[dates[t]].append(row)
-            continue
+        if len(members)<4:continue
         cols=[names.index(s) for s in members]
         ov=old_valid[members];nv=now_valid[members]
         pn=ov.sum(axis=1).to_numpy()[:,None]-ov.to_numpy(dtype=int)
@@ -319,44 +270,6 @@ def build(cache,mapping,eligible,asof):
         emerging[:,cols]=~peer_ok&emerging_ok&watch_strength[members].to_numpy()&(regime[:,None]!="Unknown")
         early_plan[:,cols]=emerging[:,cols]&balanced_entry[members].to_numpy()
         independent[:,cols]=~peer_ok&~emerging[:,cols]&observed&watch_strength[members].to_numpy()&(stock_rs>=90)&(regime[:,None]!="Unknown")
-        # Early rotation must show renewed typical peer momentum, not merely
-        # a large population of movers from a rally that is fading.
-        dstock=discovery_stock[members].to_numpy()
-        adequate=observed&(coverage>=required)&np.isfinite(med)&np.isfinite(med2)
-        sector_gates={
-            "Adequate peer observations":observed,
-            "Comparable peer coverage":coverage>=required,
-            "Finite current and earlier peer medians":np.isfinite(med)&np.isfinite(med2),
-            "At least 2 prior movers":moved>=2,
-            "Prior mover participation >=10%":frac>=.10,
-            "Peer EMA20 health >=55%":health>=.55,
-            "Mean peer RS >=55":sr>=55,
-            "Positive mean peer 5D":cm>0,
-            "Positive median peer 5D":med>0,
-            "Median peer 5D improving vs yesterday":med>prevmed,
-            "Stock 5D >= peer mean":stock>=cm,
-            "Stock 5D >= peer median":stock>=med}
-        rotation_interest=adequate&(moved>=2)&(frac>=.10)&(health>=.55)&(sr>=55)&(cm>0)&(med>0)&(med>prevmed)
-        participating=(stock>=cm)&(stock>=med)
-        dsector=dstock&participating&rotation_interest&(regime[:,None]!="Unknown")
-        dind=dstock&adequate&(stock_rs>=90)&participating&~rotation_interest&(regime[:,None]!="Unknown")
-        discovery[:,cols]=np.where(dsector,np.where(peer_ok,3,2),np.where(dind,1,0))
-        dc=clean["score"][members].to_numpy(dtype=float)
-        # Cleanliness and individual leadership outweigh sector popularity.
-        # Recent outperformance uses percentage-point edge, capped at 5.
-        edge=np.clip(stock-np.maximum(cm,med),0,5)*20
-        ds=.30*stock_rs+.30*dc+.10*np.clip(frac/.30,0,1)*100+.05*health*100+.05*sr+.10*held20[members].to_numpy()*5+.10*edge
-        for k,j in enumerate(cols):
-            discovery_scores[j]=ds[:,k]
-            for t in audit_indices:
-                row=audit_stock(t,j)
-                failures=[name for name,gate in sector_gates.items() if not bool(gate[t,k])]
-                if regime[t]=="Unknown":failures.append("Market breadth unknown")
-                row.update(moved=int(moved[t,k]),peers=int(pn[t,k]),health=av(health[t,k]*100),
-                           peerRS=av(sr[t,k]),peerMean=av(cm[t,k]),peerMedian=av(med[t,k]),
-                           prevMedian=av(prevmed[t,k]),earlierMedian=av(med2[t,k]),
-                           sectorFailures=failures,passed=bool(dsector[t,k]),score=av(ds[t,k]))
-                audits[dates[t]].append(row)
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
         yr_now=yr[members].to_numpy()
@@ -415,7 +328,7 @@ def build(cache,mapping,eligible,asof):
         if t<max(252,n-750):continue
         rows=[]
         reg=str(regime[t])
-        for j in np.flatnonzero(signals[t]|watch[t]|emerging[t]|independent[t]|(discovery[t]>0)):
+        for j in np.flatnonzero(signals[t]|watch[t]|emerging[t]|independent[t]):
             s=names[j];sec=mapping[s]
             ready=bool(signals[t,j])
             blockers=[]
@@ -456,7 +369,7 @@ def build(cache,mapping,eligible,asof):
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:
                 if bool(flag.iat[t,j]):tags.append(label)
-            row={"symbol":s,"sector":sec,"state":"ready" if ready else "emerging" if emerging[t,j] else "independent" if independent[t,j] else "watch" if watch[t,j] else "discovery","discoveryTier":int(discovery[t,j]),"discoveryScore":number(discovery_scores[j][t],4),"earlyPlan":bool(early_plan[t,j]),"sectorConfirmed":bool(strict_sector[t,j]),"sectorChecks":{"required":required,"comparable":int(coverage[t]),"median":number(med[t]),"previousMedian":number(prevmed[t]),"earlierMedian":number(med2[t]),"nearHigh":int(nh[t]),"highCoverage":int(hc[t]),"failures":sector_fail},"pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
+            row={"symbol":s,"sector":sec,"state":"ready" if ready else "emerging" if emerging[t,j] else "independent" if independent[t,j] else "watch","earlyPlan":bool(early_plan[t,j]),"sectorConfirmed":bool(strict_sector[t,j]),"sectorChecks":{"required":required,"comparable":int(coverage[t]),"median":number(med[t]),"previousMedian":number(prevmed[t]),"earlierMedian":number(med2[t]),"nearHigh":int(nh[t]),"highCoverage":int(hc[t]),"failures":sector_fail},"pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
                 "price":round(float(c.iat[t,j]),2),"moved":int(moved[t]),"peers":int(pn[t]),"health":round(float(health[t]*100),1),
                 "peer5":round(float(pm[t]),2),"sector5":round(float(cm[t]),2),"sectorRS":round(float(sr[t]),1),
                 "stock5":round(float(r5.iat[t,j]),2),"gap":round(float(gap[t]),2),"distance":round(float(dist.iat[t,j]),2),
@@ -477,8 +390,8 @@ def build(cache,mapping,eligible,asof):
             "rs80":int((rs.iloc[t]>=80).sum()),
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
-            "ready":int(signals[t].sum()),"watch":int(watch[t].sum()),"independent":int(independent[t].sum()),"emerging":int(emerging[t].sum()),"earlyPlan":int(early_plan[t].sum()),"discovery":int((discovery[t]>=2).sum()),"discoveryIndependent":int((discovery[t]==1).sum())}}
-    return {"version":9,"discoveryVersion":2,"discoveryAudit":audits,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+            "ready":int(signals[t].sum()),"watch":int(watch[t].sum()),"independent":int(independent[t].sum()),"emerging":int(emerging[t].sum()),"earlyPlan":int(early_plan[t].sum())}}
+    return {"version":9,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):

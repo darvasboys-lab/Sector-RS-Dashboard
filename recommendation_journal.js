@@ -3,7 +3,7 @@ const recommendationJournal=(()=>{
   const num=v=>Number.isFinite(v)?v.toFixed(2):'—';
   const money=v=>Number.isFinite(v)?'₹'+v.toFixed(2):'—';
   const pct=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(2)+'%':'—';
-  const sources=['Early Catch-Up','Smart Shortlist','Rotation','Master Entry Plans','Sector divergence','20 EMA Smart'];
+  const sources=['Rotation','Master Entry Plans','Sector divergence','20 EMA Smart'];
   function selected(books,date,source,state){
     return books.filter(b=>(!date||date===b.date)&&(!source||source===b.source))
       .flatMap(b=>b.rows.filter(r=>!state||r.state===state).map(r=>({...r,date:b.date,source:b.source,recordedAt:b.recordedAt,context:b.context})));
@@ -20,12 +20,12 @@ const recommendationJournal=(()=>{
     const panel=document.createElement('section');
     panel.id='recommendationJournalPanel';panel.className='card';panel.hidden=true;panel.style.marginBottom='14px';
     panel.innerHTML='<div class="mini-hdr"><h3>Recommendation Journal · since 08 Dec 2026</h3><button id="rjExport" class="primary" style="margin-left:auto">Export CSV</button><button id="rjClose">Collapse</button></div>'+
-      '<div class="mini-hdr"><label>Signal date <select id="rjDate"></select></label><label>Source <select id="rjSource"></select></label><label>Status <select id="rjState"><option value="">All</option><option>Sector Idea</option><option>Qualified</option><option>Trigger</option><option>Watch</option><option>Early Plan</option><option>Emerging</option><option>Independent</option><option>Screen</option></select></label><label>Rotation version <select id="rjVersion"><option value="">All versions</option><option value="9" selected>Balanced rotation (V27.3)</option><option value="8">Confirmed-sector (V27.2)</option><option value="7">Legacy V27</option></select></label><label><input id="rjFull" type="checkbox"> Full performance</label></div>'+
+      '<div class="mini-hdr"><label>Signal date <select id="rjDate"></select></label><label>Source <select id="rjSource"></select></label><label>Status <select id="rjState"><option value="">All</option><option>Qualified</option><option>Trigger</option><option>Watch</option><option>Early Plan</option><option>Emerging</option><option>Independent</option><option>Screen</option></select></label><label>Rotation version <select id="rjVersion"><option value="">All versions</option><option value="9" selected>Balanced rotation (V27.3)</option><option value="8">Confirmed-sector (V27.2)</option><option value="7">Legacy V27</option></select></label><label><input id="rjFull" type="checkbox"> Full performance</label></div>'+
       '<div id="rjSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"></div><div class="sub" id="rjInfo"></div><div style="max-height:560px;overflow:auto;margin:8px 0"><table id="rjTable"><thead><tr>'+
       ['Date / source','Stock / setup','Signal ₹','Latest ₹','Since signal','5D','10D','Peak close gain','Model status','Model return'].map(h=>'<th>'+h+'</th>').join('')+
       ['1D','3D','20D','Worst close return','First EMA20 exit','Modeled entry / exit'].map(h=>'<th class="rj-extra">'+h+'</th>').join('')+
       '<th>Details</th></tr></thead><tbody id="rjBody"></tbody></table></div>'+
-      '<details><summary>Daily archive coverage and calculation rules</summary><div id="rjCoverage" class="sub"></div><p class="sub">Early Catch-Up is the default journal source: up to five chart research ideas, frozen reasons and verified refresh coverage. Discovery v2 rejects laggards and frequent EMA20 breakdowns; v1 records are preserved for comparison. No modeled trade returns for chart-research ideas; only signal-price performance. Smart Shortlist retains the previous strict selection. Earlier records without freshness provenance remain visible as unverified legacy records. First saved list per source and date (rotation version separately); new rotation separately stores qualified, awaiting entry, emerging-sector observations, conditional early plans and independent leaders. Early plans have hypothetical next-close trade outcomes, not confirmed rotation. Legacy archives are retained; new-version view excludes legacy rotation by default. original JSON files in recommendation_journal/ never overwritten. Zero matches are recorded, unavailable sources are not fabricated. No replay backfill. Late captures retain actual recording timestamp. Signal returns use adjusted daily closes, not actual broker P&amp;L. Peak/worst include zero baseline; no intraday highs/lows. 1/3/5/10/20D count subsequent cached market sessions. Revised price history is flagged. Model: Smart Shortlist / Rotation / Master only, next-session close entry; pending trigger must be met; risk 0.5–3% / 0.5–5%, remaining R/R ≥2 / ≥1.5; exit on close below EMA20 or structural stop/target, or after 10 / 20 held sessions. No costs or portfolio sizing. Hypothetical close-reference results, not actual trades. Repeated stocks across lists/dates are distinct signals. Averages are signal-level, not portfolio returns.</p></details>';
+      '<details><summary>Daily archive coverage and calculation rules</summary><div id="rjCoverage" class="sub"></div><p class="sub">First saved list per source and date (rotation version separately); new rotation separately stores qualified, awaiting entry, emerging-sector observations, conditional early plans and independent leaders. Early plans have hypothetical next-close trade outcomes, not confirmed rotation. Legacy archives are retained; new-version view excludes legacy rotation by default. original JSON files in recommendation_journal/ never overwritten. Zero matches are recorded, unavailable sources are not fabricated. No replay backfill. Late captures retain actual recording timestamp. Signal returns use adjusted daily closes, not actual broker P&amp;L. Peak/worst include zero baseline; no intraday highs/lows. 1/3/5/10/20D count subsequent cached market sessions. Revised price history is flagged. Model: Rotation / Master only, next-session close entry; pending trigger must be met; risk 0.5–3% / 0.5–5%, remaining R/R ≥2 / ≥1.5; exit on close below EMA20 or structural stop/target, or after 10 / 20 held sessions. No costs or portfolio sizing. Hypothetical close-reference results, not actual trades. Repeated stocks across lists/dates are distinct signals. Averages are signal-level, not portfolio returns.</p></details>';
     bar.after(panel);
     const style=document.createElement('style');
     style.textContent='#rjTable{font-size:12px;font-variant-numeric:tabular-nums}#rjTable th{position:sticky;top:0;background:#161b22;white-space:nowrap;z-index:1}#rjTable td{padding:7px;vertical-align:middle}#rjTable:not(.rj-full) .rj-extra{display:none}#rjTable .rj-pos{color:#7ee787}#rjTable .rj-neg{color:#f85149}#rjSummary>div{border:1px solid #30363d;border-radius:7px;padding:8px 12px;min-width:100px}#rjSummary strong{display:block;font-size:20px}#rjDialog{width:min(760px,94vw);max-height:85vh;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:10px;padding:16px;overflow:auto}#rjDialog::backdrop{background:#000b}#rjDialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}';
@@ -36,7 +36,6 @@ const recommendationJournal=(()=>{
     el('rjDate').append(new Option('All dates',''),...dates.map(d=>new Option(d,d)));
     el('rjSource').append(new Option('All sources',''),...sources.map(s=>new Option(s,s)));
     if(dates.length)el('rjDate').value=dates[0];
-    el('rjSource').value='Early Catch-Up';
     let visible=[];
     function make(tag,value,cls){
       const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;
@@ -53,7 +52,7 @@ const recommendationJournal=(()=>{
       dialog.showModal();
     }
     function render(){
-      const version=el('rjVersion').value;visible=selected(books.filter(b=>b.source==='Early Catch-Up'?(!version||b.context?.discoveryVersion===2):b.source!=='Rotation'||!version||String(b.context?.scannerVersion)===version),el('rjDate').value,el('rjSource').value,el('rjState').value);
+      const version=el('rjVersion').value;visible=selected(books.filter(b=>b.source!=='Rotation'||!version||String(b.context?.scannerVersion)===version),el('rjDate').value,el('rjSource').value,el('rjState').value);
       visible.sort((a,b)=>b.date.localeCompare(a.date)||a.source.localeCompare(b.source)||a.rank-b.rank);
       const body=el('rjBody');body.replaceChildren();el('rjTable').classList.toggle('rj-full',el('rjFull').checked);
       const s=summary(visible),host=el('rjSummary');host.replaceChildren();
@@ -71,7 +70,7 @@ const recommendationJournal=(()=>{
       }
       for(const r of visible){
         const p=r.performance||{},tr=body.insertRow(),a=add(tr,r.date);
-        a.append(make('div',r.source+(r.source==='Rotation'?' · '+({9:'V27.3',8:'V27.2',7:'Legacy V27'}[r.context?.scannerVersion]||'Other version'):''),'sub'));if(!r.context?.dataFreshness?.verified)a.append(make('div','Legacy · freshness unverified','sub'));
+        a.append(make('div',r.source+(r.source==='Rotation'?' · '+({9:'V27.3',8:'V27.2',7:'Legacy V27'}[r.context?.scannerVersion]||'Other version'):''),'sub'));
         const stock=add(tr,'');stock.append(make('strong',r.symbol),make('div',r.setup,'sub'),make('div',r.state+' · RS '+num(r.rs),'sub'));
         add(tr,money(r.signalPrice));
         const latest=add(tr,money(p.latest));if(p.latestDate)latest.append(make('div',p.latestDate,'sub'));
