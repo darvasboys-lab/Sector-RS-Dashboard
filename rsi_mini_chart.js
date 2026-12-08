@@ -138,7 +138,7 @@ const rsiMiniChart = (() => {
     const body = document.getElementById(id);
     return body ? Array.from(body.rows).filter(r=>r.cells.length>=9).map(r=>({
       symbol:(r.cells[1].querySelector('strong')?.textContent || r.cells[1].firstChild?.textContent || '').trim(),
-      rs:r.cells[id==='mwBody'?3:2].textContent.trim()
+      rs:r.cells[id==='mwBody'?3:id==='scBody'?4:2].textContent.trim()
     })).filter(r=>r.symbol) : [];
   }
   function watchlist() {
@@ -296,7 +296,7 @@ const rsiMiniChart = (() => {
     if(!body)return;
     const list=body.id==='mwBody'?watchlist():rows(body.id);
     const symbol=(row.cells[1].querySelector('strong')?.textContent || row.cells[1].firstChild?.textContent || '').trim();
-    open(list,symbol,body.id==='mwBody'?'My Watchlist':body.id==='cleanRsiBody'?'Clean RSI Crossovers':body.id==='rlBody'?'Resilient Leaders · prior RS':body.id==='trBody'?'10 EMA Trend Riders':body.id==='msBody'?'Sector Divergence':body.id==='msPlanBody'?'Master Entry Plans':'Sector stocks',btn);
+    open(list,symbol,body.id==='mwBody'?'My Watchlist':body.id==='cleanRsiBody'?'Clean RSI Crossovers':body.id==='rlBody'?'Resilient Leaders · prior RS':body.id==='trBody'?'10 EMA Trend Riders':body.id==='scBody'?'Sector Catch-Up Radar':body.id==='msBody'?'Sector Divergence':body.id==='msPlanBody'?'Master Entry Plans':'Sector stocks',btn);
   });
   document.addEventListener('DOMContentLoaded',()=>{
     const copy=document.getElementById('mwCopy');
