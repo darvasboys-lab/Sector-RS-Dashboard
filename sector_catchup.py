@@ -111,7 +111,7 @@ def entry_setups(c,h,l,e10,e20,monthly,yearly,high52,pattern=None,pattern_age=No
     ok=structure&(kind>0)&(d10<=2.5)&(d20<=6)&(entry/e10<=1.025)&(entry/e20<=1.06)&(risk>=.5)&(risk<=3)&(rr>=2)
     return kind,entry,stop,target,risk,rr,ok
 
-def build(cache,mapping,eligible,asof):
+def build(cache,mapping,eligible,asof,snapshot_limit=750):
     c=cache["close"].sort_index()
     if not c.index.is_unique or not c.columns.is_unique:raise ValueError("Duplicate price dates or symbols")
     c=c.loc[:,c.columns.intersection(list(mapping))].where(lambda x:np.isfinite(x)&(x>0))
@@ -325,7 +325,7 @@ def build(cache,mapping,eligible,asof):
         for sig,j,sec,reg,w in events.get(t,[]):
             for k in keys(j,sec,reg):
                 queues[k].append((sig,w));wins[k]+=w
-        if t<max(252,n-750):continue
+        if snapshot_limit is not None and t<max(252,n-snapshot_limit):continue
         rows=[]
         reg=str(regime[t])
         for j in np.flatnonzero(signals[t]|watch[t]|emerging[t]|independent[t]):

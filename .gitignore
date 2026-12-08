@@ -56,3 +56,6 @@ fallen_leaders_research/
 dashboard_update_status.js
 dashboard_update_status.js.tmp
 .dashboard_refresh.lock
+
+# Local full-capital rotation research
+top_one_ema20_research/
