@@ -40,7 +40,7 @@ def freshness(meta,d,now=None,eligible=None):
         if pct<80:return fail("Less than 80% of eligible stocks refreshed")
     return {**context,"verified":True,"reason":"Broad post-close refresh coverage passed"},names
 
-def select(rows,regime,fresh_names):
+def select(rows,regime,fresh_names,eligible_sectors=None):
     """Input rows are journal rotation rows sorted by priority. Return ranked
     entries, conditional plans and high-quality monitoring ideas only."""
     if regime not in ("Strong","Selective"):return []
@@ -54,6 +54,9 @@ def select(rows,regime,fresh_names):
         clean=r.get("cleanRunner",{}).get("score")
         macro=row.get("macroPoints",0)
         if not finite(med) or med<=0 or share<20 or r.get("health",0)<55 or r.get("sectorRS",0)<55:continue
+        peers={s for s,sec in (eligible_sectors or {}).items() if sec==row["sector"] and s!=row["symbol"]}
+        fresh_peers=len(peers&fresh_names)
+        if eligible_sectors is not None and (not peers or fresh_peers<.8*len(peers) or any(x[0] not in fresh_names for x in r.get("leaders",[]))):continue
         if not finite(row.get("rs")) or row["rs"]<85 or not finite(clean) or clean<60:continue
         # A material modeled macro headwind is a reason to omit from the
         # small shortlist, not an assertion that the company cannot rise.
@@ -75,6 +78,7 @@ def select(rows,regime,fresh_names):
              ("Macro tailwind" if macro>.25 else "Macro headwind" if macro<-.25 else "Neutral or no applicable macro evidence")+f" ({macro:+.2f} ranking points)"]
         if not entry:
             copy.update(entry=None,stop=None,target=None,pending=False)
+        if peers:why.append(f"Refresh coverage in this sector: {fresh_peers}/{len(peers)} other eligible stocks; all listed movers freshly received")
         copy["shortlistReasons"]=why
         candidates.append(copy)
     tier={"Qualified":0,"Trigger":0,"Early Plan":1,"Watch":2,"Emerging":3}
@@ -96,6 +100,8 @@ def self_test():
     out=select(rows,"Selective",names)
     assert [r["symbol"] for r in out]==["A","B","D","E","F"]
     assert not select(rows,"Weak",names)
+    stale={"A":"A","B":"A","STALE1":"A","STALE2":"A","STALE3":"A"}
+    assert not select([rows[0]],"Selective",names,stale)
     now=datetime(2026,12,9,1,tzinfo=IST)
     meta=dict(fetched_at="2026-12-08T16:00:00+05:30",latest_received_date="2026-12-08",requested=100,latest_date_count=3,latest_symbols=["A","B","C"])
     assert not freshness(meta,"2026-12-08",now)[0]["verified"]
