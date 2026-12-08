@@ -256,7 +256,7 @@ def update(cache=None,rs_data=None,now=None):
                 result=rotation_rows()
                 if result is None:return None
                 rows,context=result
-                chosen=select_smart(rows,context["regime"],fresh_names)
+                chosen=select_smart(rows,context["regime"],fresh_names,{s:sectors[s] for s in eligible if s in sectors})
                 return chosen,{**context,"shortlistVersion":1,"maxIdeas":5,"maxSector":2,"candidateCount":len(rows),"dataFreshness":quality}
             makers={
                 "Smart Shortlist":shortlist,
