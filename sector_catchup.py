@@ -189,6 +189,9 @@ def build(cache,mapping,eligible,asof):
     # Balanced entry evidence: relax past holding count, not present entry risk.
     recent_hold=(c>=e20).rolling(5,min_periods=5).sum().eq(5)
     balanced_entry=(rs>=85)&(mr>=0)&(yr>=-15)&(off52<=12)&complete20&(held10>=16)&(held20>=18)&(recent_hold|(one_reclaim&(held20==19)))&entry_ok
+    # Discovery is a stock/sector watchlist, not an entry model. Allow
+    # strong stocks to correct below R1 or marginally below EMA20.
+    discovery_stock=(rs>=80)&complete20&(held20>=12)&(c>=e200)&(e20>=e20.shift(5)*.99)&(dist>=-3)&(dist<=15)&(off52<=25)&mr.notna()&yr.notna()
     strength &= entry_ok
     # Prior 5-day peer move: >=3% and above 20 EMA. Exclude the candidate
     # from all peer counts, means and sector relative-strength estimates.
@@ -198,6 +201,8 @@ def build(cache,mapping,eligible,asof):
     emerging=np.zeros((n,m),dtype=bool)
     early_plan=np.zeros((n,m),dtype=bool)
     strict_sector=np.zeros((n,m),dtype=bool)
+    discovery=np.zeros((n,m),dtype=np.uint8)
+    discovery_scores={}
     metrics={}
     sector_details={}
     near_high=(off52<=5)&(off52>=-1e-8)&c.notna()
@@ -270,6 +275,19 @@ def build(cache,mapping,eligible,asof):
         emerging[:,cols]=~peer_ok&emerging_ok&watch_strength[members].to_numpy()&(regime[:,None]!="Unknown")
         early_plan[:,cols]=emerging[:,cols]&balanced_entry[members].to_numpy()
         independent[:,cols]=~peer_ok&~emerging[:,cols]&observed&watch_strength[members].to_numpy()&(stock_rs>=90)&(regime[:,None]!="Unknown")
+        # Early participation can be meaningful before the sector median
+        # turns positive. Require evidence beyond one exceptional stock.
+        dstock=discovery_stock[members].to_numpy()
+        adequate=observed&(coverage>=required)&np.isfinite(med)&np.isfinite(med2)
+        rotation_interest=adequate&(moved>=2)&(frac>=.10)&(health>=.50)&(sr>=50)&((cm>0)|(med>med2))
+        dsector=dstock&rotation_interest&(regime[:,None]!="Unknown")
+        dind=dstock&adequate&(stock_rs>=90)&~rotation_interest&(regime[:,None]!="Unknown")
+        discovery[:,cols]=np.where(dsector,np.where(peer_ok,3,2),np.where(dind,1,0))
+        dc=clean["score"][members].to_numpy(dtype=float)
+        # 40% stock RS, 20% clean behaviour, 30% sector strength/participation,
+        # 10% trend persistence. No risk/reward, pivot breakout or entry bonus.
+        ds=.40*stock_rs+.20*np.nan_to_num(dc,nan=50)+.10*np.clip(frac/.30,0,1)*100+.10*health*100+.10*sr+.10*held20[members].to_numpy()*5
+        for k,j in enumerate(cols):discovery_scores[j]=ds[:,k]
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
         yr_now=yr[members].to_numpy()
@@ -328,7 +346,7 @@ def build(cache,mapping,eligible,asof):
         if t<max(252,n-750):continue
         rows=[]
         reg=str(regime[t])
-        for j in np.flatnonzero(signals[t]|watch[t]|emerging[t]|independent[t]):
+        for j in np.flatnonzero(signals[t]|watch[t]|emerging[t]|independent[t]|(discovery[t]>0)):
             s=names[j];sec=mapping[s]
             ready=bool(signals[t,j])
             blockers=[]
@@ -369,7 +387,7 @@ def build(cache,mapping,eligible,asof):
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:
                 if bool(flag.iat[t,j]):tags.append(label)
-            row={"symbol":s,"sector":sec,"state":"ready" if ready else "emerging" if emerging[t,j] else "independent" if independent[t,j] else "watch","earlyPlan":bool(early_plan[t,j]),"sectorConfirmed":bool(strict_sector[t,j]),"sectorChecks":{"required":required,"comparable":int(coverage[t]),"median":number(med[t]),"previousMedian":number(prevmed[t]),"earlierMedian":number(med2[t]),"nearHigh":int(nh[t]),"highCoverage":int(hc[t]),"failures":sector_fail},"pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
+            row={"symbol":s,"sector":sec,"state":"ready" if ready else "emerging" if emerging[t,j] else "independent" if independent[t,j] else "watch" if watch[t,j] else "discovery","discoveryTier":int(discovery[t,j]),"discoveryScore":number(discovery_scores[j][t],4),"earlyPlan":bool(early_plan[t,j]),"sectorConfirmed":bool(strict_sector[t,j]),"sectorChecks":{"required":required,"comparable":int(coverage[t]),"median":number(med[t]),"previousMedian":number(prevmed[t]),"earlierMedian":number(med2[t]),"nearHigh":int(nh[t]),"highCoverage":int(hc[t]),"failures":sector_fail},"pattern":{0:"",1:"Humble",2:"Ziddi"}[int(pattern.iat[t,j])],"patternAge":int(pattern_age.iat[t,j]),"reclaim20":bool(one_reclaim.iat[t,j]),"priorClose":number(c.iat[t-1,j]),"priorEMA20":number(e20.iat[t-1,j]),"blockers":blockers,"score":round(float(score[t]),1),"rs":round(float(rs.iat[t,j]),1),
                 "price":round(float(c.iat[t,j]),2),"moved":int(moved[t]),"peers":int(pn[t]),"health":round(float(health[t]*100),1),
                 "peer5":round(float(pm[t]),2),"sector5":round(float(cm[t]),2),"sectorRS":round(float(sr[t]),1),
                 "stock5":round(float(r5.iat[t,j]),2),"gap":round(float(gap[t]),2),"distance":round(float(dist.iat[t,j]),2),
@@ -390,8 +408,8 @@ def build(cache,mapping,eligible,asof):
             "rs80":int((rs.iloc[t]>=80).sum()),
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
-            "ready":int(signals[t].sum()),"watch":int(watch[t].sum()),"independent":int(independent[t].sum()),"emerging":int(emerging[t].sum()),"earlyPlan":int(early_plan[t].sum())}}
-    return {"version":9,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+            "ready":int(signals[t].sum()),"watch":int(watch[t].sum()),"independent":int(independent[t].sum()),"emerging":int(emerging[t].sum()),"earlyPlan":int(early_plan[t].sum()),"discovery":int((discovery[t]>=2).sum()),"discoveryIndependent":int((discovery[t]==1).sum())}}
+    return {"version":9,"discoveryVersion":1,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
