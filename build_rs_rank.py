@@ -299,6 +299,8 @@ write_price_charts({"close":close,"high":high,"low":low,**({"open":opening} if o
 if os.path.exists("eligibility_data.js"):
     from eligible_breadth import write_breadth
     write_breadth(close)
+    from sector_catchup import write_radar
+    write_radar({"close":close,"high":high,"low":low},df_map.set_index("Symbol")["Sector"].to_dict())
 if "--refresh" in sys.argv:
     try:
         from market_index_data import refresh as refresh_indices
