@@ -245,7 +245,7 @@ const sectorCatchup=(()=>{
       auditDate=date;auditRows=raw.discoveryAudit?.[date]||[];
       const auditSectors=[...new Set(auditRows.map(r=>r.sector))].sort();
       auditSelect.replaceChildren(new Option('All sectors',''),...auditSectors.map(x=>new Option(x,x)));
-      if(!auditSectors.includes(auditSector))auditSector=auditSectors.find(x=>/pharma/i.test(x))||'';
+      if(auditSector&&!auditSectors.includes(auditSector))auditSector=auditSectors.find(x=>/pharma/i.test(x))||'';
       auditSelect.value=auditSector;drawAudit();
       const select=el('scSector'),prior=select.value;
       select.replaceChildren(new Option('All sectors',''),...[...new Set(snap.rows.map(r=>r.sector))].sort().map(s=>new Option(s,s)));
