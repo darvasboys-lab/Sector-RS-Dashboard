@@ -36,3 +36,7 @@ market_index_data.js
 market_index_data.js.tmp
 sector_catchup_data.js
 sector_catchup_data.js.tmp
+
+macro_data.js
+macro_data.js.tmp
+macro_prices.pkl.tmp
