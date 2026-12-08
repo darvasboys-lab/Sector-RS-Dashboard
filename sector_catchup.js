@@ -196,6 +196,42 @@ const sectorCatchup=(()=>{
     function layout(){el('scTable').classList.toggle('sc-compact',!full);el('scLayout').textContent=full?'Compact view':'Full data';el('scLayout').setAttribute('aria-pressed',String(full));}
     el('scLayout').onclick=()=>{full=!full;layout();try{localStorage.setItem(layoutKey,full?'1':'0');}catch(_){}};
     layout();
+    // Rejected stocks are not present in snap.rows. Audit uses the full
+    // eligible population and exact backend gate outcomes, not reconstructed
+    // values or rounded comparisons.
+    const audit=document.createElement('details');
+    audit.id='scRejectionAudit';audit.style.cssText='margin:10px 0;padding:10px;border:1px solid #30363d;border-radius:8px';
+    const auditTitle=document.createElement('summary');auditTitle.textContent='Why no recommendations? · sector rejection audit';audit.append(auditTitle);
+    const auditControls=document.createElement('div');auditControls.className='mini-hdr';auditControls.style.margin='8px 0';
+    const auditSelect=document.createElement('select'),auditLabel=document.createElement('label');auditLabel.textContent='Inspect sector ';auditLabel.append(auditSelect);auditControls.append(auditLabel);
+    const auditCopy=document.createElement('button');auditCopy.type='button';auditCopy.textContent='Copy audit';auditControls.append(auditCopy);audit.append(auditControls);
+    const auditBody=document.createElement('div');audit.append(auditBody);el('scInfo').after(audit);
+    let auditRows=[],auditText='',auditSector='Pharmaceuticals',auditDate='';
+    const auditFmt=v=>Number.isFinite(v)?v.toFixed(2):'—';
+    const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+    function drawAudit(){
+      auditBody.replaceChildren();auditText='';
+      const selected=auditRows.filter(r=>!auditSector||r.sector===auditSector);
+      if(!selected.length){auditBody.textContent='No audit rows for this date/sector. Rebuild sector_catchup.py; audit covers the latest ten cached sessions.';auditCopy.disabled=true;return;}
+      const failures=r=>[...(r.failures||[]),...(r.sectorFailures||[])];
+      const counts={};for(const r of selected)for(const fail of failures(r))counts[fail]=(counts[fail]||0)+1;
+      const order=Object.entries(counts).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+      const stockPass=selected.filter(r=>!r.failures?.length).length,peerPass=selected.filter(r=>!r.sectorFailures?.length).length,passed=selected.filter(r=>r.passed).length;
+      auditBody.append(node('p',auditDate+' · '+(auditSector||'All sectors')+' · '+selected.length+' eligible · '+stockPass+' stock quality pass · '+peerPass+' sector/relative participation pass · '+passed+' pass both (before top-five ranking and freshness checks).'));
+      auditBody.append(node('p','Largest blockers (overlapping counts): '+(order.map(([k,n])=>k+': '+n).join(' · ')||'None')));
+      const wrap=node('div');wrap.style.cssText='overflow:auto;max-height:420px';const table=node('table'),header=table.createTHead().insertRow();
+      const columns=['Stock','RS','Clean','EMA20 held %','Breaks /100','Recent held /20','Stock 5D %','Peer mean 5D %','Peer median 5D %','Prior median %','Movers','Peer health %','Monthly R1 %','Decision / exact failed gates'];
+      for(const c of columns)header.append(node('th',c));
+      const lines=[auditDate+' | '+(auditSector||'All sectors')+' | eligible '+selected.length+' | stock pass '+stockPass+' | peer pass '+peerPass+' | both '+passed,'Blockers: '+order.map(([k,n])=>k+': '+n).join('; '),columns.join(' | ')];
+      const body=table.createTBody();
+      selected.sort((a,b)=>Number(b.passed)-Number(a.passed)||failures(a).length-failures(b).length||(b.rs??-1)-(a.rs??-1)||a.symbol.localeCompare(b.symbol));
+      for(const r of selected){const tr=body.insertRow();const values=[r.symbol,auditFmt(r.rs),auditFmt(r.clean),auditFmt(r.historyHold),auditFmt(r.breakRate),auditFmt(r.held20),auditFmt(r.stock5),auditFmt(r.peerMean),auditFmt(r.peerMedian),auditFmt(r.prevMedian),r.moved==null?'—':r.moved+'/'+r.peers,auditFmt(r.health),auditFmt(r.monthly),r.passed?'PASS · before ranking':failures(r).join('; ')];for(const [i,v] of values.entries()){const td=tr.insertCell();td.textContent=v;if(i===values.length-1){td.style.whiteSpace='normal';td.style.minWidth='260px';td.style.color=r.passed?'#7ee787':'#eab308';}}
+        lines.push(values.join(' | '));
+      }
+      wrap.append(table);auditBody.append(wrap);auditText=lines.join('\n');auditCopy.disabled=false;
+    }
+    auditSelect.onchange=()=>{auditSector=auditSelect.value;drawAudit();};
+    auditCopy.onclick=async()=>{if(!auditText)return;try{await navigator.clipboard.writeText(auditText);}catch(_){window.prompt('Copy rejection audit',auditText);}};
     let visible=[];
     const money=n=>'₹'+n.toFixed(2),pct=n=>(n>=0?'+':'')+n.toFixed(2)+'%';
     const add=(r,t)=>{const td=r.insertCell();td.textContent=t;return td;};
@@ -206,6 +242,11 @@ const sectorCatchup=(()=>{
       if(raw.asof!==window.ELIGIBILITY_DATA?.asof||raw.eligible.length!==Object.keys(window.ELIGIBILITY_DATA?.items||{}).filter(s=>stockEligibility.allowed(s)).length||!raw.eligible.every(s=>stockEligibility.allowed(s))||raw.latest!==window.RS_DATA?.price_meta?.latest_cache_date){info.textContent='Catch-up data and eligibility/price cache differ. Rerun sector_catchup.py.';return;}
       const macro=macroIntelligence.snapshot(date);macroIntelligence.render(el('scMacro'),macro,(window.RS_DATA?.snapshots?.[date]||[]).map(x=>x[0]));
       const snap=raw.dates[date];if(!snap){info.textContent='No radar history for '+date;return;}
+      auditDate=date;auditRows=raw.discoveryAudit?.[date]||[];
+      const auditSectors=[...new Set(auditRows.map(r=>r.sector))].sort();
+      auditSelect.replaceChildren(new Option('All sectors',''),...auditSectors.map(x=>new Option(x,x)));
+      if(!auditSectors.includes(auditSector))auditSector=auditSectors.find(x=>/pharma/i.test(x))||'';
+      auditSelect.value=auditSector;drawAudit();
       const select=el('scSector'),prior=select.value;
       select.replaceChildren(new Option('All sectors',''),...[...new Set(snap.rows.map(r=>r.sector))].sort().map(s=>new Option(s,s)));
       if([...select.options].some(o=>o.value===prior))select.value=prior;
@@ -259,6 +300,7 @@ const sectorCatchup=(()=>{
         const setupCell=add(tr,r.entryType);if(r.reclaim20&&!r.entryType.startsWith('20 EMA reclaim')){const note=document.createElement('div');note.className='sub';note.textContent='20 EMA reclaimed';setupCell.append(note);}add(tr,cash(r.entry));const stopCell=add(tr,cash(r.stop));const e20note=document.createElement('div');e20note.className='sub';e20note.textContent='20E '+cash(r.ema20);stopCell.append(e20note);add(tr,cash(r.target));add(tr,percent(r.riskPct));const rrCell=add(tr,ratio(r.rr));rrCell.style.color=r.state==='ready'?'#7ee787':'#8b949e';rrCell.style.fontWeight='700';
         const a=document.createElement('a');a.className='tv-btn';a.target='_blank';a.rel='noopener noreferrer';a.textContent='TV ↗';a.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+r.symbol);tr.insertCell().append(a);
       }
+      if(!visible.length&&discoveryMode&&auditRows.length)audit.open=true;
       if(!visible.length){const td=body.insertRow().insertCell();td.colSpan=28;td.textContent=discoveryMode?'No clean sector leaders pass the quality and participation gates on this date. All scanner ideas remain available for manual research; no weaker substitutes are inserted.':shortMode?(book?'No shortlisted ideas meet these filters. A zero-idea day is valid.':'No verified daily shortlist for this date. Select All scanner ideas to inspect observations without treating them as fresh recommendations.'):'No matches in this view. Choose All scanner ideas to inspect all tiers.';}
     }
     function open(v){panel.hidden=!v;toggle.textContent=v?'Sector Catch-Up ▾':'Sector Catch-Up ▸';if(v)render();}
