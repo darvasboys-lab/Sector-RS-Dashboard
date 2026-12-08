@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from eligible_breadth import read_eligible, calculate
 from rotation_patterns import detect
+from clean_runner import profile as clean_profile
 
 HORIZON=10
 MATURITY=HORIZON+1
@@ -124,6 +125,7 @@ def build(cache,mapping,eligible,asof):
     c=c[names];h=h[names];l=l[names];rs=rs[names]
     dates=c.index.strftime("%Y-%m-%d").tolist();n=len(dates);m=len(names)
     e10,e20,e50,e200=[c.ewm(span=k,adjust=False,min_periods=k).mean() for k in (10,20,50,200)]
+    clean=clean_profile(c,e10,e20)
     valid=c.notna()&e200.notna()
     breadth=sum(((c>e)&valid).sum(axis=1) for e in (e10,e20,e50,e200))/(4*valid.sum(axis=1).replace(0,np.nan))*100
     regime=np.select([breadth>=60,breadth>=45,breadth.notna()],["Strong","Selective","Weak"],default="Unknown")
@@ -329,6 +331,7 @@ def build(cache,mapping,eligible,asof):
                 "riskPct":number(risk.iat[t,j]) if setup.iat[t,j]>0 else None,"rr":number(rr.iat[t,j]) if setup.iat[t,j]>0 else None,
                 "ema10":round(float(e10.iat[t,j]),2),"ema20":round(float(e20.iat[t,j]),2),
                 "tags":tags,"leaders":[[x,round(float(old5.at[c.index[t],x]),2)] for x in peer_names],
+                "cleanRunner":{k:number(v.iat[t,j],1) for k,v in clean.items()},
                 "history":evidence,"trigger":round(float(h.iat[t,j]),2),"low":round(float(l.iat[t,j]),2)}
             rows.append(row)
         rows.sort(key=lambda r:(-r["score"],-r["rs"],r["symbol"]))
@@ -338,7 +341,7 @@ def build(cache,mapping,eligible,asof):
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
             "ready":int(signals[t].sum()),"watch":int(watch[t].sum())}}
-    return {"version":6,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+    return {"version":7,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
