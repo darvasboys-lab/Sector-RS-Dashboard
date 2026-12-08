@@ -16,7 +16,7 @@ const dashboardBoxOrder = (() => {
       if(children.length===2){children[0].id='holdingSectorsBox';children[1].id='flatRsiBox';dual.before(...children);dual.remove();}
     }
     const grid=document.querySelector('body > .grid');if(grid)grid.id='sectorWorkspaceBox';
-    const labels={sectorRsWatchlist:'My Watchlist',eligibilityBox:'Global Eligibility',breadthBar:'Market Breadth',actionBar:'Market Action Plan',
+    const labels={strategyLabPanel:'Strategy Research Lab',marketSuggestionsPanel:'Market Suggestions',sectorRsWatchlist:'My Watchlist',eligibilityBox:'Global Eligibility',breadthBar:'Market Breadth',actionBar:'Market Action Plan',
       trendRidersPanel:'10 EMA Trend Riders',resilientPanel:'Resilient Leaders',ema20SmartPanel:'20 EMA Smart',
       cleanRsiPanel:'Clean RSI Cross',holdingSectorsBox:'Sector RS Holding Up',flatRsiBox:'Flat Price + Rising RSI',
       sectorWorkspaceBox:'Sector Rankings + Stock Detail'};

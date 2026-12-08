@@ -285,6 +285,9 @@ write_trend_riders(close, df_map.set_index("Symbol")["Sector"].to_dict(), rs_ran
 with open("rs_leadership_data.js.tmp", "w", encoding="utf-8") as f:
     f.write("window.RS_DATA = " + json.dumps(output, separators=(",", ":")) + ";")
 os.replace("rs_leadership_data.js.tmp", "rs_leadership_data.js")
+if "--research" in sys.argv:
+    from strategy_research import write_research
+    write_research({"close":close,"high":high,"low":low},df_map.set_index("Symbol")["Sector"].to_dict())
 print(f"Done! Saved {len(output['weekly_dates'])} weekly + {len(output['daily_dates'])} daily dates ({len(all_idxs)} total snapshots).")
 
 
