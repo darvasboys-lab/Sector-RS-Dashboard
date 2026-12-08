@@ -340,6 +340,12 @@ const rsiMiniChart = (() => {
     if(!cfg)return false;
     const item=rowItem(row,body.id);
     if(!item)return false;
+    // Catch-up recommendations explain the underlying sector evidence by
+    // default. Explicit RSI chart thumbnails still open the ranked gallery.
+    if(body.id==='scBody'&&!trigger?.closest?.('.rsi-open')){
+      const why=row.querySelector('[data-catchup-reason]');
+      if(why){why.click();return true;}
+    }
     const list=rows(body.id);
     const name=body.id==='stockBody'?(document.getElementById('stockTitle')?.textContent||cfg.label):cfg.label;
     const selectedDate=cfg.date?document.getElementById(cfg.date)?.value:undefined;
@@ -366,7 +372,7 @@ const rsiMiniChart = (() => {
       for(const row of body.rows){
         if(!rowItem(row,id))continue;
         row.classList.add('gallery-stock-row');row.tabIndex=0;
-        row.title='Open chart and ranked stock list from this box';
+        row.title=id==='scBody'?'Explain why this stock is suggested; click RSI thumbnail for chart':'Open chart and ranked stock list from this box';
       }
     }
     // Modules may mount later in the same DOMContentLoaded dispatch.
