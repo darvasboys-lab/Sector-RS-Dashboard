@@ -1,14 +1,16 @@
 /* 10 EMA Trend Riders: replay-safe, globally eligible stocks only. */
 const trendRiders = (() => {
-  function scan(raw,date,cfg,rs,allowed){
+  function scan(raw,date,cfg,rs){
+    if(typeof stockEligibility==='undefined'||typeof stockEligibility.allowed!=='function')throw Error('Global eligibility script missing or outdated. Pull latest files and hard-refresh.');
     const encoded=raw.dates[date],wi=raw.windows.indexOf(cfg.days);
     if(typeof encoded!=='string'||wi<0)return {rows:[],available:false};
     const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
     if(bytes.length%26)throw Error('Trend data record size mismatch');
-    const v=new DataView(bytes.buffer),rows=[];
+    const v=new DataView(bytes.buffer),rows=[];let eligible=0;
     for(let off=0;off<bytes.length;off+=26){
       const i=v.getUint16(off,true),symbol=raw.symbols[i];
-      if(!symbol||!allowed(symbol))continue;
+      if(!symbol||!stockEligibility.allowed(symbol))continue;
+      eligible++;
       const p=v.getFloat32(off+2,true),e10=v.getFloat32(off+6,true),e20=v.getFloat32(off+10,true);
       if(![p,e10,e20].every(x=>Number.isFinite(x)&&x>0)||p<e10||p<e20)continue;
       if(cfg.stack&&e10<=e20)continue;
@@ -22,7 +24,7 @@ const trendRiders = (() => {
     rows.sort((a,b)=>cfg.sort==='stop'?a.stop-b.stop||b.pct-a.pct:
       cfg.sort==='rs'?(b.rs??-1)-(a.rs??-1)||b.pct-a.pct:
       b.pct-a.pct||a.breaks-b.breaks||a.longest-b.longest||(b.rs??-1)-(a.rs??-1)||a.stop-b.stop);
-    return {rows,available:true};
+    return {rows,available:true,eligible,total:bytes.length/26};
   }
   function mount(){
     const hint=document.getElementById('hint');if(!hint)return;
@@ -40,9 +42,9 @@ const trendRiders = (() => {
       const cfg={days:+el('trDays').value,hold:+el('trHold').value,breaks:+el('trBreaks').value,recover:+el('trRecover').value,stack:el('trStack').checked,all20:el('trAll20').checked,minRS:+el('trRS').value,maxStop:+el('trStop').value,sort:el('trSort').value};
       const rs=new Map((window.RS_DATA?.snapshots?.[date]||[]).flatMap(sec=>(sec[6]||[]).map(st=>[st[0],st[1]])));
       let result;
-      try{result=scan(raw,date,cfg,stockEligibility.allowed);}catch(e){el('trInfo').textContent='Trend data error: '+e.message;return;}
+      try{result=scan(raw,date,cfg,rs);}catch(e){el('trInfo').textContent='Trend data error: '+e.message;return;}
       visible=result.rows;
-      el('trInfo').textContent=date+' · '+visible.length+' eligible matches · '+cfg.days+' trading sessions'+(!result.available?' · No data for selected date':'');
+      el('trInfo').textContent=date+' · '+visible.length+' matches · '+cfg.days+' trading sessions'+(result.available?' · '+result.eligible+'/'+result.total+' candidates pass global eligibility':' · No data for selected date')+(result.available&&result.eligible===0?' · '+stockEligibility.description():'');
       el('trCopy').textContent='Copy TV ('+visible.length+')';
       visible.forEach((r,i)=>{
         const tr=body.insertRow();add(tr,i+1);const td=tr.insertCell(),name=document.createElement('strong');name.textContent=r.symbol;td.append(name);
@@ -50,7 +52,7 @@ const trendRiders = (() => {
         add(tr,Number.isFinite(r.rs)?r.rs.toFixed(1):'—');add(tr,money(r.p));add(tr,r.held+'/'+cfg.days+' · '+r.pct.toFixed(0)+'%','up');add(tr,r.breaks);add(tr,r.longest===4?'4+':r.longest);add(tr,money(r.e10));add(tr,money(r.e20));add(tr,r.stop.toFixed(2)+'%');add(tr,r.held20+'/'+cfg.days);
         const tv=document.createElement('a');tv.className='tv-btn';tv.textContent='TV ↗';tv.target='_blank';tv.rel='noopener noreferrer';tv.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+r.symbol);add(tr,'').append(tv);
       });
-      if(!visible.length){const td=body.insertRow().insertCell();td.colSpan=12;td.textContent=result.available?'No matching stocks. Relax the hold %, RS, or distance filters; verify global eligibility data is ready.':'Choose a cached replay date.';}
+      if(!visible.length){const td=body.insertRow().insertCell();td.colSpan=12;td.textContent=result.available?(result.eligible===0?'No candidates pass the global eligibility filter. Check Global Eligibility above.':'No stocks meet the selected trend rules. Try reducing minimum RS, hold %, or widening the stop distance.'):'Choose a cached replay date.';}
     }
     function setOpen(open){panel.hidden=!open;toggle.textContent=open?'10 EMA Riders ▾':'10 EMA Riders ▸';toggle.setAttribute('aria-expanded',String(open));if(open)render();}
     toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>setOpen(panel.hidden);el('trClose').onclick=()=>setOpen(false);
