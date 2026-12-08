@@ -40,3 +40,8 @@ sector_catchup_data.js.tmp
 macro_data.js
 macro_data.js.tmp
 macro_prices.pkl.tmp
+
+# Local, private recommendation archive and generated display
+recommendation_journal/
+recommendation_journal_data.js
+recommendation_journal_data.js.tmp
