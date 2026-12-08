@@ -50,6 +50,5 @@ const top30Copy=(()=>{
       new MutationObserver(refresh).observe(body,{childList:true});refresh();
     }
   }
-  document.addEventListener('DOMContentLoaded',mount);
-  return {pick};
+  return {pick,mount};
 })();
