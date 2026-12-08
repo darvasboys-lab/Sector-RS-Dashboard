@@ -27,8 +27,9 @@ def prior_r1(c,h,l,freq):
     lo=l.groupby(periods).min()
     count=c.notna().groupby(periods).sum()
     total=pd.Series(1,index=c.index).groupby(periods).sum()
-    final=c.groupby(periods).nth(-1)
-    final.index=periods[~periods.duplicated(keep="last")]
+    last_bar=~periods.duplicated(keep="last")
+    final=c.loc[last_bar].copy()
+    final.index=periods[last_bar]
     final=final.reindex(ch.index)
     valid=count.ge(total*.8,axis=0)&final.notna()
     r1=(2*(hi+lo+ch)/3-lo).where(valid)
@@ -49,11 +50,11 @@ def entry_setups(c,h,l,e10,e20,monthly,yearly,high52):
     # to EMA10 while still holding the breakout zone and EMA20 on closes.
     prior20=h.shift(1).rolling(20,min_periods=20).max()
     breakout=(c>prior20)&(c.shift(1)<=prior20.shift(1))
-    breakout_level=prior20.where(breakout).ffill(limit=10)
+    breakout_level=prior20.where(breakout).shift(1).ffill(limit=9)
     breakout_age=breakout.shift(1,fill_value=False).rolling(10,min_periods=1).max().eq(1)
     recent_peak=h.rolling(11,min_periods=11).max()
     pullback=(l<=e10*1.01)&(d10>=0)&(d10<=1.5)&(c>=l+(h-l)*.5)
-    retest=pullback&breakout_age&breakout_level.notna()&(c>=breakout_level*.99)&(c<recent_peak*.99)
+    retest=pullback&~breakout&breakout_age&breakout_level.notna()&(c>=breakout_level*.99)&(c<recent_peak*.99)
     # Prior three daily bars define a tight base; today's close is inside or
     # at its ceiling. This is a pending trigger, not an executed entry.
     base_top=h.rolling(3,min_periods=3).max()
@@ -177,7 +178,7 @@ def build(cache,mapping,eligible,asof):
         gap=pm-stock
         vdist=dist[members].to_numpy()
         ir=intent[members].to_numpy()
-        rr=rs[members].to_numpy()
+        stock_rs=rs[members].to_numpy()
         rsi_now=rsi[members].to_numpy()
         required=max(3,int(np.ceil((len(members)-1)*.6)))
         # Mandatory strong-stock universe FIRST; peer movement only ranks survivors.
@@ -188,7 +189,7 @@ def build(cache,mapping,eligible,asof):
         yr_now=yr[members].to_numpy()
         near=off52[members].to_numpy();hold10=held10[members].to_numpy()
         fresh=fresh_month[members].to_numpy(dtype=float)
-        score=25*np.clip(rr/100,0,1)+10*(.7+.3*fresh)+10*np.clip((yr_now+15)/15,0,1)+15*np.clip(1-near/10,0,1)+20*(.5+.5*hold10/20)+5*np.clip(frac,0,1)+5*np.clip(health,0,1)+5*np.clip(sr/100,0,1)+5*np.clip(ir/3,0,1)
+        score=25*np.clip(stock_rs/100,0,1)+10*(.7+.3*fresh)+10*np.clip((yr_now+15)/15,0,1)+15*np.clip(1-near/10,0,1)+20*(.5+.5*hold10/20)+5*np.clip(frac,0,1)+5*np.clip(health,0,1)+5*np.clip(sr/100,0,1)+5*np.clip(ir/3,0,1)
         # Preserve strong-stock universe; favor smaller actual stop distance,
         # nearest EMA10 and better room to the known resistance.
         er=rr[members].to_numpy();rk=risk[members].to_numpy()
