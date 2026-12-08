@@ -6,9 +6,20 @@
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; margin: 0; padding: 20px; }
   .top-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
-  .breadth-bar { display: grid; grid-template-columns: 230px repeat(4, 1fr); gap: 14px; align-items: center; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
-  @media (max-width: 900px) { .breadth-bar { grid-template-columns: 1fr 1fr; } }
-  .b-score-box { display: flex; flex-direction: column; gap: 4px; border-right: 1px solid #30363d; padding-right: 14px; }
+  .breadth-bar { display: grid; grid-template-columns: minmax(125px,.85fr) minmax(0,2.25fr) minmax(0,2.25fr) minmax(118px,1fr); gap: 14px; align-items: center; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
+  @media (max-width: 900px) { .breadth-bar { grid-template-columns: 1fr 1fr; } .breadth-bar .b-score-box{grid-column:1} .breadth-bar .b-stack{grid-column:2;grid-row:1} .breadth-bar .b-index-card{grid-row:2} }
+  .b-score-box { display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; min-width:0; }
+  .breadth-bar .b-num { font-size:clamp(40px,4.3vw,70px); font-weight:900; letter-spacing:-2px; line-height:1; display:block; }
+  .breadth-bar .b-pill { border-radius:4px; font-size:11px; letter-spacing:.35px; padding:4px 10px; }
+  .b-index-card { min-width:0; align-self:stretch; display:flex; flex-direction:column; justify-content:center; gap:3px; }
+  .b-index-card svg { display:block; width:100%; max-height:145px; background:#111111; border-radius:4px; }
+  .b-index-name { font-size:11px; font-weight:700; letter-spacing:.2px; color:#c9d1d9; }
+  .b-index-quote { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; font-variant-numeric:tabular-nums; }
+  .b-index-quote strong { font-size:18px; font-weight:800; }
+  .b-index-quote span,.b-index-date { font-size:10px; } .b-index-date { color:#8b949e; }
+  .b-index-empty { min-height:104px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; color:#8b949e; font-size:11px; background:#111111; border-radius:4px; }
+  .b-stack { display:flex; flex-direction:column; gap:8px; min-width:0; } .b-stack .b-metric { gap:3px; } .b-stack .b-m-top { font-size:11px; } .b-stack .b-track { height:5px; }
+  .b-legend { grid-column:1/-1; text-align:center; font-size:10px; color:#8b949e; display:flex; flex-wrap:wrap; justify-content:center; gap:12px; }
   .b-title { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; }
   .b-num { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
   .b-pill { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; color: #fff; }
@@ -195,6 +206,8 @@
 <script src="stock_eligibility.js"></script>
 <script src="eligible_breadth_data.js"></script>
 <script src="eligible_breadth.js"></script>
+<script src="market_index_data.js"></script>
+<script src="market_index_charts.js"></script>
 <script src="price_chart_index.js"></script>
 <script src="price_chart.js"></script>
 <script src="rsi_mini_chart.js"></script>
@@ -303,21 +316,27 @@
       { label: "> 10 EMA", val: b.e10 }, { label: "> 20 EMA", val: b.e20 },
       { label: "> 50 EMA", val: b.e50 }, { label: "> 200 EMA", val: b.e200 }
     ];
+    const scoreColor=b.score>=60&&b.score<80?"#3fb950":b.score<45?"#f85149":"#eab308";
     breadthBar.innerHTML = `
       <div class="b-score-box">
-        <div class="b-title" title="Equal weighted, current eligible universe; stocks without valid price and 200-session EMA history excluded. Current universe also applied to replay.">Eligible Breadth (${b.n}/${filteredBreadth.count()} stocks)</div>
-        <div class="b-num">
-          <span>${b.score.toFixed(1)}<span style="font-size:13px; color:#8b949e; font-weight:500;">/100</span></span>
-          <span class="b-pill" style="background:${bg};">${regime}</span>
-        </div>
-        <div style="font-size:12px; color:#8b949e;">5D Change: ${Number.isFinite(b.chg)?fmtChg(b.chg)+" pts":"—"}</div>
+        <div class="b-title" title="Current eligible universe, equal weighted; historical replay uses current eligibility.">MARKET BREADTH</div>
+        <div class="b-num" style="color:${scoreColor}">${b.score.toFixed(1)}</div>
+        <span class="b-pill" style="background:${bg}22;color:${scoreColor}">${regime}</span>
+        <strong style="font-size:13px">${b.n} stocks</strong>
+        <div style="font-size:10px;color:#8b949e">${filteredBreadth.count()} eligible · ${dateId}</div>
+        <div style="font-size:11px;">5D: ${Number.isFinite(b.chg)?fmtChg(b.chg)+" pts":"—"}</div>
       </div>
-      ${items.map(it => `
-        <div class="b-metric">
-          <div class="b-m-top"><span style="font-weight:600;">${it.label}</span><span><strong>${it.val.toFixed(1)}%</strong> <span style="color:#8b949e;">(${(it.val*0.25).toFixed(1)}/25)</span></span></div>
-          <div class="b-track"><div class="b-fill" style="width:${it.val}%; background:${barColor(it.val)};"></div></div>
+      ${marketIndexCharts.card("nifty50","NIFTY 50",dateId)}
+      ${marketIndexCharts.card("midsmall400","NIFTY MIDSMALLCAP 400",dateId)}
+      <div class="b-stack">
+        <div class="b-title">ABOVE EMA</div>
+        ${items.map(it => `<div class="b-metric">
+          <div class="b-m-top"><span>${it.label}</span><strong>${it.val.toFixed(1)}%</strong></div>
+          <div class="b-track"><div class="b-fill" style="width:${it.val}%;background:${barColor(it.val)}"></div></div>
         </div>`).join("")}
-      <div class="b-infer">${sigs.join("")}<span style="color:#c9d1d9; margin-left:4px;"><strong>Inference:</strong> ${infer}</span></div>`;
+      </div>
+      <div class="b-legend"><span style="color:#65d928">━ 10 EMA</span><span style="color:#e0e0e0">━ 20 EMA</span><span style="color:#238b34">━ Darvas Top</span><span>NSE Indices · daily price index</span></div>
+      <div class="b-infer">${sigs.join("")}<span style="color:#c9d1d9;margin-left:4px"><strong>Inference:</strong> ${infer}</span></div>`;
     return b;
   }
   function renderActionPlan(b, sectors) {
