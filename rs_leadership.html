@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Relative-Strength Leadership (Weekly & Daily)</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; margin: 0; padding: 20px; }
+  .top-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
+  .breadth-bar { display: grid; grid-template-columns: 230px repeat(4, 1fr); gap: 14px; align-items: center; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
+  @media (max-width: 900px) { .breadth-bar { grid-template-columns: 1fr 1fr; } }
+  .b-score-box { display: flex; flex-direction: column; gap: 4px; border-right: 1px solid #30363d; padding-right: 14px; }
+  .b-title { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; }
+  .b-num { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
+  .b-pill { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; color: #fff; }
+  .b-metric { display: flex; flex-direction: column; gap: 5px; }
+  .b-m-top { display: flex; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .b-track { background: #21262d; height: 8px; border-radius: 4px; overflow: hidden; }
+  .b-fill { height: 100%; border-radius: 4px; }
+  .b-infer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px solid #30363d; font-size: 12px; }
+  .sig-pill { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 5px; }
+  .sig-good { background: rgba(63,185,80,0.18); color: #3fb950; border: 1px solid #238636; }
+  .sig-warn { background: rgba(210,153,34,0.18); color: #d29922; border: 1px solid #9e6a03; }
+  .sig-alert { background: rgba(248,81,73,0.18); color: #f85149; border: 1px solid #da3633; }
+  .sig-info { background: rgba(56,139,253,0.18); color: #58a6ff; border: 1px solid #1f6feb; }
+  .action-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #161b22; padding: 12px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 18px; }
+  .stance-badge { font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 6px; letter-spacing: 0.3px; white-space: nowrap; }
+  .st-trade { background: #238636; color: #fff; }
+  .st-select { background: #9e6a03; color: #fff; }
+  .st-hold { background: #da3633; color: #fff; }
+  .sec-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sec-chip { background: #21262d; border: 1px solid #388bfd; color: #e6edf3; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .sec-chip:hover { background: #1f6feb; color: #fff; }
+  .sec-chip.watch { border-color: #6e7681; color: #8b949e; }
+  .sec-chip.watch:hover { background: #30363d; color: #e6edf3; }
+  select, button { padding: 7px 12px; border-radius: 6px; border: 1px solid #30363d; background: #21262d; color: #e6edf3; font-size: 13px; cursor: pointer; }
+  button.primary { background: #238636; border-color: #2ea043; font-weight: 600; }
+  button.mode-daily { background: #1f6feb; border-color: #388bfd; font-weight: 700; }
+  button.active-toggle { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  button.sec-fb-active { background: #d97706; border-color: #f59e0b; font-weight: 600; }
+  button.fb-active { background: #8957e5; border-color: #a371f7; font-weight: 600; }
+  button.pb-active { background: #0e7490; border-color: #06b6d4; font-weight: 600; }
+  button.db-active { background: #15803d; border-color: #22c55e; font-weight: 600; }
+  .badge-db { display: inline-block; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; }
+  button.sw-active { background: #b45309; border-color: #f59e0b; font-weight: 600; }
+  button.tp-active { background: #047857; border-color: #10b981; font-weight: 600; }
+  button.r50-active { background: #be185d; border-color: #ec4899; font-weight: 600; }
+  .badge-r50 { display: inline-block; background: #db2777; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .grid { display: grid; grid-template-columns: 1.25fr 1.15fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 16px; }
+  h2 { margin: 0 0 4px; font-size: 16px; }
+  .sub { color: #8b949e; font-size: 12px; margin-bottom: 14px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; margin-bottom: 12px; color: #8b949e; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  .sec-row { display: grid; grid-template-columns: 260px 1fr 115px; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 6px; cursor: pointer; border-bottom: 1px solid #21262d; }
+  .sec-row:hover { background: #1f2937; }
+  .sec-row.active { background: #1f3a5f; }
+  .sec-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { display: inline-block; background: #238636; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-secfb { display: inline-block; background: #d97706; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-fb { display: inline-block; background: #8957e5; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-sw { display: inline-block; background: #d97706; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-tp { display: inline-block; background: #059669; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .bars { display: flex; flex-direction: column; gap: 3px; }
+  .bar-track { background: #21262d; height: 7px; border-radius: 4px; overflow: hidden; }
+  .bar-t0 { background: #3b82f6; height: 100%; }
+  .bar-t5 { background: #6e7681; height: 100%; }
+  .vals { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .up { color: #3fb950; font-weight: 600; }
+  .dn { color: #f85149; font-weight: 600; }
+  .tight { color: #3fb950; font-weight: 600; }
+  .ext { color: #d29922; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 5px; border-bottom: 1px solid #21262d; font-variant-numeric: tabular-nums; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: #58a6ff; }
+  .tv-btn { background: #2962ff; color: #fff; text-decoration: none; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .dual-boxes { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; margin-bottom: 18px; }
+  @media (max-width: 900px) { .dual-boxes { grid-template-columns: 1fr; } }
+  .mini-card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 12px 14px; }
+  .mini-hdr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .mini-hdr h3 { margin: 0; font-size: 14px; }
+  .mini-scroll { max-height: 185px; overflow-y: auto; }
+  .mini-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .mini-tbl th, .mini-tbl td { padding: 5px 6px; border-bottom: 1px solid #21262d; text-align: left; font-variant-numeric: tabular-nums; }
+  .mini-tbl tr.click-row { cursor: pointer; }
+  .mini-tbl tr.click-row:hover { background: #1f2937; }
+  .rs-hi { color: #3fb950; font-weight: 700; }
+  .rs-mid { color: #d29922; font-weight: 600; }
+  .rs-lo { color: #f85149; }
+</style>
+</head>
+<body>
+<div class="top-bar">
+  <strong style="font-size:16px;">RS Leadership</strong>
+  <button id="modeBtn" class="mode-daily">Mode: DAILY</button>
+  <button id="prevBtn">◀ 1D</button>
+  <select id="dateSelect"></select>
+  <button id="nextBtn">1D ▶</button>
+  <button class="primary" id="randomBtn">Random Date</button>
+  <button id="latestBtn">Latest</button>
+  <button id="emaToggleBtn">20E Cross: OFF</button>
+  <button id="secFbToggleBtn">Sec Frac: OFF</button>
+  <button id="top4TpBtn" class="tp-active">Extract Top 4 Tight PB</button>
+  <span id="hint" style="color:#8b949e; font-size:12px; margin-left:auto;"></span>
+</div>
+<div class="breadth-bar" id="breadthBar"></div>
+<div class="action-bar" id="actionBar"></div>
+<div class="dual-boxes">
+  <div class="mini-card">
+    <div class="mini-hdr">
+      <h3>Sector RS Holding Up (3D · 1W · 2W · 1M)</h3>
+      <span style="font-size:11px; color:#8b949e; margin-left:auto;">Click row to open sector</span>
+    </div>
+    <div class="mini-scroll">
+      <table class="mini-tbl">
+        <thead><tr><th>Sector</th><th>3D</th><th>1W</th><th>2W</th><th>1M</th><th>Avg</th></tr></thead>
+        <tbody id="holdSecBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="mini-card">
+    <div class="mini-hdr">
+      <h3>Flat Price + Rising RSI</h3>
+      <select id="prDaysSel" style="padding:3px 6px; font-size:12px;">
+        <option value="3">3d</option>
+        <option value="5" selected>5d</option>
+        <option value="10">10d</option>
+      </select>
+      <span style="font-size:11px; color:#8b949e;">±%</span>
+      <input id="prMaxPct" type="number" step="0.5" min="0.5" max="4" value="2.5" style="width:46px; padding:3px 5px; border-radius:5px; border:1px solid #30363d; background:#21262d; color:#e6edf3; font-size:12px;" />
+      <span style="font-size:11px; color:#8b949e;">RSI+</span>
+      <input id="prMinRsi" type="number" step="1" min="3" max="30" value="5" style="width:42px; padding:3px 5px; border-radius:5px; border:1px solid #30363d; background:#21262d; color:#e6edf3; font-size:12px;" />
+      <button id="prLoadBtn" style="margin-left:auto; padding:3px 8px; font-size:11px;">Load Table</button>
+      <button id="prCopyBtn" class="primary" style="padding:3px 8px; font-size:11px;">Copy TV</button>
+    </div>
+    <div class="mini-scroll">
+      <table class="mini-tbl">
+        <thead><tr><th>Stock</th><th>Sector</th><th>Price Δ</th><th>RSI Δ</th><th>RSI</th></tr></thead>
+        <tbody id="prDivBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="grid">
+  <div class="card">
+    <h2>Average RS Rank by Sector</h2>
+    <div class="sub">Switch between <strong>DAILY</strong> (last 2 yrs) and <strong>WEEKLY</strong> (2018–present) at the top.</div>
+    <div class="legend">
+      <span><span class="dot" style="background:#3b82f6;"></span>T-0</span>
+      <span><span class="dot" style="background:#6e7681;"></span>T-5</span>
+      <span><span class="badge" style="margin:0;">20E</span> Crossed 20 EMA</span>
+      <span><span class="badge-secfb" style="margin:0;">SEC FRAC</span> Sector Fractal BO</span>
+      <span><span class="badge-fb" style="margin:0;">BO</span> Stock Fractal BOs</span>
+    </div>
+    <div id="sectorList"></div>
+  </div>
+  <div class="card" style="position:sticky; top:20px;">
+    <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+      <h2 id="stockTitle" style="margin:0;">Select a sector</h2>
+      <button id="fbFilterBtn" style="margin-left:auto; padding:5px 8px; font-size:12px;">Frac BO: OFF</button>
+      <button id="pbFilterBtn" style="padding:5px 8px; font-size:12px;">10E PB: OFF</button>
+      <button id="swFilterBtn" style="padding:5px 8px; font-size:12px;">20E Sweep: OFF</button>
+      <button id="tpFilterBtn" style="padding:5px 8px; font-size:12px;">Tight PB: OFF</button><button id="r50FilterBtn" style="padding:5px 8px; font-size:12px;">RSI50 Cross: OFF</button><button id="dbFilterBtn" style="padding:5px 8px; font-size:12px;">Darvas BO: OFF</button><input id="dbDaysInput" type="number" min="0" max="30" value="2" title="Max days ago (0 = Today)" style="width:44px; padding:4px 6px; border-radius:6px; border:1px solid #30363d; background:#21262d; color:#e6edf3; font-size:12px;" /><span style="font-size:11px; color:#8b949e;">d</span>
+      <button id="copyTvBtn" class="primary" style="padding:5px 9px; font-size:12px;">Copy TV</button>
+    </div>
+    <div class="sub" id="stockSub">Click headers (T-0, Chg, vs 10E, vs 20E, RSI, Tags) to sort.</div>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Stock</th>
+          <th class="sortable" data-key="t0">T-0 ▼</th>
+          <th class="sortable" data-key="chg">Chg</th>
+          <th class="sortable" data-key="e10">vs 10E</th>
+          <th class="sortable" data-key="e20">vs 20E</th>
+          <th class="sortable" data-key="rsi">RSI</th>
+          <th class="sortable" data-key="fb">Tags</th>
+          <th>Chart</th>
+        </tr>
+      </thead>
+      <tbody id="stockBody"></tbody>
+    </table>
+  </div>
+</div>
+<script src="rs_leadership_data.js"></script>
+<script>
+  const data = window.RS_DATA;
+  const dateSelect = document.getElementById("dateSelect");
+  const modeBtn = document.getElementById("modeBtn");
+  const prevBtn = document.getElementById("prevBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const breadthBar = document.getElementById("breadthBar");
+  const actionBar = document.getElementById("actionBar");
+  const sectorList = document.getElementById("sectorList");
+  const stockBody = document.getElementById("stockBody");
+  const stockTitle = document.getElementById("stockTitle");
+  const hint = document.getElementById("hint");
+  const emaToggleBtn = document.getElementById("emaToggleBtn");
+  const secFbToggleBtn = document.getElementById("secFbToggleBtn");
+  const fbFilterBtn = document.getElementById("fbFilterBtn");
+  const pbFilterBtn = document.getElementById("pbFilterBtn");
+  const swFilterBtn = document.getElementById("swFilterBtn");
+  const tpFilterBtn = document.getElementById("tpFilterBtn"); const r50FilterBtn = document.getElementById("r50FilterBtn"); const dbFilterBtn = document.getElementById("dbFilterBtn"); const dbDaysInput = document.getElementById("dbDaysInput");
+  let mode = "daily";
+  let emaFirst = false, secFbFirst = false, fbOnly = false, pbOnly = false, swOnly = false, tpOnly = false, r50Only = false, dbOnly = false;
+  let currentSec = null, currentSectors = [];
+  let sortKey = "t0", sortAsc = false;
+  const fmtDate = s => {
+    const p = s.split("-");
+    return p[2] + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+p[1] - 1] + " " + p[0];
+  };
+  const fmtChg = c => `<span class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '+' : ''}${c.toFixed(1)}</span>`;
+  const fmtE10 = e => {
+    const cls = (e >= 0 && e <= 2.5) ? "tight" : (e > 2.5 ? "ext" : "dn");
+    return `<span class="${cls}">${e >= 0 ? "+" : ""}${e.toFixed(1)}%</span>`;
+  };
+  const fmtE20 = e => {
+    const cls = (e >= 0 && e <= 5) ? "tight" : (e > 5 ? "ext" : "dn");
+    return `<span class="${cls}">${e >= 0 ? "+" : ""}${e.toFixed(1)}%</span>`;
+  };
+  const fmtRsi = r => {
+    const cls = (r >= 60 && r <= 75) ? "up" : (r > 75 ? "ext" : (r < 45 ? "dn" : ""));
+    return `<span class="${cls}">${r.toFixed(1)}</span>`;
+  };
+  function unpackSector(arr) {
+    return {
+      name: arr[0], t0: arr[1], t5: arr[2], chg: +(arr[1] - arr[2]).toFixed(1),
+      e20: arr[3], fresh: Boolean(arr[4] & 1), sec_fb: Boolean(arr[4] & 2), fb_cnt: arr[5], rs3: (arr[7] ? arr[7][0] : 0), rs5: (arr[7] ? arr[7][1] : 0), rs10: (arr[7] ? arr[7][2] : 0), rs21: (arr[7] ? arr[7][3] : 0),
+      stocks: arr[6].map(st => ({
+        symbol: st[0], t0: st[1], t5: st[2], chg: +(st[1] - st[2]).toFixed(1),
+        e20: st[3], e10: st[4], rsi: st[5],
+        b10: Boolean(st[6] & 1), sw: Boolean(st[6] & 2), tp: Boolean(st[6] & 4), fb: Boolean(st[6] & 8), r50: Boolean(st[6] & 16)
+      }))
+    };
+  }
+  function populateDates(keepDateId) {
+    const list = mode === "daily" ? data.daily_dates : data.weekly_dates;
+    dateSelect.innerHTML = "";
+    [...list].reverse().forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d[0];
+      opt.textContent = `${fmtDate(d[0])} (vs ${fmtDate(d[1])})`;
+      dateSelect.appendChild(opt);
+    });
+    modeBtn.textContent = mode === "daily" ? "Mode: DAILY" : "Mode: WEEKLY";
+    modeBtn.className = mode === "daily" ? "mode-daily" : "";
+    prevBtn.textContent = mode === "daily" ? "◀ 1D" : "◀ 1W";
+    nextBtn.textContent = mode === "daily" ? "1D ▶" : "1W ▶";
+    if (keepDateId && [...dateSelect.options].some(o => o.value === keepDateId)) {
+      dateSelect.value = keepDateId;
+    } else if (dateSelect.options.length) {
+      dateSelect.selectedIndex = 0;
+    }
+    renderDate(dateSelect.value);
+  }
+  function renderBreadth(dateId) {
+    const rawB = (data.breadth && data.breadth[dateId]) || null;
+    if (!rawB) { breadthBar.style.display = "none"; return null; }
+    const b = { score: rawB[0], chg: rawB[1], e10: rawB[2], e20: rawB[3], e50: rawB[4], e200: rawB[5], n: rawB[6] };
+    breadthBar.style.display = "grid";
+    let regime = "OVERSOLD", bg = "#da3633", infer = "Panic washout — avoid chasing breakouts; wait for a +10 to +15 pt 5D breadth thrust.";
+    if (b.score >= 80) { regime = "OVEREXTENDED"; bg = "#d29922"; infer = "Almost all stocks above EMAs — tighten stops on winners; new breakouts face pullback risk."; }
+    else if (b.score >= 60) { regime = "STRONG"; bg = "#238636"; infer = "Broad participation — full sizing; sector 20E + FRAC breakouts have highest follow-through."; }
+    else if (b.score >= 45) { regime = "SELECTIVE"; bg = "#d29922"; infer = "Narrow leadership — half sizing; stick strictly to top RS sectors with 20E / SEC FRAC."; }
+    else if (b.score >= 25) { regime = "WEAK"; bg = "#d97706"; infer = "Most stocks below key EMAs — breakouts fail often; stay mostly in cash or quick scalps."; }
+    const sigs = [];
+    if (b.score >= 40 && b.score < 60 && b.e10 >= 55 && b.e20 >= 55 && b.chg >= 8) sigs.push(`<span class="sig-pill sig-info">EARLY TURN: >10E & >20E thrusting (+${b.chg.toFixed(1)} pts)</span>`);
+    if (b.e50 >= 50 && b.e200 >= 60) sigs.push(`<span class="sig-pill sig-good">HEALTHY FLOOR: >50E (${b.e50.toFixed(0)}%) & >200E (${b.e200.toFixed(0)}%) intact</span>`);
+    if (b.score >= 55 && b.e10 < 35) sigs.push(`<span class="sig-pill sig-alert">DIVERGENCE ALERT: >10E dropped to ${b.e10.toFixed(0)}%</span>`);
+    if (b.score >= 80) sigs.push(`<span class="sig-pill sig-warn">OVEREXTENDED: Tighten stops</span>`);
+    if (b.score < 35 && b.chg >= 10) sigs.push(`<span class="sig-pill sig-good">BREADTH THRUST: +${b.chg.toFixed(1)} pts off washout</span>`);
+    if (!sigs.length) sigs.push(`<span class="sig-pill sig-warn">NO SPECIAL SIGNAL</span>`);
+    const barColor = v => v >= 60 ? "#3fb950" : (v >= 40 ? "#d29922" : "#f85149");
+    const items = [
+      { label: "> 10 EMA", val: b.e10 }, { label: "> 20 EMA", val: b.e20 },
+      { label: "> 50 EMA", val: b.e50 }, { label: "> 200 EMA", val: b.e200 }
+    ];
+    breadthBar.innerHTML = `
+      <div class="b-score-box">
+        <div class="b-title">Equal-Wt Breadth (${b.n} stocks)</div>
+        <div class="b-num">
+          <span>${b.score.toFixed(1)}<span style="font-size:13px; color:#8b949e; font-weight:500;">/100</span></span>
+          <span class="b-pill" style="background:${bg};">${regime}</span>
+        </div>
+        <div style="font-size:12px; color:#8b949e;">5D Change: ${fmtChg(b.chg)} pts</div>
+      </div>
+      ${items.map(it => `
+        <div class="b-metric">
+          <div class="b-m-top"><span style="font-weight:600;">${it.label}</span><span><strong>${it.val.toFixed(1)}%</strong> <span style="color:#8b949e;">(${(it.val*0.25).toFixed(1)}/25)</span></span></div>
+          <div class="b-track"><div class="b-fill" style="width:${it.val}%; background:${barColor(it.val)};"></div></div>
+        </div>`).join("")}
+      <div class="b-infer">${sigs.join("")}<span style="color:#c9d1d9; margin-left:4px;"><strong>Inference:</strong> ${infer}</span></div>`;
+    return b;
+  }
+  function renderActionPlan(b, sectors) {
+    if (!b || !sectors.length) { actionBar.style.display = "none"; return; }
+    actionBar.style.display = "flex";
+    const earlyTurn = (b.score >= 40 && b.score < 60 && b.e10 >= 55 && b.e20 >= 55 && b.chg >= 8);
+    const divAlert = (b.score >= 55 && b.e10 < 35);
+    let stance = "HOLD BACK (CASH)", sCls = "st-hold", isHold = true, secLabel = "Watchlist Only:";
+    if (b.score >= 80) { stance = "CAUTION / TIGHTEN STOPS"; sCls = "st-select"; isHold = false; secLabel = "Leading Sectors:"; }
+    else if (divAlert) { stance = "REDUCE RISK (THINNING)"; sCls = "st-select"; isHold = false; secLabel = "Strongest Sectors Only:"; }
+    else if (b.score >= 60) { stance = "TIME TO TRADE (FULL SIZE)"; sCls = "st-trade"; isHold = false; secLabel = "Top Sectors to Trade:"; }
+    else if (b.score >= 45 || earlyTurn) { stance = earlyTurn ? "EARLY TURN (START SCALING)" : "SELECTIVE (HALF SIZE)"; sCls = "st-select"; isHold = false; secLabel = "Working Sectors:"; }
+    const working = sectors
+      .filter(s => (s.e20 || 0) > 0 && (s.chg > 0 || s.t0 >= 65))
+      .map(s => {
+        let pts = (s.t0 * 0.4) + (Math.max(0, s.chg) * 1.5);
+        if (s.fresh) pts += 25; if (s.sec_fb) pts += 20;
+        if (s.fb_cnt > 0) pts += Math.min(20, s.fb_cnt * 4);
+        if (s.e20 > 0 && s.e20 <= 6) pts += 10;
+        return { sec: s, pts };
+      }).sort((a, b) => b.pts - a.pts).slice(0, 5).map(x => x.sec);
+    const chipsHtml = working.length
+      ? working.map(s => {
+          const tags = [];
+          if (s.fresh) tags.push("20E"); if (s.sec_fb) tags.push("FRAC"); if (s.fb_cnt > 0) tags.push(`${s.fb_cnt} BO`);
+          return `<button class="sec-chip ${isHold ? 'watch' : ''}" data-sec="${s.name.replace(/"/g, '&quot;')}">${s.name} (${tags.length ? tags.join(" · ") : "RS " + s.t0.toFixed(0)})</button>`;
+        }).join("")
+      : `<span style="color:#8b949e; font-size:12px;">No sectors above 20 EMA with positive momentum.</span>`;
+    actionBar.innerHTML = `<span class="stance-badge ${sCls}">${stance}</span><span style="font-size:12px; color:#8b949e; font-weight:600;">${secLabel}</span><div class="sec-chips">${chipsHtml}</div>`;
+    actionBar.querySelectorAll(".sec-chip").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".sec-row").forEach(r => {
+          if (r.querySelector(".sec-name")?.getAttribute("title") === btn.dataset.sec) {
+            r.click(); r.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        });
+      };
+    });
+  }
+  function updateSortHeaders() {
+    document.querySelectorAll("th.sortable").forEach(th => {
+      const k = th.dataset.key;
+      const base = th.textContent.replace(/ [▲▼]$/, "");
+      th.textContent = k === sortKey ? `${base} ${sortAsc ? '▲' : '▼'}` : base;
+    });
+  }
+  document.querySelectorAll("th.sortable").forEach(th => {
+    th.onclick = () => {
+      const k = th.dataset.key;
+      if (sortKey === k) sortAsc = !sortAsc; else { sortKey = k; sortAsc = false; }
+      updateSortHeaders();
+      if (currentSec) renderStocks(currentSec);
+    };
+  });
+  function renderDate(dateId) {
+    const b = renderBreadth(dateId);
+    let sectors = (data.snapshots[dateId] || []).map(unpackSector);
+    if (secFbFirst || emaFirst) {
+      sectors.sort((a, b) => {
+        if (secFbFirst && (b.sec_fb !== a.sec_fb)) return b.sec_fb - a.sec_fb;
+        if (emaFirst && (b.fresh !== a.fresh)) return b.fresh - a.fresh;
+        return (b.fb_cnt - a.fb_cnt) || (b.chg - a.chg);
+      });
+    }
+    currentSectors = sectors;
+    hint.textContent = `Bar Replay: ${fmtDate(dateId)}`;
+    sectorList.innerHTML = "";
+    sectors.forEach((sec, idx) => {
+      const div = document.createElement("div");
+      div.className = "sec-row" + (idx === 0 ? " active" : "");
+      const badge20 = sec.fresh ? `<span class="badge">20E</span>` : "";
+      const badgeSecFb = sec.sec_fb ? `<span class="badge-secfb">SEC FRAC</span>` : "";
+      const badgeFb = sec.fb_cnt > 0 ? `<span class="badge-fb">${sec.fb_cnt} BO</span>` : "";
+      div.innerHTML = `
+        <div class="sec-name" title="${sec.name}">${idx + 1}. ${sec.name}${badge20}${badgeSecFb}${badgeFb}</div>
+        <div class="bars">
+          <div class="bar-track"><div class="bar-t0" style="width:${sec.t0}%"></div></div>
+          <div class="bar-track"><div class="bar-t5" style="width:${sec.t5}%"></div></div>
+        </div>
+        <div class="vals">
+          <div><strong>${sec.t0.toFixed(1)}</strong> ${fmtChg(sec.chg)}</div>
+          <div style="color:#8b949e;">20E: ${fmtE20(sec.e20)}</div>
+        </div>`;
+      div.onclick = () => {
+        document.querySelectorAll(".sec-row").forEach(r => r.classList.remove("active"));
+        div.classList.add("active");
+        renderStocks(sec);
+      };
+      sectorList.appendChild(div);
+    });
+      const holdSecBody = document.getElementById("holdSecBody");
+  const prDivBody = document.getElementById("prDivBody");
+  const prDaysSel = document.getElementById("prDaysSel");
+  const prMaxPct = document.getElementById("prMaxPct");
+  const prMinRsi = document.getElementById("prMinRsi");
+  let lastPrList = [];
+  const fmtRsBox = v => `<span class="${v >= 70 ? 'rs-hi' : (v >= 45 ? 'rs-mid' : 'rs-lo')}">${Math.round(v)}</span>`;
+  function renderHoldSectors(sectors) {
+    const ranked = sectors
+      .map(s => ({ ...s, _avg: ((s.rs3 || 0) + (s.rs5 || 0) + (s.rs10 || 0) + (s.rs21 || 0)) / 4 }))
+      .sort((a, b) => b._avg - a._avg)
+      .slice(0, 15);
+    holdSecBody.innerHTML = ranked.map(s => `
+      <tr class="click-row" data-sec="${s.name.replace(/"/g, '&quot;')}">
+        <td><strong>${s.name}</strong></td>
+        <td>${fmtRsBox(s.rs3 || 0)}</td>
+        <td>${fmtRsBox(s.rs5 || 0)}</td>
+        <td>${fmtRsBox(s.rs10 || 0)}</td>
+        <td>${fmtRsBox(s.rs21 || 0)}</td>
+        <td><strong>${s._avg.toFixed(0)}</strong></td>
+      </tr>`).join("");
+    holdSecBody.querySelectorAll("tr.click-row").forEach(tr => {
+      tr.onclick = () => {
+        const target = tr.dataset.sec;
+        document.querySelectorAll(".sec-row").forEach(r => {
+          if (r.querySelector(".sec-name")?.getAttribute("title") === target) {
+            r.click();
+            r.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        });
+      };
+    });
+  }
+  function renderPrDiv(sectors) {
+    const dKey = prDaysSel.value;
+    const maxP = Math.max(0.5, parseFloat(prMaxPct.value || "2.5"));
+    const minR = Math.max(3, parseFloat(prMinRsi.value || "5"));
+    const matches = [];
+    sectors.forEach(s => {
+      s.stocks.forEach(st => {
+        if (st.pr && st.pr[dKey]) {
+          const [pChg, rChg] = st.pr[dKey];
+          if (Math.abs(pChg) <= maxP && rChg >= minR) {
+            matches.push({ ...st, _sec: s.name, _pChg: pChg, _rChg: rChg });
+          }
+        }
+      });
+    });
+    matches.sort((a, b) => b._rChg - a._rChg);
+    lastPrList = matches;
+    document.getElementById("prCopyBtn").textContent = `Copy TV (${matches.length})`;
+    if (!matches.length) {
+      prDivBody.innerHTML = `<tr><td colspan="5" style="color:#8b949e; text-align:center; padding:12px;">No stocks match ±${maxP}% price & +${minR} RSI in ${dKey}d.</td></tr>`;
+      return;
+    }
+    prDivBody.innerHTML = matches.slice(0, 60).map(st => `
+      <tr class="click-row" onclick="window.open('https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(st.symbol)}','_blank')">
+        <td><strong>${st.symbol}</strong></td>
+        <td style="color:#8b949e;">${st._sec}</td>
+        <td>${st._pChg >= 0 ? '+' : ''}${st._pChg.toFixed(1)}%</td>
+        <td class="up">+${st._rChg.toFixed(1)}</td>
+        <td>${st.rsi.toFixed(1)}</td>
+      </tr>`).join("");
+  }
+  prDaysSel.onchange = () => renderPrDiv(currentSectors);
+  prMaxPct.oninput = () => renderPrDiv(currentSectors);
+  prMinRsi.oninput = () => renderPrDiv(currentSectors);
+  document.getElementById("prCopyBtn").onclick = () => {
+    const btn = document.getElementById("prCopyBtn");
+    const txt = lastPrList.map(st => "NSE:" + st.symbol).join(",");
+    navigator.clipboard.writeText(txt).then(() => {
+      btn.textContent = "Copied!";
+      setTimeout(() => btn.textContent = `Copy TV (${lastPrList.length})`, 1500);
+    });
+  };
+  document.getElementById("prLoadBtn").onclick = () => {
+    document.querySelectorAll(".sec-row").forEach(r => r.classList.remove("active"));
+    renderStocks({ name: `Flat Price + Rising RSI (${prDaysSel.value}d)`, t0: 0, stocks: lastPrList });
+  };
+  renderActionPlan(b, sectors);
+    renderHoldSectors(sectors); renderPrDiv(sectors);
+    if (sectors.length) renderStocks(sectors[0]);
+  }
+  function renderStocks(sec) {
+    currentSec = sec;
+    stockTitle.textContent = `${sec.name} (RS: ${sec.t0.toFixed(1)})`;
+    let list = [...sec.stocks];
+    if (fbOnly) list = list.filter(st => st.fb);
+    if (pbOnly) list = list.filter(st => st.b10); const maxDb = Math.max(0, parseInt(dbDaysInput.value || "0", 10)); if (dbOnly) list = list.filter(st => st.db !== undefined && st.db >= 0 && st.db <= maxDb);
+    if (swOnly) list = list.filter(st => st.sw);
+    if (tpOnly) list = list.filter(st => st.tp); if (r50Only) list = list.filter(st => st.r50);
+    list.sort((a, b) => {
+      if (sortKey === "db") { const av = (a.db !== undefined && a.db >= 0) ? a.db : 999; const bv = (b.db !== undefined && b.db >= 0) ? b.db : 999; return sortAsc ? (av - bv) : (bv - av); } const av = Number(a[sortKey] ?? 0), bv = Number(b[sortKey] ?? 0);
+      return sortAsc ? (av - bv) : (bv - av);
+    });
+    const btn = document.getElementById("copyTvBtn");
+    btn.textContent = `Copy TV (${list.length})`;
+    btn.onclick = () => {
+      const txt = list.map(st => "NSE:" + st.symbol).join(",");
+      navigator.clipboard.writeText(txt).then(() => {
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = `Copy TV (${list.length})`, 1500);
+      });
+    };
+    stockBody.innerHTML = "";
+    if (!list.length) {
+      stockBody.innerHTML = `<tr><td colspan="10" style="color:#8b949e; text-align:center; padding:16px;">No matching stocks on this date.</td></tr>`;
+      return;
+    }
+    list.forEach((st, idx) => {
+      const tr = document.createElement("tr");
+      const tvUrl = `https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(st.symbol)}`;
+      const tags = [];
+      if (st.fb) tags.push(`<span class="badge-fb" style="margin:0;">FRAC</span>`);
+      if (st.sw) tags.push(`<span class="badge-sw" style="margin:0;">SWEEP</span>`);
+      if (st.tp) tags.push(`<span class="badge-tp" style="margin:0;">TPB</span>`); if (st.r50) tags.push(`<span class="badge-r50" style="margin:0;">R50X</span>`); if (st.db !== undefined && st.db >= 0) tags.push(`<span class="badge-db" style="margin:0; background:${st.db === 0 ? "#16a34a" : (st.db <= 2 ? "#0284c7" : "#30363d")};">DB ${st.db === 0 ? "TODAY" : st.db + "d"}</span>`);
+      tr.innerHTML = `
+        <td>${idx + 1}</td>
+        <td><strong>${st.symbol}</strong>${st._sec ? `<div style="font-size:10px;color:#8b949e;">${st._sec}</div>` : ""}</td>
+        <td><strong>${st.t0.toFixed(1)}</strong></td>
+        <td>${fmtChg(st.chg)}</td>
+        <td>${fmtE10(st.e10)}</td>
+        <td>${fmtE20(st.e20)}</td>
+        <td>${fmtRsi(st.rsi)}</td>
+        <td>${tags.length ? tags.join(" ") : '<span style="color:#484f58;">—</span>'}</td>
+        <td><a class="tv-btn" href="${tvUrl}" target="_blank" onclick="navigator.clipboard.writeText(dateSelect.value)">TV ↗</a></td>`;
+      stockBody.appendChild(tr);
+    });
+  }
+  modeBtn.onclick = () => { mode = mode === "daily" ? "weekly" : "daily"; populateDates(dateSelect.value); };
+  dateSelect.onchange = () => renderDate(dateSelect.value);
+  prevBtn.onclick = () => { if (dateSelect.selectedIndex < dateSelect.options.length - 1) { dateSelect.selectedIndex += 1; renderDate(dateSelect.value); } };
+  nextBtn.onclick = () => { if (dateSelect.selectedIndex > 0) { dateSelect.selectedIndex -= 1; renderDate(dateSelect.value); } };
+  document.getElementById("latestBtn").onclick = () => { dateSelect.selectedIndex = 0; renderDate(dateSelect.value); };
+  document.getElementById("randomBtn").onclick = () => {
+    const idx = Math.floor(Math.random() * dateSelect.options.length);
+    dateSelect.selectedIndex = idx;
+    renderDate(dateSelect.value);
+  };
+  emaToggleBtn.onclick = () => { emaFirst = !emaFirst; emaToggleBtn.textContent = `20E Cross: ${emaFirst ? 'ON' : 'OFF'}`; emaToggleBtn.className = emaFirst ? 'active-toggle' : ''; renderDate(dateSelect.value); };
+  secFbToggleBtn.onclick = () => { secFbFirst = !secFbFirst; secFbToggleBtn.textContent = `Sec Frac: ${secFbFirst ? 'ON' : 'OFF'}`; secFbToggleBtn.className = secFbFirst ? 'sec-fb-active' : ''; renderDate(dateSelect.value); };
+  fbFilterBtn.onclick = () => { fbOnly = !fbOnly; fbFilterBtn.textContent = `Frac BO: ${fbOnly ? 'ON' : 'OFF'}`; fbFilterBtn.className = fbOnly ? 'fb-active' : ''; if (currentSec) renderStocks(currentSec); };
+  dbFilterBtn.onclick = () => { dbOnly = !dbOnly; dbFilterBtn.textContent = `Darvas BO: ${dbOnly ? "ON" : "OFF"}`; dbFilterBtn.className = dbOnly ? "db-active" : ""; if (dbOnly) { sortKey = "db"; sortAsc = true; } else { sortKey = "t0"; sortAsc = false; } updateSortHeaders(); if (currentSec) renderStocks(currentSec); }; dbDaysInput.oninput = () => { if (currentSec) renderStocks(currentSec); }; pbFilterBtn.onclick = () => { pbOnly = !pbOnly; pbFilterBtn.textContent = `10E PB: ${pbOnly ? 'ON' : 'OFF'}`; pbFilterBtn.className = pbOnly ? 'pb-active' : ''; if (pbOnly) { sortKey = "e10"; sortAsc = true; } else { sortKey = "t0"; sortAsc = false; } updateSortHeaders(); if (currentSec) renderStocks(currentSec); };
+  swFilterBtn.onclick = () => { swOnly = !swOnly; swFilterBtn.textContent = `20E Sweep: ${swOnly ? 'ON' : 'OFF'}`; swFilterBtn.className = swOnly ? 'sw-active' : ''; if (currentSec) renderStocks(currentSec); };
+  r50FilterBtn.onclick = () => { r50Only = !r50Only; r50FilterBtn.textContent = `RSI50 Cross: ${r50Only ? "ON" : "OFF"}`; r50FilterBtn.className = r50Only ? "r50-active" : ""; if (currentSec) renderStocks(currentSec); }; tpFilterBtn.onclick = () => { tpOnly = !tpOnly; tpFilterBtn.textContent = `Tight PB: ${tpOnly ? 'ON' : 'OFF'}`; tpFilterBtn.className = tpOnly ? 'tp-active' : ''; if (currentSec) renderStocks(currentSec); };
+  document.getElementById("top4TpBtn").onclick = () => {
+    const top4 = currentSectors.slice(0, 4);
+    const combined = [];
+    top4.forEach(s => s.stocks.forEach(st => { if (st.tp) combined.push({ ...st, _sec: s.name }); }));
+    document.querySelectorAll(".sec-row").forEach(r => r.classList.remove("active"));
+    tpOnly = false; tpFilterBtn.textContent = "Tight PB: OFF"; tpFilterBtn.className = "";
+    renderStocks({ name: "Top 4 Sectors — Tight PB", t0: top4.length ? top4.reduce((a, b) => a + b.t0, 0) / top4.length : 0, stocks: combined });
+  };
+  populateDates();
+</script>
+<script>/* RS_WATCHLIST_V2 */ (()=>{const key="SectorRS.myWatchlist.v1";const btn=document.createElement("button");btn.textContent="My Watchlist";btn.className="primary";hint.before(btn);const panel=document.createElement("section");panel.className="card";panel.style.marginBottom="18px";panel.hidden=true;panel.innerHTML="<h2>My Watchlist - RS Ranking</h2><textarea id=\"mwInput\" rows=\"3\" placeholder=\"ACUTAAS, BEL, SBIN\" style=\"width:98%;background:#21262d;color:#e6edf3;padding:8px;border:1px solid #30363d;border-radius:6px\"></textarea><div style=\"margin:8px 0\"><button id=\"mwSave\" class=\"primary\">Save Watchlist</button> <button id=\"mwCopy\">Copy TV</button></div><div id=\"mwInfo\" class=\"sub\"></div><div style=\"overflow-x:auto\"><table><thead><tr><th>#</th><th>Stock</th><th>Sector</th><th>RS</th><th>Chg</th><th>Sector RS</th><th>vs 10E</th><th>vs 20E</th><th>RSI</th><th>Tags</th><th>Chart</th></tr></thead><tbody id=\"mwBody\"></tbody></table></div>";actionBar.after(panel);const input=document.getElementById("mwInput");const info=document.getElementById("mwInfo");const body=document.getElementById("mwBody");const parse=x=>[...new Set(x.toUpperCase().split(/[\s,;]+/).map(s=>s.replace(/^NSE:/,"").replace(/\.NS$/,"")).filter(s=>/^[A-Z0-9&_-]+$/.test(s)))];let symbols=[],ranked=[],storageOK=true;try{symbols=parse(localStorage.getItem(key)||"")}catch(e){storageOK=false}input.value=symbols.join(", ");function draw(){const found=new Map();currentSectors.forEach(sec=>sec.stocks.forEach(st=>{if(symbols.includes(st.symbol)&&Number.isFinite(st.t0))found.set(st.symbol,{...st,sector:sec.name,srs:sec.t0})}));ranked=[...found.values()].sort((a,b)=>b.t0-a.t0||b.chg-a.chg||a.symbol.localeCompare(b.symbol));const missing=symbols.filter(s=>!found.has(s));info.textContent=mode.toUpperCase()+" | "+dateSelect.value+" | "+ranked.length+"/"+symbols.length+" matched"+(missing.length?" | Missing: "+missing.join(", "):"")+(storageOK?"":" | Browser storage unavailable")+" | RS rank, not probability";body.replaceChildren();const num=v=>Number.isFinite(v)?v.toFixed(1):"-";const sign=v=>Number.isFinite(v)?(v>=0?"+":"")+v.toFixed(1):"-";ranked.forEach((s,i)=>{const tr=body.insertRow();const vals=[i+1,s.symbol,s.sector,num(s.t0),sign(s.chg),num(s.srs),sign(s.e10)+"%",sign(s.e20)+"%",num(s.rsi),[s.fb?"FRAC":"",s.tp?"TPB":"",s.sw?"SWEEP":"",s.b10?"10E PB":"",s.r50?"R50X":""].filter(Boolean).join(" ")||"-"];vals.forEach((v,j)=>{const td=tr.insertCell();td.textContent=v;if(j===3)td.className=s.t0>=70?"rs-hi":s.t0>=45?"rs-mid":"rs-lo";if(j===4)td.className=s.chg>=0?"up":"dn"});const a=document.createElement("a");a.className="tv-btn";a.textContent="TV";a.target="_blank";a.rel="noopener noreferrer";a.href="https://www.tradingview.com/chart/?symbol=NSE:"+encodeURIComponent(s.symbol);tr.insertCell().appendChild(a)});document.getElementById("mwCopy").textContent="Copy TV ("+ranked.length+")"}btn.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)draw()};document.getElementById("mwSave").onclick=()=>{symbols=parse(input.value);input.value=symbols.join(", ");try{localStorage.setItem(key,symbols.join(","));storageOK=true}catch(e){storageOK=false}draw()};document.getElementById("mwCopy").onclick=async()=>{const txt=ranked.map(s=>"NSE:"+s.symbol).join(",");try{await navigator.clipboard.writeText(txt)}catch(e){window.prompt("Copy symbols",txt)}};const oldRender=renderDate;renderDate=function(...args){const result=oldRender.apply(this,args);if(!panel.hidden)draw();return result};})();</script><script>/* RS_HORIZONTAL_WATCHLIST_V3 */ (()=>{const input=document.getElementById("mwInput");const save=document.getElementById("mwSave");const copy=document.getElementById("mwCopy");const panel=input.closest("section");const bar=document.querySelector(".top-bar");const btn=[...bar.querySelectorAll("button")].find(b=>b.textContent==="My Watchlist");bar.after(panel);panel.style.marginBottom="14px";panel.style.padding="14px 18px";const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0";panel.insertBefore(row,input);const controls=save.parentElement;row.append(input,controls);input.rows=1;input.style.cssText="flex:1 1 500px;min-width:0;width:100%;box-sizing:border-box;min-height:46px;resize:vertical;background:#0d1117;color:#e6edf3;border:1px solid #388bfd;border-radius:7px;padding:12px;font:600 14px system-ui";input.placeholder="GODREJPROP, ATHERENERG, HEROMOTOCO, JINDALSTEL, BAJAJFINSV, ZYDUSLIFE, PIDILITIND, ICICIGI";controls.style.cssText="display:flex;gap:8px;align-items:center;margin:0";save.style.minHeight="42px";copy.style.minHeight="42px";panel.querySelector("h2").textContent="MY WATCHLIST - Relative Strength Ranking";const label=document.createElement("div");label.className="sub";label.style.margin="0";label.textContent="Paste stock symbols separated by commas. Rankings update and save automatically.";panel.insertBefore(label,row);let timer;input.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{const raw=input.value;const a=input.selectionStart;const b=input.selectionEnd;save.click();input.value=raw;input.setSelectionRange(a,b)},500)});save.addEventListener("click",()=>clearTimeout(timer));if(panel.hidden)btn.click();panel.hidden=false;btn.onclick=()=>{panel.scrollIntoView({behavior:"smooth",block:"center"});input.focus()};})();</script></body>
+</html>
+
+
+
+
+
+
