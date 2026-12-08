@@ -29,3 +29,6 @@ strategy_research_data.js
 strategy_research_data.js.tmp
 eligible_breadth_data.js
 eligible_breadth_data.js.tmp
+price_chart_cache/
+price_chart_index.js
+price_chart_index.js.tmp
