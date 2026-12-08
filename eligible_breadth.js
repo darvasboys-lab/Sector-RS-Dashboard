@@ -35,7 +35,7 @@ const top30Copy=(()=>{
   function mount(){
     const configs=[['mwCopy','mwBody',1],['copyTvBtn','stockBody',1],['prCopyBtn','prDivBody',0],
       ['e20Copy','e20Body',1],['cleanRsiCopy','cleanRsiBody',1],['rlCopy','rlBody',1],
-      ['trCopy','trBody',1],['msCopy','msBody',1],[null,'msPlanBody',1]];
+      ['trCopy','trBody',1],['scCopy','scBody',1],['msCopy','msBody',1],[null,'msPlanBody',1]];
     for(const [anchor,id,idx] of configs){
       const body=document.getElementById(id);if(!body)continue;
       const button=document.createElement('button');button.type='button';button.textContent='Copy Top 30';
