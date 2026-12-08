@@ -97,7 +97,7 @@ def discovery(rows,regime,macro_details,allowed=None,fresh_names=None,eligible_s
     found=[]
     for r in rows:
         sec=r["sector"];symbol=r["symbol"];tier=r.get("discoveryTier",0)
-        if tier not in (1,2,3) or not finite(r.get("discoveryScore")) or r["rs"]<min_rs:continue
+        if tier not in (2,3) or not finite(r.get("discoveryScore")) or r["rs"]<min_rs:continue
         if allowed is not None and symbol not in allowed:continue
         if tier>=2 and r["moved"]<min_moved:continue
         if fresh_names is not None:
@@ -111,18 +111,17 @@ def discovery(rows,regime,macro_details,allowed=None,fresh_names=None,eligible_s
         sc=r.get("sectorChecks",{})
         why=[f"RS {r['rs']:.1f}; "+(f"historical Clean Runner {clean:.1f}" if finite(clean) else "Clean Runner sample insufficient"),
              f"{r['moved']}/{r['peers']} prior movers; {r['health']:.1f}% peers above EMA20; peer RS {r['sectorRS']:.1f}",
-             f"Sector median 5D return {sc.get('median'):+.2f}% versus {sc.get('earlierMedian'):+.2f}% two sessions earlier",
+             f"Stock 5D {r['stock5']:+.2f}% vs peer mean {r['sector5']:+.2f}% and median {sc['median']:+.2f}%; no laggards",
+             f"Historical EMA20 holding {100*r['cleanRunner']['held']/r['cleanRunner']['days']:.1f}%; {r['cleanRunner']['rate']:.1f} breaks per 100 exposed sessions",
+             f"Sector median 5D return {sc['median']:+.2f}% vs {sc['previousMedian']:+.2f}% yesterday",
              f"Market breadth: {regime}; "+("confirmed rotation" if tier==3 else "early sector interest; confirmation pending" if tier==2 else "independent leader; not sector rotation"),
              f"Macro adjustment {macro['score']:+.2f} points; "+("sector exposure assumptions only" if macro.get("evidence") else "no applicable fresh factor"),
              "Research the chart yourself; no entry, stop or target required or supplied."]
         found.append(dict(symbol=symbol,sector=sec,setup="Chart research",state="Sector Idea" if tier>=2 else "Independent",rs=r["rs"],entry=None,stop=None,target=None,pending=False,signalPrice=r["price"],priority=score,detail=r,macroPoints=macro["score"],macroDetails=macro,shortlistReasons=why))
     found.sort(key=lambda x:(-x["detail"]["discoveryTier"],-x["priority"],-x["rs"],x["symbol"]))
     result=[];counts={}
-    # Show independent leaders only as a separate fallback when no
-    # sector ideas pass, never disguise them as sector rotation.
-    sector_ideas=any(r["detail"]["discoveryTier"]>=2 for r in found)
+    # Sector discovery never fills empty slots with independent leaders.
     for r in found:
-        if sector_ideas and r["detail"]["discoveryTier"]==1:continue
         sec=r["sector"]
         if counts.get(sec,0)>=2:continue
         counts[sec]=counts.get(sec,0)+1;result.append(r)
