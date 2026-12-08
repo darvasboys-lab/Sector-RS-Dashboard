@@ -315,6 +315,11 @@ if "--refresh" in sys.argv:
 if "--research" in sys.argv:
     from strategy_research import write_research
     write_research({"close":close,"high":high,"low":low},df_map.set_index("Symbol")["Sector"].to_dict())
+try:
+    from recommendation_journal import update as update_journal
+    update_journal({"close":close,"refresh_meta":refresh_meta},rs_data=output)
+except Exception as exc:
+    print("Recommendation journal update failed; existing archive retained:",exc)
 print(f"Done! Saved {len(output['weekly_dates'])} weekly + {len(output['daily_dates'])} daily dates ({len(all_idxs)} total snapshots).")
 
 
