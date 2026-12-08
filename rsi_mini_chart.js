@@ -111,6 +111,10 @@ const rsiMiniChart = (() => {
     #rsiGallery header, #rsiGallery footer { flex:0 0 auto; }
     #rsiGalleryPlot { flex:1 1 0; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
     #rsiGalleryPlot .rsi-large-chart { flex:1; min-height:0; display:flex; flex-direction:column; }
+    #rsiGalleryPlot { cursor:pointer; }
+    #rsiGalleryPlot:focus-visible { outline:2px solid #a78bfa; outline-offset:2px; }
+    #rsiGallery .price-chart-values { display:flex; flex-wrap:wrap; gap:5px 18px; font-size:13px; font-variant-numeric:tabular-nums; padding:4px 0; flex:0 0 auto; }
+    #rsiGallery button[hidden] { display:none; }
     #rsiGallery::backdrop { background:rgba(0,0,0,.76); }
     #rsiGallery header, #rsiGallery footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
     #rsiGallery h2 { font-size:clamp(20px,3vw,30px); margin:0; }
@@ -175,13 +179,13 @@ const rsiMiniChart = (() => {
     document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  let dialog, items=[], index=0, date='', label='', opener, fixedScale=false, lastSize='';
+  let dialog, items=[], index=0, date='', label='', opener, fixedScale=false, lastSize='', chartMode='rsi', plotRequest=0;
   function init() {
     if(dialog) return;
     dialog=document.createElement('dialog');
     dialog.id='rsiGallery';
     dialog.setAttribute('aria-labelledby','rsiGalleryTitle');
-    dialog.innerHTML='<header><div><h2 id="rsiGalleryTitle"></h2><div class="rsi-gallery-meta" id="rsiGalleryMeta"></div></div><div class="rsi-gallery-tools"><a class="tv-btn" id="rsiGalleryTv" target="_blank" rel="noopener noreferrer" title="Copy entire list and open current stock">Copy list + TV ↗</a><button type="button" id="rsiGalleryTop30" title="Copy first 30 unique stocks in gallery order">Copy Top 30</button><button type="button" id="rsiGalleryExport" title="Download entire list for TradingView import">TXT</button><button type="button" id="rsiGalleryScale" aria-pressed="false" title="Toggle fixed 0–100 scale">Y: Auto fit</button><button type="button" id="rsiGalleryClose" aria-label="Close RSI viewer">Close ×</button></div></header><div id="rsiGalleryTransfer" role="status"></div><div id="rsiGalleryPlot"></div><progress id="rsiGalleryProgress" aria-label="Watchlist progress"></progress><footer><button type="button" id="rsiGalleryPrev">← Previous</button><select id="rsiGallerySelect" aria-label="Jump to stock"></select><span id="rsiGalleryCount" aria-live="polite"></span><button type="button" id="rsiGalleryNext">Next →</button></footer><div class="rsi-gallery-meta rsi-gallery-help">Keyboard: ← / → to browse · Esc to close · Daily RSI(50), EMA(23) of RSI · Selected replay date</div>';
+    dialog.innerHTML='<header><div><h2 id="rsiGalleryTitle"></h2><div class="rsi-gallery-meta" id="rsiGalleryMeta"></div></div><div class="rsi-gallery-tools"><a class="tv-btn" id="rsiGalleryTv" target="_blank" rel="noopener noreferrer" title="Copy entire list and open current stock">Copy list + TV ↗</a><button type="button" id="rsiGalleryTop30" title="Copy first 30 unique stocks in gallery order">Copy Top 30</button><button type="button" id="rsiGalleryExport" title="Download entire list for TradingView import">TXT</button><button type="button" id="rsiGalleryMode" aria-pressed="false" title="Switch RSI / six-month price chart">Price · 6M</button><button type="button" id="rsiGalleryScale" aria-pressed="false" title="Toggle fixed 0–100 scale">Y: Auto fit</button><button type="button" id="rsiGalleryClose" aria-label="Close RSI viewer">Close ×</button></div></header><div id="rsiGalleryTransfer" role="status"></div><div id="rsiGalleryPlot" tabindex="0" role="button" aria-label="Switch between RSI and price chart"></div><progress id="rsiGalleryProgress" aria-label="Watchlist progress"></progress><footer><button type="button" id="rsiGalleryPrev">← Previous</button><select id="rsiGallerySelect" aria-label="Jump to stock"></select><span id="rsiGalleryCount" aria-live="polite"></span><button type="button" id="rsiGalleryNext">Next →</button></footer><div class="rsi-gallery-meta rsi-gallery-help">Tap chart to switch RSI / Price · ← / → browse stocks · Esc close · Selected replay date</div>';
     document.body.append(dialog);
     const el=id=>document.getElementById(id);
     el('rsiGalleryClose').onclick=()=>dialog.close();
@@ -199,6 +203,9 @@ const rsiMiniChart = (() => {
       drawPlot(true);
     };
     const plot=el('rsiGalleryPlot');
+    el('rsiGalleryMode').onclick=toggleMode;
+    plot.onclick=toggleMode;
+    plot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();toggleMode();}});
     new ResizeObserver(()=>{if(dialog.open)drawPlot();}).observe(plot);
     el('rsiGalleryPrev').onclick=()=>move(-1);
     el('rsiGalleryNext').onclick=()=>move(1);
@@ -212,17 +219,37 @@ const rsiMiniChart = (() => {
       const b=dialog.getBoundingClientRect();
       if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close();
     });
-    dialog.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true});});
+    dialog.addEventListener('close',()=>{plotRequest++;lastSize='';if(opener?.isConnected)opener.focus({preventScroll:true});});
+  }
+  function toggleMode(){
+    chartMode=chartMode==='rsi'?'price':'rsi';
+    const mode=document.getElementById('rsiGalleryMode'),scale=document.getElementById('rsiGalleryScale');
+    mode.textContent=chartMode==='price'?'RSI · 50/23':'Price · 6M';
+    mode.setAttribute('aria-pressed',String(chartMode==='price'));
+    scale.hidden=chartMode==='price';
+    drawPlot(true);
   }
   function drawPlot(force=false){
     if(!items.length || !dialog.open)return;
     const plot=document.getElementById('rsiGalleryPlot');
-    const width=plot.clientWidth, height=Math.max(120,plot.clientHeight-26);
+    const width=plot.clientWidth,height=Math.max(140,plot.clientHeight-(chartMode==='price'?46:26));
     if(!width)return;
-    const size=width+'x'+height;
-    if(!force && lastSize===size)return;
+    const symbol=items[index].symbol,mode=chartMode;
+    const size=[width,height,symbol,date,mode,fixedScale].join('|');
+    if(!force&&lastSize===size)return;
     lastSize=size;
-    plot.innerHTML=rsiMiniChart(items[index].symbol,date,true,{width,height},fixedScale);
+    const request=++plotRequest;
+    if(mode==='rsi'){
+      plot.innerHTML=rsiMiniChart(symbol,date,true,{width,height},fixedScale);
+      return;
+    }
+    plot.innerHTML='<div class="rsi-mini-note">Loading local six-month price chart…</div>';
+    Promise.resolve().then(()=>priceChart.chart(symbol,date,{width,height})).then(html=>{
+      if(request===plotRequest&&dialog.open&&chartMode==='price')plot.innerHTML=html;
+    }).catch(err=>{
+      if(request!==plotRequest||!dialog.open||chartMode!=='price')return;
+      const note=document.createElement('div');note.className='rsi-mini-note';note.textContent=err.message+' · Tap to return to RSI.';plot.replaceChildren(note);
+    });
   }
   function draw(){
     const item=items[index], el=id=>document.getElementById(id);
@@ -243,6 +270,7 @@ const rsiMiniChart = (() => {
     if(!list.length)return;
     init();items=list;index=Math.max(0,items.findIndex(r=>r.symbol===symbol));
     date=document.getElementById('dateSelect').value;label=from;opener=trigger;
+    // Preserve the selected chart type while browsing or reopening the gallery.
     const select=document.getElementById('rsiGallerySelect');
     select.replaceChildren(...items.map((item,i)=>new Option((i+1)+'. '+item.symbol,String(i))));
     if(!dialog.open)dialog.showModal();draw();
@@ -274,7 +302,7 @@ const rsiMiniChart = (() => {
     const copy=document.getElementById('mwCopy');
     if(!copy)return;
     const review=document.createElement('button');
-    review.type='button';review.textContent='Review RSI →';review.className='primary';
+    review.type='button';review.textContent='Review Charts →';review.className='primary';
     review.onclick=()=>{
       // Flush any pending watchlist edit before reading its ranked rows.
       document.getElementById('mwSave')?.click();
