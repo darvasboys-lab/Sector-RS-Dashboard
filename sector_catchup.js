@@ -43,7 +43,7 @@ const sectorCatchup=(()=>{
     ];
   }
   let reasonDialog,reasonOpener;
-  function showReason(r,date,regime,opener,rankedRows=[]){
+  function showReason(r,date,regime,opener){
     if(!reasonDialog){
       reasonDialog=document.createElement('dialog');reasonDialog.id='scReasonDialog';
       reasonDialog.setAttribute('aria-labelledby','scReasonTitle');
@@ -57,24 +57,24 @@ const sectorCatchup=(()=>{
     reasonDialog.replaceChildren();
     const make=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!==undefined)node.textContent=txt;if(cls)node.className=cls;return node;};
     const head=make('div',undefined,'mini-hdr');const title=make('h2',r.symbol+' · Why suggested?');title.id='scReasonTitle';head.append(title);
-    const close=make('button','Close ×');close.type='button';close.style.marginLeft='auto';close.onclick=()=>reasonDialog.close();const copy=make('button','Copy Watchlist (Top 30)','primary');copy.type='button';
-    const list=top30Copy.pick(rankedRows.filter(x=>stockEligibility.allowed(x.symbol)).map(x=>x.symbol));
-    copy.textContent='Copy Watchlist ('+list.length+')';copy.disabled=!list.length;
-    copy.title='Copy first '+list.length+' unique eligible stocks in current ranked order (maximum 30)';
+    const close=make('button','Close ×');close.type='button';close.style.marginLeft='auto';close.onclick=()=>reasonDialog.close();head.append(close);reasonDialog.append(head);
+    const copy=make('button','Copy Movers (Top 30)','primary');copy.type='button';
+    const list=top30Copy.pick(r.leaders.map(([symbol])=>symbol).filter(symbol=>symbol!==r.symbol&&stockEligibility.allowed(symbol)));
+    copy.textContent='Copy Movers ('+list.length+')';copy.disabled=!list.length;
+    copy.title='Copy first '+list.length+' eligible sector peers that already moved, ordered by prior five-session gain (maximum 30)';
     copy.onclick=async()=>{
       if(!list.length)return;
       const txt=list.join(',');
-      try{await navigator.clipboard.writeText(txt);copy.textContent='Copied '+list.length;setTimeout(()=>{copy.textContent='Copy Watchlist ('+list.length+')';},1500);}
+      try{await navigator.clipboard.writeText(txt);copy.textContent='Copied '+list.length;setTimeout(()=>{copy.textContent='Copy Movers ('+list.length+')';},1500);}
       catch(_){window.prompt('Copy up to 30 TradingView watchlist symbols',txt);}
     };
-    head.append(copy,close);reasonDialog.append(head);
     reasonDialog.append(make('div',r.sector+' · '+date+' · '+regime+' market breadth','sub'));
     const grid=make('div',undefined,'sc-facts');
     const fact=(label,value,col)=>{const b=make('div',undefined,'sc-fact');b.append(make('div',label,'sub'));const v=make('strong',value);if(col)v.style.color=col;b.append(v);grid.append(b);};
     fact('Priority score',priority(r).toFixed(1)+'/100','#7ee787');fact('Peers already moved',r.moved+'/'+r.peers,'#7ee787');fact('Peer health',r.health.toFixed(1)+'%');fact('Stock RS',r.rs.toFixed(1));reasonDialog.append(grid);
     reasonDialog.append(make('h3','1. Why this sector is interesting'));
     for(const t of reasons(r).slice(0,2))reasonDialog.append(make('p',t));
-    reasonDialog.append(make('h3','2. Which stocks already moved?'));
+    const moverHead=make('div',undefined,'mini-hdr');moverHead.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap';moverHead.append(make('h3','2. Which stocks already moved?'),copy);reasonDialog.append(moverHead);
     reasonDialog.append(make('p','Actual qualifying peers, ordered by their prior five-session gain. The candidate itself is excluded.','sc-detail-note'));
     const max=Math.max(3,...r.leaders.map(x=>x[1]));
     for(const [symbol,ret] of r.leaders){
@@ -133,7 +133,7 @@ const sectorCatchup=(()=>{
       for(const [i,r] of visible.entries()){
         const tr=body.insertRow();add(tr,i+1);const td=tr.insertCell(),name=document.createElement('strong');name.textContent=r.symbol;td.append(name);
         const sub=document.createElement('div');sub.className='sub';sub.textContent=r.sector;td.append(sub);td.insertAdjacentHTML('beforeend',rsiMiniChart(r.symbol,date));
-        const why=document.createElement('button');why.type='button';why.dataset.catchupReason='1';why.textContent='Why suggested?';why.style.cssText='display:block;margin-top:5px;font-size:11px;padding:4px 7px;color:#7ee787';why.onclick=()=>showReason(r,date,snap.regime,why,visible.slice());td.append(why);
+        const why=document.createElement('button');why.type='button';why.dataset.catchupReason='1';why.textContent='Why suggested?';why.style.cssText='display:block;margin-top:5px;font-size:11px;padding:4px 7px;color:#7ee787';why.onclick=()=>showReason(r,date,snap.regime,why);td.append(why);
         const p=add(tr,priority(r).toFixed(1));p.style.fontWeight='bold';p.title='85% setup quality + 15% smoothed historical evidence (neutral 50 if insufficient sample)';
         const q=add(tr,r.score.toFixed(1));q.style.color=typeof breadthHealthColor==='function'?breadthHealthColor(r.score):'#3fb950';q.style.fontWeight='bold';
         add(tr,r.rs.toFixed(1));const peer=add(tr,r.moved+'/'+r.peers);const details=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Leaders';details.append(sum);for(const [s,v] of r.leaders){const d=document.createElement('div');d.textContent=s+' '+pct(v);details.append(d);}peer.append(details);
