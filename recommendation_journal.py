@@ -69,7 +69,7 @@ def rotation_priority(r,macro):
 def base_row(symbol,sector,setup,state,rs=None,entry=None,stop=None,target=None,pending=False):
     return dict(symbol=symbol,sector=sector,setup=setup,state=state,rs=rs,entry=entry,stop=stop,target=target,pending=pending)
 def rotation(raw,d,eligible,asof,macro):
-    if not raw or raw.get("version")!=8 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=eligible:return None
+    if not raw or raw.get("version")!=9 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=eligible:return None
     snap=raw.get("dates",{}).get(d)
     if snap is None:return None
     rows=[]
@@ -77,14 +77,16 @@ def rotation(raw,d,eligible,asof,macro):
         if r["symbol"] not in eligible or r["rs"]<80:continue
         if r["state"]=="independent":
             if r["rs"]<90 or r.get("sectorConfirmed"):continue
+        elif r["state"]=="emerging":
+            if r.get("sectorConfirmed") or r["moved"]<2:continue
         elif r["state"] in ("watch","ready"):
             if not r.get("sectorConfirmed") or r["moved"]<2:continue
         else:continue
         macropts=macro_score(r["sector"],macro)
-        row=base_row(r["symbol"],r["sector"],r["entryType"],"Independent" if r["state"]=="independent" else "Watch" if r["state"]=="watch" else ("Trigger" if "pending" in r["entryType"] else "Qualified"),r["rs"],r.get("entry"),r.get("stop"),r.get("target"),"pending" in r["entryType"])
+        row=base_row(r["symbol"],r["sector"],r["entryType"],"Independent" if r["state"]=="independent" else ("Early Plan" if r.get("earlyPlan") else "Emerging") if r["state"]=="emerging" else "Watch" if r["state"]=="watch" else ("Trigger" if "pending" in r["entryType"] else "Qualified"),r["rs"],r.get("entry"),r.get("stop"),r.get("target"),"pending" in r["entryType"])
         row.update(priority=num(rotation_priority(r,macropts),4),signalPrice=r["price"],detail=r,macroPoints=num(macropts,4))
         rows.append(row)
-    return sorted(rows,key=lambda r:({"Qualified":0,"Trigger":0,"Watch":1,"Independent":2}[r["state"]],-r["priority"],-r["detail"]["score"],-r["rs"],r["symbol"])),{"regime":snap["regime"],"macro":macro,"scannerVersion":raw["version"]}
+    return sorted(rows,key=lambda r:({"Qualified":0,"Trigger":0,"Early Plan":1,"Watch":2,"Emerging":3,"Independent":4}[r["state"]],-r["priority"],-r["detail"]["score"],-r["rs"],r["symbol"])),{"regime":snap["regime"],"macro":macro,"scannerVersion":raw["version"]}
 def master(raw,d,eligible,asof,breadth,sectors):
     if not raw or raw.get("version")!=1 or raw.get("eligibility_asof")!=asof or raw.get("dates",[None])[-1]!=d:return None
     dates=raw["dates"];cut=len(dates)-1-raw["maturity"]
@@ -142,7 +144,7 @@ def ema_smart(raw,d,eligible,close,sectors,rsmap):
 def archive_path(d,source):
     name=source.lower().replace(" ","_")
     # Preserve the old V27 snapshot even on the deployment day.
-    if source=="Rotation":name+="_v8"
+    if source=="Rotation":name+="_v9"
     return ROOT/d/(name+".json")
 
 def capture(d,source,result,close,now,asof=None):
@@ -182,7 +184,7 @@ def performance(r,series,ema,d,source):
         e=ema.get(day)
         if not finite(float(p)) or not finite(e):break
         if p<e:out["emaExit"]={"date":day,"price":num(p),"return":num((p/baseline-1)*100)};break
-    if source not in ("Rotation","Master Entry Plans") or r["state"] in ("Watch","Independent"):return out
+    if source not in ("Rotation","Master Entry Plans") or r["state"] in ("Watch","Independent","Emerging"):return out
     trigger,stop,target=r.get("entry"),r.get("stop"),r.get("target")
     if not all(map(finite,(trigger,stop,target))) or not 0<stop<trigger<target:return out
     out["modelStatus"]="Await next session"
