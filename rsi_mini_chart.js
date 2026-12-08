@@ -20,19 +20,34 @@ const rsiMiniChart = (() => {
       } catch (_) { return empty; }
     }
     const view = decoded.get(symbol);
-    const start = Math.max(0, end - raw.bars + 1);
+    const historyStart = Math.max(0, end - raw.bars + 1);
     const read = (i, line) => {
       const v = view.getUint16(i * 4 + line * 2, true);
       return v <= 1000 ? v / 10 : null;
     };
+    // Home thumbnails focus on the latest crossover known on the replay date.
+    let cross = -1, direction = '', fraction = 1;
+    if (!large) {
+      for (let i = end; i > historyStart; i--) {
+        const a=read(i-1,0), b=read(i-1,1), c=read(i,0), d=read(i,1);
+        if ([a,b,c,d].some(v=>v===null)) continue;
+        const before=a-b, after=c-d;
+        if ((before<=0 && after>0) || (before>=0 && after<0)) {
+          cross=i;direction=after>0?'Bullish':'Bearish';
+          fraction=-before/(after-before);
+          break;
+        }
+      }
+    }
+    const start=large?historyStart:Math.max(historyStart,cross>=0?Math.min(cross-10,end-17):end-17);
     const last = [read(end, 0), read(end, 1)];
     if (last.some(v => v === null)) return empty;
     const W = large ? Math.max(240, Math.round(size.width || 960)) : 160;
-    const H = large ? Math.max(120, Math.round(size.height || 620)) : 64;
-    const left = large ? 52 : 4, right = large ? 22 : 4;
-    const top = large ? 18 : 4, bottom = large ? 38 : 4;
+    const H = large ? Math.max(120, Math.round(size.height || 620)) : 96;
+    const left = large ? 52 : 23, right = large ? 22 : 5;
+    const top = large ? 18 : 8, bottom = large ? 38 : 8;
     let lo = 0, hi = 100, step = 10;
-    if (large && !fixed) {
+    if (!large || !fixed) {
       let min = Infinity, max = -Infinity;
       for (let i = start; i <= end; i++) {
         for (let line = 0; line < 2; line++) {
@@ -41,9 +56,9 @@ const rsiMiniChart = (() => {
         }
       }
       const center = (min + max) / 2;
-      const span = Math.max(10, (max-min)*1.20);
+      const span = Math.max(large?10:4, (max-min)*(large?1.20:1.18));
       const lower = Math.max(0, center-span/2), upper = Math.min(100, center+span/2);
-      const target = Math.max(3, Math.min(9, Math.floor((H-top-bottom)/54)));
+      const target = large?Math.max(3, Math.min(9, Math.floor((H-top-bottom)/54))):4;
       step = [1,2,2.5,5,10,20,25,50].find(v=>v >= (upper-lower)/target) || 50;
       lo = Math.max(0, Math.floor(lower/step)*step);
       hi = Math.min(100, Math.ceil(upper/step)*step);
@@ -62,7 +77,7 @@ const rsiMiniChart = (() => {
     }
     const refs = [30,50,70].filter(v=>v>=lo && v<=hi);
     const guides = refs.map(v => `<line x1="${left}" x2="${W-right}" y1="${y(v)}" y2="${y(v)}" stroke="${large&&v===50?"#8291a3":"#485361"}" stroke-dasharray="${large?"6 6":"3 3"}"/>`).join("");
-    let axes = "";
+    let axes = large?"":[lo,hi].map(v=>`<text x="${left-3}" y="${y(v)+3}" text-anchor="end" fill="#8b949e" font-size="9">${Number(v.toFixed(1))}</text>`).join("");
     if (large) {
       const ticks = []; for(let v=lo;v<=hi+1e-6;v+=step) ticks.push(v);
       if(ticks[ticks.length-1] < hi) ticks.push(hi);
@@ -70,9 +85,16 @@ const rsiMiniChart = (() => {
       const positions = [...new Set(Array.from({length:xt},(_,j)=>Math.round(start+(end-start)*j/(xt-1))))];
       axes = ticks.map(v=>`<line x1="${left}" x2="${W-right}" y1="${y(v)}" y2="${y(v)}" stroke="#252d39"/><text x="${left-9}" y="${y(v)+5}" text-anchor="end" fill="#c9d1d9" font-size="14">${Number(v.toFixed(1))}</text>`).join("") + positions.map(i=>`<line x1="${x(i)}" x2="${x(i)}" y1="${top}" y2="${H-bottom}" stroke="#252d39"/><text x="${x(i)}" y="${H-12}" text-anchor="${i===start?"start":i===end?"end":"middle"}" fill="#c9d1d9" font-size="13">${W<500?raw.dates[i].slice(5):raw.dates[i]}</text>`).join("") + `<path d="M${left},${top}V${H-bottom}H${W-right}" stroke="#687585" fill="none"/>`;
     }
-    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily RSI 50 and EMA 23, last ${end-start+1} bars through ${date}; Y axis ${lo} to ${hi}">${axes}${guides}<path d="${path(0)}" fill="none" stroke="#a78bfa" stroke-linejoin="round" stroke-width="${large?2.8:1.7}"/><path d="${path(1)}" fill="none" stroke="#f5b942" stroke-linejoin="round" stroke-width="${large?2.5:1.5}"/><circle cx="${x(end)}" cy="${y(last[0])}" r="${large?4:2}" fill="#a78bfa"/><circle cx="${x(end)}" cy="${y(last[1])}" r="${large?4:2}" fill="#f5b942"/></svg>`;
+    const crossing = !large && cross>start ? (() => {
+      const px=x(cross-1)+(x(cross)-x(cross-1))*fraction;
+      const py=y(read(cross-1,0)+(read(cross,0)-read(cross-1,0))*fraction);
+      const color=direction==='Bullish'?'#3fb950':'#f85149';
+      return `<line x1="${px}" x2="${px}" y1="${top}" y2="${H-bottom}" stroke="${color}" stroke-opacity=".5" stroke-dasharray="3 3"/><circle cx="${px}" cy="${py}" r="3" fill="${color}" stroke="#0d1117" stroke-width="1"/>`;
+    })() : "";
+    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily RSI 50 and EMA 23, last ${end-start+1} bars through ${date}; Y axis ${lo} to ${hi}">${axes}${guides}<path d="${path(0)}" fill="none" stroke="#a78bfa" stroke-linejoin="round" stroke-width="${large?2.8:1.7}"/><path d="${path(1)}" fill="none" stroke="#f5b942" stroke-linejoin="round" stroke-width="${large?2.5:1.5}"/>${crossing}<circle cx="${x(end)}" cy="${y(last[0])}" r="${large?4:2}" fill="#a78bfa"/><circle cx="${x(end)}" cy="${y(last[1])}" r="${large?4:2}" fill="#f5b942"/></svg>`;
     const values = `<div class="rsi-mini-values"><span>RSI50 ${last[0].toFixed(1)}</span><span>EMA23 ${last[1].toFixed(1)}</span></div>`;
-    return large ? `<div class="rsi-large-chart">${svg}${values}</div>` : `<button type="button" class="rsi-mini rsi-open" title="Open large RSI chart" aria-label="Open large RSI chart">${svg}${values}</button>`;
+    const crossLabel = cross>=0 ? `<div class="rsi-cross-label" style="color:${direction==='Bullish'?'#3fb950':'#f85149'}">${direction} cross · ${raw.dates[cross]}</div>` : '<div class="rsi-cross-label">No recent cross · last 18 bars</div>';
+    return large ? `<div class="rsi-large-chart">${svg}${values}</div>` : `<button type="button" class="rsi-mini rsi-open" title="Open large RSI chart" aria-label="Open large RSI chart">${svg}${values}${crossLabel}</button>`;
   }
   return chart;
 })();
@@ -82,6 +104,7 @@ const rsiMiniChart = (() => {
   const css = document.createElement('style');
   css.textContent = `
     button.rsi-open { display:block; text-align:left; padding:0; border:0; background:transparent; cursor:zoom-in; }
+    .rsi-cross-label { font-size:10px; line-height:1.3; color:#8b949e; margin-top:2px; white-space:normal; }
     button.rsi-open:hover svg, button.rsi-open:focus-visible svg { border-color:#a78bfa; }
     #rsiGallery { box-sizing:border-box; width:98vw; max-width:98vw; height:96vh; max-height:96vh; height:96dvh; max-height:96dvh; overflow:hidden; border:1px solid #30363d; border-radius:14px; padding:clamp(12px,2vw,24px); background:#161b22; color:#e6edf3; }
     #rsiGallery[open] { display:flex; flex-direction:column; gap:6px; }
