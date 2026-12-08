@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-FIELDS = ("close", "high", "low")
+FIELDS = ("close", "high", "low", "open")
 
 
 def fetch_batch(symbols, start):
@@ -46,9 +46,9 @@ def compatible(old, new):
 
 def refresh_cache(path, symbols, start_date, batch_size=80):
     old = pd.read_pickle(path)
-    if not all(f in old for f in FIELDS):
+    if not all(f in old for f in ("close","high","low")):
         raise ValueError("Close/High/Low cache required")
-    frames = {f: old[f].copy() for f in FIELDS}
+    frames = {f: old[f].copy() if f in old else pd.DataFrame(index=old["close"].index,columns=old["close"].columns,dtype=float) for f in FIELDS}
     for f in FIELDS:
         frames[f].index = pd.DatetimeIndex(frames[f].index).tz_localize(None).normalize()
         frames[f] = frames[f].sort_index()
