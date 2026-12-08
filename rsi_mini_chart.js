@@ -99,7 +99,10 @@ const rsiMiniChart = (() => {
     #rsiGallery .rsi-gallery-meta { color:#8b949e; font-size:13px; margin:3px 0; }
     #rsiGallery progress { width:100%; height:5px; flex:0 0 5px; accent-color:#a78bfa; margin:2px 0; }
     #rsiGallery select { max-width:100%; }
-    #rsiGallery .rsi-gallery-tools { display:flex; gap:8px; align-items:center; }
+    #rsiGallery .rsi-gallery-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    #rsiGalleryTv { display:inline-flex; align-items:center; min-height:44px; box-sizing:border-box; padding:8px 15px; }
+    #rsiGalleryTransfer { color:#8b949e; font-size:12px; min-height:14px; }
+    #rsiGalleryTransfer:empty { display:none; }
     #rsiGalleryScale[aria-pressed="true"] { background:#30363d; }
     @media(max-height:440px) { #rsiGallery { padding:8px; overflow:auto; } #rsiGalleryPlot { min-height:150px; } #rsiGallery .rsi-gallery-help { display:none; } #rsiGallery button { min-height:32px; } }
   `;
@@ -120,16 +123,51 @@ const rsiMiniChart = (() => {
     });
     return ranked;
   }
+  function tvList(list) {
+    return [...new Set(list.map(r=>String(r.symbol).toUpperCase()).filter(s=>/^[A-Z0-9&_.-]+$/.test(s)))].map(s=>'NSE:'+s).join(',');
+  }
+  function tvUrl(symbol) {
+    return 'https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+symbol);
+  }
+  async function copyList(txt) {
+    if(!txt)return false;
+    // Synchronous fallback works from local file pages and before opening a new tab.
+    const previous=document.activeElement;
+    const box=document.createElement('textarea');
+    box.value=txt;box.readOnly=true;
+    box.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
+    (dialog?.open?dialog:document.body).append(box);
+    let ok=false;
+    try {box.select();ok=document.execCommand('copy');}catch(_){}
+    finally {box.remove();previous?.focus?.({preventScroll:true});}
+    if(ok)return true;
+    try {await navigator.clipboard.writeText(txt);return true;}catch(_){return false;}
+  }
+  function exportList(list) {
+    const txt=tvList(list);
+    if(!txt)return;
+    const url=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'}));
+    const link=document.createElement('a');
+    link.href=url;link.download='SectorRS-watchlist.txt';
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
   let dialog, items=[], index=0, date='', label='', opener, fixedScale=false, lastSize='';
   function init() {
     if(dialog) return;
     dialog=document.createElement('dialog');
     dialog.id='rsiGallery';
     dialog.setAttribute('aria-labelledby','rsiGalleryTitle');
-    dialog.innerHTML='<header><div><h2 id="rsiGalleryTitle"></h2><div class="rsi-gallery-meta" id="rsiGalleryMeta"></div></div><div class="rsi-gallery-tools"><button type="button" id="rsiGalleryScale" aria-pressed="false" title="Toggle fixed 0–100 scale">Y: Auto fit</button><button type="button" id="rsiGalleryClose" aria-label="Close RSI viewer">Close ×</button></div></header><div id="rsiGalleryPlot"></div><progress id="rsiGalleryProgress" aria-label="Watchlist progress"></progress><footer><button type="button" id="rsiGalleryPrev">← Previous</button><select id="rsiGallerySelect" aria-label="Jump to stock"></select><span id="rsiGalleryCount" aria-live="polite"></span><button type="button" id="rsiGalleryNext">Next →</button></footer><div class="rsi-gallery-meta rsi-gallery-help">Keyboard: ← / → to browse · Esc to close · Daily RSI(50), EMA(23) of RSI · Selected replay date</div>';
+    dialog.innerHTML='<header><div><h2 id="rsiGalleryTitle"></h2><div class="rsi-gallery-meta" id="rsiGalleryMeta"></div></div><div class="rsi-gallery-tools"><a class="tv-btn" id="rsiGalleryTv" target="_blank" rel="noopener noreferrer" title="Copy entire list and open current stock">Copy list + TV ↗</a><button type="button" id="rsiGalleryExport" title="Download entire list for TradingView import">TXT</button><button type="button" id="rsiGalleryScale" aria-pressed="false" title="Toggle fixed 0–100 scale">Y: Auto fit</button><button type="button" id="rsiGalleryClose" aria-label="Close RSI viewer">Close ×</button></div></header><div id="rsiGalleryTransfer" role="status"></div><div id="rsiGalleryPlot"></div><progress id="rsiGalleryProgress" aria-label="Watchlist progress"></progress><footer><button type="button" id="rsiGalleryPrev">← Previous</button><select id="rsiGallerySelect" aria-label="Jump to stock"></select><span id="rsiGalleryCount" aria-live="polite"></span><button type="button" id="rsiGalleryNext">Next →</button></footer><div class="rsi-gallery-meta rsi-gallery-help">Keyboard: ← / → to browse · Esc to close · Daily RSI(50), EMA(23) of RSI · Selected replay date</div>';
     document.body.append(dialog);
     const el=id=>document.getElementById(id);
     el('rsiGalleryClose').onclick=()=>dialog.close();
+    el('rsiGalleryTv').onclick=()=>{
+      const list=items.slice(), txt=tvList(list), status=el('rsiGalleryTransfer');
+      status.textContent='Copying list…';
+      copyList(txt).then(ok=>{status.textContent=ok?'Copied '+list.length+' stocks in displayed order. TradingView opens the selected stock.':'Clipboard unavailable. Use TXT to import the list into TradingView.';});
+    };
+    el('rsiGalleryExport').onclick=()=>{exportList(items);el('rsiGalleryTransfer').textContent='TXT export requested. In TradingView use Watchlist → Upload list.';};
     el('rsiGalleryScale').onclick=()=>{
       fixedScale=!fixedScale;
       el('rsiGalleryScale').textContent=fixedScale?'Y: 0–100':'Y: Auto fit';
@@ -165,6 +203,8 @@ const rsiMiniChart = (() => {
   function draw(){
     const item=items[index], el=id=>document.getElementById(id);
     el('rsiGalleryTitle').textContent=item.symbol;
+    el('rsiGalleryTv').href=tvUrl(item.symbol);
+    el('rsiGalleryTransfer').textContent='';
     el('rsiGalleryMeta').textContent=label+' · '+date+(item.rs?' · RS '+item.rs:'')+(item.missing?' · Not ranked in selected snapshot':'');
     drawPlot(true);
     el('rsiGalleryCount').textContent=(index+1)+' / '+items.length;
@@ -185,6 +225,19 @@ const rsiMiniChart = (() => {
     document.getElementById('rsiGalleryClose').focus({preventScroll:true});
   }
   document.addEventListener('click',e=>{
+    const tv=e.target.closest('#mwBody a.tv-btn');
+    if(tv){
+      const list=watchlist();
+      copyList(tvList(list)).then(ok=>{
+        const info=document.getElementById('mwInfo');
+        if(info) {
+          let status=document.getElementById('mwTvStatus');
+          if(!status){status=document.createElement('div');status.id='mwTvStatus';status.className='sub';status.setAttribute('role','status');info.after(status);}
+          status.textContent=ok?'Copied '+list.length+' watchlist stocks.':'Clipboard unavailable. Use Review RSI → TXT for TradingView import.';
+        }
+      });
+      return;
+    }
     const btn=e.target.closest('.rsi-open');
     if(!btn)return;
     const row=btn.closest('tr'), body=row?.closest('tbody');
