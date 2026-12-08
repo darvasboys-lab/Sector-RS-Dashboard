@@ -37,6 +37,50 @@ def prior_r1(c,h,l,freq):
     previous.index=c.index
     return previous
 
+def entry_setups(c,h,l,e10,e20,monthly,yearly,high52):
+    """Reference trade plans, using only information at the signal close.
+    EMA pullbacks are close-based setups; tight bases require a future trigger.
+    Targets are known prior highs or R1 levels, not risk multiples.
+    """
+    d10=(c/e10-1)*100
+    d20=(c/e20-1)*100
+    structure=(c>=e10)&(c>=e20)&(e10>e20)&(e10>e10.shift(5))&(e20>=e20.shift(5))
+    # A breakout above an earlier 20-session high, then a controlled retrace
+    # to EMA10 while still holding the breakout zone and EMA20 on closes.
+    prior20=h.shift(1).rolling(20,min_periods=20).max()
+    breakout=(c>prior20)&(c.shift(1)<=prior20.shift(1))
+    breakout_level=prior20.where(breakout).ffill(limit=10)
+    breakout_age=breakout.shift(1,fill_value=False).rolling(10,min_periods=1).max().eq(1)
+    recent_peak=h.rolling(11,min_periods=11).max()
+    pullback=(l<=e10*1.01)&(d10>=0)&(d10<=1.5)&(c>=l+(h-l)*.5)
+    retest=pullback&breakout_age&breakout_level.notna()&(c>=breakout_level*.99)&(c<recent_peak*.99)
+    # Prior three daily bars define a tight base; today's close is inside or
+    # at its ceiling. This is a pending trigger, not an executed entry.
+    base_top=h.rolling(3,min_periods=3).max()
+    base_low=l.rolling(3,min_periods=3).min()
+    tight=(base_top/base_low-1<=.035)&(d10>=0)&(d10<=2.5)&(base_top/c-1<=.015)&(base_low>=e20*.99)
+    near=pullback|((d10>=0)&(d10<=1.0)&(c>=c.shift(1))&(c>=l+(h-l)*.5))
+    kind=pd.DataFrame(np.select([retest,near,tight],[2,1,3],default=0),index=c.index,columns=c.columns)
+    entry=c.where(kind!=3,base_top*1.001)
+    # Invalidation under the recent structural low AND EMA10, with small
+    # buffer; no artificial tight stop to inflate the projected R/R.
+    swing_low=l.rolling(3,min_periods=3).min()
+    support=swing_low.where(swing_low<=e10,e10)
+    stop=support*.998
+    risk=(entry-stop)/entry*100
+    # Nearest known overhead reference. A prior high below the entry is
+    # irrelevant. If no known overhead level exists, leave R/R unmeasured.
+    target=pd.DataFrame(np.nan,index=c.index,columns=c.columns)
+    for level in (h.shift(1).rolling(10,min_periods=10).max(),
+                  h.shift(1).rolling(20,min_periods=20).max(),
+                  high52.shift(1),monthly,yearly):
+        above=level.where(level>entry)
+        target=target.where(above.isna()|((target.notna())&(target<=above)),above)
+    rr=(target-entry)/(entry-stop)
+    # Do not chase, buy below EMA20, or label a pending breakout as filled.
+    ok=structure&(kind>0)&(d10<=2.5)&(d20<=6)&(risk>=.5)&(risk<=3)&(rr>=2)
+    return kind,entry,stop,target,risk,rr,ok
+
 def build(cache,mapping,eligible,asof):
     c=cache["close"].sort_index()
     if not c.index.is_unique or not c.columns.is_unique:raise ValueError("Duplicate price dates or symbols")
@@ -99,6 +143,9 @@ def build(cache,mapping,eligible,asof):
     strength=(rs>=80)&(mr>=0)&(yr>=-15)&(off52>=-1e-8)&(off52<=10)&complete20&(held10>=18)&(held20==20)&(e10>e20)&(c>=e10)&(dist>=0)&(dist<=8)&(dist10<=5)
     # Prefer recent confirmation, not a compulsory RSI crossover on the exact day.
     intent=intent+fresh_month.astype(np.uint8)
+    setup,entry,stop,target,risk,rr,entry_ok=entry_setups(c,h,l,e10,e20,monthly,yearly,high52)
+    # Pullback and base setups have their own structural confirmation.
+    strength &= entry_ok
     # Prior 5-day peer move: >=3% and above 20 EMA. Exclude the candidate
     # from all peer counts, means and sector relative-strength estimates.
     signals=np.zeros((n,m),dtype=bool)
@@ -134,7 +181,7 @@ def build(cache,mapping,eligible,asof):
         rsi_now=rsi[members].to_numpy()
         required=max(3,int(np.ceil((len(members)-1)*.6)))
         # Mandatory strong-stock universe FIRST; peer movement only ranks survivors.
-        match=(pn>=required)&(nn>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)&strength[members].to_numpy()&(ir>=1)
+        match=(pn>=required)&(nn>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)&strength[members].to_numpy()
         match &= (regime[:,None]!="Unknown")
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
@@ -142,6 +189,11 @@ def build(cache,mapping,eligible,asof):
         near=off52[members].to_numpy();hold10=held10[members].to_numpy()
         fresh=fresh_month[members].to_numpy(dtype=float)
         score=25*np.clip(rr/100,0,1)+10*(.7+.3*fresh)+10*np.clip((yr_now+15)/15,0,1)+15*np.clip(1-near/10,0,1)+20*(.5+.5*hold10/20)+5*np.clip(frac,0,1)+5*np.clip(health,0,1)+5*np.clip(sr/100,0,1)+5*np.clip(ir/3,0,1)
+        # Preserve strong-stock universe; favor smaller actual stop distance,
+        # nearest EMA10 and better room to the known resistance.
+        er=rr[members].to_numpy();rk=risk[members].to_numpy()
+        entry_quality=50*np.clip(er/4,0,1)+30*np.clip(1-rk/4,0,1)+20*np.clip(1-dist10[members].to_numpy()/3,0,1)
+        score=.7*score+.3*entry_quality
         signals[:,cols]=match
         for k,j in enumerate(cols):
             metrics[j]=(pn[:,k],moved[:,k],health[:,k],pm[:,k],cm[:,k],sr[:,k],gap[:,k],score[:,k])
@@ -155,11 +207,15 @@ def build(cache,mapping,eligible,asof):
             if t-last[j]<COOLDOWN:continue
             last[j]=t
             if t+MATURITY>=n:continue
-            entry=arr[t+1,j];path=arr[t+2:t+MATURITY+1,j]
-            if len(path)!=HORIZON or not np.isfinite(entry) or entry<=0 or not np.isfinite(path).all():continue
-            ret=path/entry-1
-            hit=np.flatnonzero(ret>=TARGET);stop=np.flatnonzero(ret<=-ADVERSE)
-            win=bool(len(hit) and (not len(stop) or hit[0]<stop[0]))
+            fill=arr[t+1,j];path=arr[t+2:t+MATURITY+1,j]
+            plan_entry=float(entry.iat[t,j]);plan_stop=float(stop.iat[t,j]);plan_target=float(target.iat[t,j])
+            if len(path)!=HORIZON or not np.isfinite(fill) or fill<=plan_stop or not np.isfinite(path).all():continue
+            if setup.iat[t,j]==3 and fill<plan_entry:continue
+            # Only study next-close fills still inside the planned R/R and risk gates.
+            actual_risk=fill-plan_stop
+            if (plan_target-fill)/actual_risk<2 or not .005<=actual_risk/fill<=.03:continue
+            hit=np.flatnonzero(path>=plan_target);stopped=np.flatnonzero(path<=plan_stop)
+            win=bool(len(hit) and (not len(stopped) or hit[0]<stopped[0]))
             events[t+MATURITY].append((t,j,mapping[names[j]],str(regime[t]),int(win)))
     # Rolling mature evidence. Pooled / sector / stock, same breadth regime.
     queues=defaultdict(deque)
@@ -195,13 +251,17 @@ def build(cache,mapping,eligible,asof):
                 "monthlyR1":round(float(monthly.iat[t,j]),2),"yearlyR1":round(float(yearly.iat[t,j]),2),
                 "vsMonth":round(float(mr.iat[t,j]),2),"vsYear":round(float(yr.iat[t,j]),2),"high52":round(float(high52.iat[t,j]),2),"offHigh":round(float(off52.iat[t,j]),2),
                 "held10":int(held10.iat[t,j]),"held20":int(held20.iat[t,j]),"dist10":round(float(dist10.iat[t,j]),2),"freshMonth":bool(fresh_month.iat[t,j]),
+                "entryType":{1:"10 EMA pullback",2:"Breakout retest",3:"Tight base / pending breakout"}[int(setup.iat[t,j])],
+                "entry":round(float(entry.iat[t,j]),2),"stop":round(float(stop.iat[t,j]),2),"target":round(float(target.iat[t,j]),2),
+                "riskPct":round(float(risk.iat[t,j]),2),"rr":round(float(rr.iat[t,j]),2),
+                "ema10":round(float(e10.iat[t,j]),2),"ema20":round(float(e20.iat[t,j]),2),
                 "tags":tags,"leaders":[[x,round(float(old5.at[c.index[t],x]),2)] for x in peer_names],
                 "history":evidence,"trigger":round(float(h.iat[t,j]),2),"low":round(float(l.iat[t,j]),2)}
             rows.append(row)
         rows.sort(key=lambda r:(-r["score"],-r["rs"],r["symbol"]))
         snapshots[dates[t]]={"regime":reg,"rows":rows}
-    return {"version":2,"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
-            "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"target":TARGET,"adverse":ADVERSE}
+    return {"version":3,"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+            "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
     names,asof=read_eligible()
