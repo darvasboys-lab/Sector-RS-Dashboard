@@ -189,9 +189,10 @@ def build(cache,mapping,eligible,asof):
     # Balanced entry evidence: relax past holding count, not present entry risk.
     recent_hold=(c>=e20).rolling(5,min_periods=5).sum().eq(5)
     balanced_entry=(rs>=85)&(mr>=0)&(yr>=-15)&(off52<=12)&complete20&(held10>=16)&(held20>=18)&(recent_hold|(one_reclaim&(held20==19)))&entry_ok
-    # Discovery is a stock/sector watchlist, not an entry model. Allow
-    # strong stocks to correct below R1 or marginally below EMA20.
-    discovery_stock=(rs>=80)&complete20&(held20>=12)&(c>=e200)&(e20>=e20.shift(5)*.99)&(dist>=-3)&(dist<=15)&(off52<=25)&mr.notna()&yr.notna()
+    # Stock quality is a hard gate, never compensated by sector scores.
+    # No entry, stop, target, or risk/reward requirement.
+    historical_hold=clean["held"]/clean["days"].replace(0,np.nan)
+    discovery_stock=(rs>=85)&complete20&(held20>=18)&(c>=e20)&(e10>e20)&(e20>=e20.shift(5))&(c>=e200)&(dist<=15)&(off52<=15)&(mr>=-5)&(yr>=-15)&(r5>0)&(clean["score"]>=65)&(historical_hold>=.85)&(clean["rate"]<=5)&(clean["samples"]>=4)
     strength &= entry_ok
     # Prior 5-day peer move: >=3% and above 20 EMA. Exclude the candidate
     # from all peer counts, means and sector relative-strength estimates.
@@ -275,18 +276,20 @@ def build(cache,mapping,eligible,asof):
         emerging[:,cols]=~peer_ok&emerging_ok&watch_strength[members].to_numpy()&(regime[:,None]!="Unknown")
         early_plan[:,cols]=emerging[:,cols]&balanced_entry[members].to_numpy()
         independent[:,cols]=~peer_ok&~emerging[:,cols]&observed&watch_strength[members].to_numpy()&(stock_rs>=90)&(regime[:,None]!="Unknown")
-        # Early participation can be meaningful before the sector median
-        # turns positive. Require evidence beyond one exceptional stock.
+        # Early rotation must show renewed typical peer momentum, not merely
+        # a large population of movers from a rally that is fading.
         dstock=discovery_stock[members].to_numpy()
         adequate=observed&(coverage>=required)&np.isfinite(med)&np.isfinite(med2)
-        rotation_interest=adequate&(moved>=2)&(frac>=.10)&(health>=.50)&(sr>=50)&((cm>0)|(med>med2))
-        dsector=dstock&rotation_interest&(regime[:,None]!="Unknown")
-        dind=dstock&adequate&(stock_rs>=90)&~rotation_interest&(regime[:,None]!="Unknown")
+        rotation_interest=adequate&(moved>=2)&(frac>=.10)&(health>=.55)&(sr>=55)&(cm>0)&(med>0)&(med>prevmed)
+        participating=(stock>=cm)&(stock>=med)
+        dsector=dstock&participating&rotation_interest&(regime[:,None]!="Unknown")
+        dind=dstock&adequate&(stock_rs>=90)&participating&~rotation_interest&(regime[:,None]!="Unknown")
         discovery[:,cols]=np.where(dsector,np.where(peer_ok,3,2),np.where(dind,1,0))
         dc=clean["score"][members].to_numpy(dtype=float)
-        # 40% stock RS, 20% clean behaviour, 30% sector strength/participation,
-        # 10% trend persistence. No risk/reward, pivot breakout or entry bonus.
-        ds=.40*stock_rs+.20*np.nan_to_num(dc,nan=50)+.10*np.clip(frac/.30,0,1)*100+.10*health*100+.10*sr+.10*held20[members].to_numpy()*5
+        # Cleanliness and individual leadership outweigh sector popularity.
+        # Recent outperformance uses percentage-point edge, capped at 5.
+        edge=np.clip(stock-np.maximum(cm,med),0,5)*20
+        ds=.30*stock_rs+.30*dc+.10*np.clip(frac/.30,0,1)*100+.05*health*100+.05*sr+.10*held20[members].to_numpy()*5+.10*edge
         for k,j in enumerate(cols):discovery_scores[j]=ds[:,k]
         # No reward for lagging peers. High RS, pivots, near highs and trend
         # persistence are 80% of quality. Sector confirmation and intent 20%.
@@ -409,7 +412,7 @@ def build(cache,mapping,eligible,asof):
             "strength":int(strength_only.iloc[t].sum()),
             "sectorStrength":int((strength_only.iloc[t].to_numpy()&strict_sector[t]).sum()),
             "ready":int(signals[t].sum()),"watch":int(watch[t].sum()),"independent":int(independent[t].sum()),"emerging":int(emerging[t].sum()),"earlyPlan":int(early_plan[t].sum()),"discovery":int((discovery[t]>=2).sum()),"discoveryIndependent":int((discovery[t]==1).sum())}}
-    return {"version":9,"discoveryVersion":1,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
+    return {"version":9,"discoveryVersion":2,"pattern_open_available":isinstance(cache.get("open"),pd.DataFrame),"asof":asof,"eligible":sorted(eligible),"latest":dates[-1],"dates":snapshots,
             "horizon":HORIZON,"maturity":MATURITY,"lookback":LOOKBACK,"min_rr":2,"max_risk_pct":3}
 
 def write_radar(cache,mapping,path="sector_catchup_data.js"):
