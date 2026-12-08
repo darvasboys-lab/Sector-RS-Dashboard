@@ -8,6 +8,12 @@ const watchTracking=(()=>{
     const collect=d=>new Map((data?.snapshots?.[d]||[]).flatMap(sec=>(sec[6]||[]).filter(st=>Number.isFinite(st[9])&&st[9]>0).map(st=>[st[0],st[9]])));
     return {latest,previous,now:collect(latest),prior:collect(previous)};
   }
+  function dockRows(symbols,prices,data,allowed){
+    const rs=new Map((data?.snapshots?.[prices.latest]||[]).flatMap(sec=>(sec[6]||[]).map(st=>[st[0],st[1]])));
+    return [...new Set(symbols)].filter(allowed).map(symbol=>({
+      symbol,price:prices.now.get(symbol)??null,change:change(prices.now.get(symbol),prices.prior.get(symbol)),rs:rs.get(symbol)??null
+    })).sort((a,b)=>(b.rs??-1)-(a.rs??-1)||a.symbol.localeCompare(b.symbol));
+  }
   function mount(){
     const el=id=>document.getElementById(id),input=el('mwInput'),save=el('mwSave'),body=el('mwBody');
     if(!input||!save||!body)return;
@@ -29,7 +35,7 @@ const watchTracking=(()=>{
       if(!list.includes(symbol))list.push(symbol);
       input.value=list.join(', ');save.click();
       message.textContent=symbol+' · saved reference ₹'+records[symbol].price.toFixed(2)+' ('+records[symbol].date+')'+(ok?'':' · Browser storage unavailable; tracking is temporary.');
-      decorateWatch();decorateAll();
+      decorateWatch();decorateAll();drawDock();
       return true;
     }
     const header=body.closest('table').tHead.rows[0];
@@ -38,6 +44,52 @@ const watchTracking=(()=>{
     }
     const pct=v=>v===null?'—':(v>=0?'+':'')+v.toFixed(2)+'%';
     const money=v=>Number.isFinite(v)?'₹'+v.toFixed(2):'—';
+    const dock=document.createElement('aside');dock.id='fixedWatchlist';dock.setAttribute('aria-label','Fixed watchlist');
+    const style=document.createElement('style');
+    style.textContent=
+      '#fixedWatchlist{position:fixed;top:12px;right:10px;width:252px;box-sizing:border-box;z-index:300;background:#161b22;border:1px solid #30363d;border-radius:10px;box-shadow:0 6px 22px #0005;overflow:hidden;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}'+
+      '#fixedWatchlist .fw-head{display:flex;align-items:center;gap:5px;padding:9px 9px 5px}#fixedWatchlist .fw-title{font-size:12px;font-weight:800;flex:1;letter-spacing:.25px}#fixedWatchlist .fw-head button{padding:3px 6px;font-size:11px;min-width:25px}'+
+      '#fixedWatchlist .fw-date{font-size:10px;color:#8b949e;padding:0 9px 7px}#fixedWatchlist .fw-columns,#fixedWatchlist .fw-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.95fr) minmax(0,.76fr);align-items:center;gap:5px;padding:6px 8px}#fixedWatchlist .fw-columns{font-size:10px;color:#8b949e;border-top:1px solid #30363d;border-bottom:1px solid #30363d;background:#11151b}'+
+      '#fixedWatchlist .fw-columns span:not(:first-child),#fixedWatchlist .fw-row span:not(:first-child){text-align:right;white-space:nowrap}#fixedWatchlist .fw-rows{overflow-y:auto;min-height:0;max-height:calc(100dvh - 102px);overscroll-behavior:contain}'+
+      '#fixedWatchlist .fw-row{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #21262d;border-radius:0;background:transparent;text-align:left;font:500 11px system-ui;color:#e6edf3;min-height:30px;cursor:pointer}#fixedWatchlist .fw-row:hover{background:#263344}#fixedWatchlist .fw-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#fixedWatchlist .fw-empty{padding:12px 8px;font-size:11px;color:#8b949e}#fixedWatchlist .fw-body[hidden]{display:none}'+
+      '@media(min-width:1150px){body.fixed-watchlist-active{padding-right:276px!important}body.fixed-watchlist-min{padding-right:20px!important}#fixedWatchlist.fw-min{width:170px}}'+
+      '@media(max-width:1149px){#fixedWatchlist{width:230px;max-width:52vw;top:8px;right:8px;max-height:42dvh}#fixedWatchlist .fw-rows{max-height:30dvh}#fixedWatchlist .fw-row{font-size:10px;gap:3px;padding:5px}#fixedWatchlist.fw-min{width:150px}}';
+    document.head.append(style);
+    dock.innerHTML='<div class="fw-head"><span class="fw-title">MY WATCHLIST <span id="fwCount"></span></span><button type="button" id="fwManage" title="Open full watchlist">↗</button><button type="button" id="fwToggle" aria-label="Minimize fixed watchlist" aria-expanded="true">−</button></div><div class="fw-body" id="fwBody"><div class="fw-date" id="fwDate"></div><div class="fw-columns"><span>Stock</span><span>CMP ₹</span><span>1D %</span></div><div class="fw-rows" id="fwRows"></div></div>';
+    document.body.append(dock);document.body.classList.add('fixed-watchlist-active');
+    const dockKey='SectorRS.fixedWatchlistMin.v1';
+    function minimize(v){
+      dock.classList.toggle('fw-min',v);document.body.classList.toggle('fixed-watchlist-min',v);
+      el('fwBody').hidden=v;el('fwToggle').textContent=v?'+':'−';
+      el('fwToggle').setAttribute('aria-expanded',String(!v));el('fwToggle').setAttribute('aria-label',v?'Expand fixed watchlist':'Minimize fixed watchlist');
+      try{localStorage.setItem(dockKey,v?'1':'0');}catch(_){}
+    }
+    let initialMin=false;try{initialMin=localStorage.getItem(dockKey)==='1';}catch(_){}
+    minimize(initialMin);
+    el('fwToggle').onclick=()=>minimize(!dock.classList.contains('fw-min'));
+    el('fwManage').onclick=()=>{
+      const panel=el('sectorRsWatchlist');if(!panel)return;
+      if(panel.hidden)document.querySelector('[aria-controls="sectorRsWatchlist"]')?.click();
+      panel.scrollIntoView({behavior:'smooth',block:'start'});
+    };
+    function drawDock(){
+      const rows=dockRows(symbols(),prices,window.RS_DATA,s=>stockEligibility.allowed(s));
+      const host=el('fwRows'),scroll=host.scrollTop;
+      el('fwCount').textContent='('+rows.length+')';
+      el('fwDate').textContent='Cached daily close · '+(prices.latest||'unavailable');
+      host.replaceChildren();
+      if(!rows.length){const empty=document.createElement('div');empty.className='fw-empty';empty.textContent='Add eligible stocks to your watchlist.';host.append(empty);return;}
+      for(const r of rows){
+        const row=document.createElement('button');row.type='button';row.className='fw-row';
+        row.title=r.symbol+' · Latest cached quote; click to open watchlist charts';
+        for(const [value,color] of [[r.symbol,null],[Number.isFinite(r.price)?r.price.toFixed(2):'—',null],[pct(r.change),r.change===null?'#8b949e':r.change>0?'#4ade80':r.change<0?'#f85149':'#8b949e']]){
+          const span=document.createElement('span');span.textContent=value;if(color)span.style.color=color;row.append(span);
+        }
+        row.onclick=()=>document.dispatchEvent(new CustomEvent('sectorrs:open-watchlist-chart',{detail:{list:rows.map(x=>({symbol:x.symbol,rs:Number.isFinite(x.rs)?x.rs.toFixed(1):''})),symbol:r.symbol,date:prices.latest,trigger:row}}));
+        host.append(row);
+      }
+      host.scrollTop=scroll;
+    }
     function cell(row,txt){const td=row.insertCell();td.dataset.watchMetric='1';td.textContent=txt;return td;}
     function percent(row,v){const td=cell(row,pct(v));if(v!==null)td.className=v>=0?'up':'dn';}
     function rowSymbol(row,idx){const td=row.cells[idx];return (td?.querySelector('strong')?.textContent||td?.firstChild?.textContent||'').trim();}
@@ -76,9 +128,9 @@ const watchTracking=(()=>{
     // Watch existing row renders only, not cell mutations made by this module.
     for(const id of Object.keys(sources)){const b=el(id);if(b)new MutationObserver(()=>decorate(id)).observe(b,{childList:true});}
     new MutationObserver(()=>decorateWatch()).observe(body,{childList:true});
-    save.addEventListener('click',()=>{const list=new Set(symbols());let changed=false;for(const symbol of Object.keys(records)){if(!list.has(symbol)){delete records[symbol];changed=true;}}if(changed)persist();decorateWatch();decorateAll();});
-    decorateWatch();decorateAll();
+    save.addEventListener('click',()=>{const list=new Set(symbols());let changed=false;for(const symbol of Object.keys(records)){if(!list.has(symbol)){delete records[symbol];changed=true;}}if(changed)persist();decorateWatch();decorateAll();drawDock();});
+    decorateWatch();decorateAll();drawDock();
   }
   document.addEventListener('DOMContentLoaded',mount);
-  return {change,priceIndex};
+  return {change,priceIndex,dockRows};
 })();
