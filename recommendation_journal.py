@@ -56,16 +56,24 @@ def macro_score(sec,snap):
       ("sp500",("Information Technology","Business Services"),1,3)]
     pts=sum(sign*max(-1,min(1,(.6*snap[k][2]+.4*snap[k][3])/scale))*2.5 for k,secs,sign,scale in rules if sec in secs and k in snap)
     return max(-5,min(5,pts))
+def rotation_priority_parts(r,macro):
+    def clamp(v,lo=0,hi=100):return max(lo,min(hi,v))
+    def val(v,fallback=50):return v if finite(v) else fallback
+    cr=r.get("cleanRunner") or {};sc=r.get("sectorChecks") or {}
+    participation=clamp(100*r["moved"]/r["peers"]/.30) if finite(r.get("peers")) and r["peers"]>0 and finite(r.get("moved")) else 50
+    health=clamp(val(r.get("health")));peer_rs=clamp(val(r.get("sectorRS")))
+    momentum=clamp(50+20*(sc["median"]-sc["previousMedian"])) if all(finite(sc.get(k)) for k in ("median","previousMedian")) else 50
+    edge=clamp(50+10*(r["stock5"]-max(r["sector5"],sc["median"]))) if finite(r.get("stock5")) and finite(r.get("sector5")) and finite(sc.get("median")) else 50
+    recent=clamp(r["held20"]*5) if finite(r.get("held20")) else 50
+    hold_known=finite(cr.get("days")) and cr["days"]>=180 and finite(cr.get("held"))
+    historical=clamp(100*cr["held"]/cr["days"]) if hold_known else 50
+    rate_known=hold_known and finite(cr.get("rate")) and cr["rate"]>=0 and cr["held"]>=60
+    stability=clamp(100*math.exp(-cr["rate"]/10)) if rate_known else 50
+    return dict(peers=.10*participation+.05*health+.05*peer_rs+.05*momentum+.05*edge,
+                rs=.25*clamp(val(r.get("rs"))),respect=.10*recent+.15*historical,
+                stability=.20*stability,macro=clamp(val(macro,0),-5,5))
 def rotation_priority(r,macro):
-    market,sector,stock=r.get("history",[[0,0]]*3)
-    mn,mw=market;sn,sw=sector;tn,tw=stock
-    evidence=50
-    if mn>=30:
-        base=(mw-sw)/(mn-sn) if mn-sn>=20 else mw/mn
-        sr=(sw-tw+30*base)/(sn-tn+30)
-        evidence=100*(tw+15*sr)/(tn+15)
-    clean=r.get("cleanRunner",{}).get("score")
-    return max(0,min(100,.6*r["score"]+.15*evidence+.25*(clean if finite(clean) else 50)+macro+(2 if r.get("pattern") else 0)))
+    return max(0,min(100,sum(rotation_priority_parts(r,macro).values())))
 def base_row(symbol,sector,setup,state,rs=None,entry=None,stop=None,target=None,pending=False):
     return dict(symbol=symbol,sector=sector,setup=setup,state=state,rs=rs,entry=entry,stop=stop,target=target,pending=pending)
 def rotation(raw,d,eligible,asof,macro):
@@ -84,9 +92,9 @@ def rotation(raw,d,eligible,asof,macro):
         else:continue
         macropts=macro_score(r["sector"],macro)
         row=base_row(r["symbol"],r["sector"],r["entryType"],"Independent" if r["state"]=="independent" else ("Early Plan" if r.get("earlyPlan") else "Emerging") if r["state"]=="emerging" else "Watch" if r["state"]=="watch" else ("Trigger" if "pending" in r["entryType"] else "Qualified"),r["rs"],r.get("entry"),r.get("stop"),r.get("target"),"pending" in r["entryType"])
-        row.update(priority=num(rotation_priority(r,macropts),4),signalPrice=r["price"],detail=r,macroPoints=num(macropts,4))
+        row.update(priority=num(rotation_priority(r,macropts),4),priorityParts=rotation_priority_parts(r,macropts),signalPrice=r["price"],detail=r,macroPoints=num(macropts,4))
         rows.append(row)
-    return sorted(rows,key=lambda r:({"Qualified":0,"Trigger":0,"Early Plan":1,"Watch":2,"Emerging":3,"Independent":4}[r["state"]],-r["priority"],-r["detail"]["score"],-r["rs"],r["symbol"])),{"regime":snap["regime"],"macro":macro,"scannerVersion":raw["version"]}
+    return sorted(rows,key=lambda r:({"Qualified":0,"Trigger":0,"Early Plan":1,"Watch":2,"Emerging":3,"Independent":4}[r["state"]],-r["priority"],-r["detail"]["score"],-r["rs"],r["symbol"])),{"regime":snap["regime"],"macro":macro,"scannerVersion":raw["version"],"rankingVersion":2}
 def master(raw,d,eligible,asof,breadth,sectors):
     if not raw or raw.get("version")!=1 or raw.get("eligibility_asof")!=asof or raw.get("dates",[None])[-1]!=d:return None
     dates=raw["dates"];cut=len(dates)-1-raw["maturity"]
@@ -144,7 +152,7 @@ def ema_smart(raw,d,eligible,close,sectors,rsmap):
 def archive_path(d,source):
     name=source.lower().replace(" ","_")
     # Preserve the old V27 snapshot even on the deployment day.
-    if source=="Rotation":name+="_v9"
+    if source=="Rotation":name+="_v9_rank2"
     return ROOT/d/(name+".json")
 
 def capture(d,source,result,close,now,asof=None):

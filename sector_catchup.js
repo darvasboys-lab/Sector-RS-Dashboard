@@ -13,10 +13,28 @@ const sectorCatchup=(()=>{
     const stockRate=(tw+15*sectorRate)/(tn+15);
     return 100*stockRate;
   }
+  // Rank existing candidates only. Historical EMA20 close breakdowns are
+  // a stop-out proxy, not evidence of deliberate stop hunting.
+  function priorityParts(r){
+    const clamp=(v,lo=0,hi=100)=>Math.max(lo,Math.min(hi,v));
+    const val=(v,fallback=50)=>Number.isFinite(v)?v:fallback;
+    const cr=r.cleanRunner||{},sc=r.sectorChecks||{};
+    const participation=Number.isFinite(r.peers)&&r.peers>0&&Number.isFinite(r.moved)?clamp(100*r.moved/r.peers/.30):50;
+    const health=clamp(val(r.health)),peerRS=clamp(val(r.sectorRS));
+    const momentum=Number.isFinite(sc.median)&&Number.isFinite(sc.previousMedian)?clamp(50+20*(sc.median-sc.previousMedian)):50;
+    const edge=Number.isFinite(r.stock5)&&Number.isFinite(r.sector5)&&Number.isFinite(sc.median)?clamp(50+10*(r.stock5-Math.max(r.sector5,sc.median))):50;
+    const recent=Number.isFinite(r.held20)?clamp(r.held20*5):50;
+    const holdKnown=Number.isFinite(cr.days)&&cr.days>=180&&Number.isFinite(cr.held);
+    const historical=holdKnown?clamp(100*cr.held/cr.days):50;
+    const rateKnown=holdKnown&&Number.isFinite(cr.held)&&Number.isFinite(cr.rate)&&cr.rate>=0&&cr.held>=60;
+    const stability=rateKnown?clamp(100*Math.exp(-cr.rate/10)):50;
+    return {peers:.10*participation+.05*health+.05*peerRS+.05*momentum+.05*edge,
+      rs:.25*clamp(val(r.rs)),respect:.10*recent+.15*historical,stability:.20*stability,
+      macro:clamp(val(r.macro?.score,0),-5,5),holdKnown,rateKnown};
+  }
   function priority(r){
-    const ev=evidenceScore(r);
-    const clean=Number.isFinite(r.cleanRunner?.score)?r.cleanRunner.score:50;
-    return Math.max(0,Math.min(100,.60*r.score+.15*(ev===null?50:ev)+.25*clean+(r.macro?.score||0)+(r.pattern?2:0)));
+    const p=priorityParts(r);
+    return Math.max(0,Math.min(100,p.peers+p.rs+p.respect+p.stability+p.macro));
   }
   function rank(rows,cfg){
     const allowed=cfg.allowed||(()=>true);
@@ -120,7 +138,7 @@ const sectorCatchup=(()=>{
     const crGrid=make('div',undefined,'sc-facts');
     const held=Number.isFinite(cr.days)&&cr.days>0?100*cr.held/cr.days:null;
     for(const [label,value,detail] of [
-      ['Clean Runner',cleanKnown?cr.score.toFixed(1)+'/100':'Insufficient history',cleanKnown?'25% of base priority':'Neutral 50 used for ranking'],
+      ['Clean Runner',cleanKnown?cr.score.toFixed(1)+'/100':'Insufficient history',cleanKnown?'Descriptive clean-run profile; not a compulsory ranking gate':'Insufficient clean-run sample'],
       ['EMA20 holding',percent(held),Number.isFinite(cr.held)?cr.held+'/'+cr.days+' valid closes':'Unknown'],
       ['EMA20 breakdowns',Number.isFinite(cr.breaks)?String(cr.breaks):'—',Number.isFinite(cr.rate)?cr.rate.toFixed(1)+' per 100 exposed sessions':'Unknown'],
       ['Clean +10% runs',Number.isFinite(cr.samples)&&cr.samples>0?cr.wins+'/'+cr.samples:'No completed trials','Reached +10% before EMA20 break within 20 sessions'],
@@ -137,7 +155,10 @@ const sectorCatchup=(()=>{
     reasonDialog.append(hist);
     reasonDialog.append(make('p','Success means a daily close reached the signal-time resistance before the signal-time structural stop or a daily close below then-current EMA20 within 10 sessions after a qualifying next-close reference fill. Tight-base trigger must be confirmed and the fill must still have at least 2:1 reward/risk and 0.5–3% risk. Only qualifying fills are counted. Last 252 mature signal sessions, same market regime. No costs or intraday execution modeled.','sc-detail-note'));
     const ev=evidenceScore(r);
-    reasonDialog.append(make('p','Priority = 60% current quality ('+r.score.toFixed(1)+') + 15% '+(ev===null?'neutral historical evidence (50; insufficient market sample)':'smoothed historical evidence ('+ev.toFixed(1)+')')+' + 25% Clean Runner ('+(cleanKnown?cr.score.toFixed(1):'neutral 50')+'). Then add the bounded macro adjustment (±5 points) and 2 points for a detected Humble/Ziddi pattern. This is a ranking score, not a forecast probability.'));
+    const parts=priorityParts(r);
+    reasonDialog.append(make('h3','Priority breakdown · existing candidate filters unchanged'));
+    for(const [label,value,max] of [['Peer participation / health / RS / momentum / stock edge',parts.peers,30],['Individual RS',parts.rs,25],['EMA20 respect (recent 10 + historical 15)',parts.respect,25],['Low historical close breakdown frequency',parts.stability,20]])reasonDialog.append(make('p',label+' · '+value.toFixed(2)+' / '+max+' points'));
+    reasonDialog.append(make('p','Macro adjustment '+(parts.macro>=0?'+':'')+parts.macro.toFixed(2)+' points. Peer outperformance is a ranking bonus; no additional entry or clean-run threshold. Historical holding and breakdown frequency use prior 252 sessions. Missing or thin history receives neutral component points. Breakdown score is 100 × exp(−breaks per 100 exposed sessions / 10). A closing breakdown is a proxy for possible stop-outs, not proof of intraday stop hunting. Ranking is heuristic, not a profit probability.'));
     reasonDialog.append(make('h3','5. Entry quality and risk / reward'));
     const plan=make('div',undefined,'sc-facts');
     for(const [label,value,detail] of [['Setup',r.entryType,r.entryType.includes('pending')?'Wait for trigger; not an executed entry':'Reference close; reassess actual fill'],['Entry / trigger',cash(r.entry),'EMA10 ₹'+r.ema10.toFixed(2)],['Structural stop',cash(r.stop),percent(r.riskPct)+' reference risk'],['Resistance target',cash(r.target),ratio(r.rr)+' potential reward/risk']]){
@@ -193,8 +214,8 @@ const sectorCatchup=(()=>{
         const tr=body.insertRow();add(tr,i+1);const td=tr.insertCell(),name=document.createElement('strong');name.textContent=r.symbol;td.append(name);
         const sub=document.createElement('div');sub.className='sub';sub.textContent=r.sector;td.append(sub);td.insertAdjacentHTML('beforeend',rsiMiniChart(r.symbol,date));
         const why=document.createElement('button');why.type='button';why.dataset.catchupReason='1';why.textContent=r.state==='independent'?'Why independent?':r.state==='emerging'?'Why emerging?':r.state==='watch'?'Why awaiting entry?':'Why suggested?';why.style.cssText='display:block;margin-top:5px;font-size:11px;padding:4px 7px;color:#7ee787';why.onclick=()=>showReason(r,date,snap.regime,why);td.append(why);
-        const p=add(tr,priority(r).toFixed(1));p.style.fontWeight='bold';p.title='60% setup quality + 15% historical evidence + 25% Clean Runner + bounded macro ±5 + named pattern 2 points';
-        const cr=document.createElement('div');cr.className='sub';cr.textContent='Clean '+(Number.isFinite(r.cleanRunner?.score)?r.cleanRunner.score.toFixed(1):'—');cr.title='Historical EMA20 trend cleanliness (25% of base priority); click stock for details';cr.style.color=Number.isFinite(r.cleanRunner?.score)&&typeof breadthHealthColor==='function'?breadthHealthColor(r.cleanRunner.score):'#8b949e';p.append(cr);
+        const p=add(tr,priority(r).toFixed(1));p.style.fontWeight='bold';p.title='30% peer strength + 25% RS + 25% EMA20 respect + 20% low historical breakdown rate + macro ±5';
+        const cr=document.createElement('div');cr.className='sub';cr.textContent='Clean '+(Number.isFinite(r.cleanRunner?.score)?r.cleanRunner.score.toFixed(1):'—');cr.title='Historical Clean Runner profile; EMA20 holding and breakdown rate drive priority. Click stock for breakdown.';cr.style.color=Number.isFinite(r.cleanRunner?.score)&&typeof breadthHealthColor==='function'?breadthHealthColor(r.cleanRunner.score):'#8b949e';p.append(cr);
         const q=add(tr,r.score.toFixed(1));q.style.color=typeof breadthHealthColor==='function'?breadthHealthColor(r.score):'#3fb950';q.style.fontWeight='bold';
         add(tr,r.rs.toFixed(1));const peer=add(tr,r.moved+'/'+r.peers);const share=document.createElement('div');share.className='sub';share.textContent=(r.peers?100*r.moved/r.peers:0).toFixed(1)+'%';share.style.color=r.sectorConfirmed?'#7ee787':'#eab308';peer.append(share);peer.title='Median peer 5D: '+percent(r.sectorChecks?.median)+' · near highs: '+(r.sectorChecks?.nearHigh??'—')+'/'+(r.sectorChecks?.highCoverage??'—');const details=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Leaders';details.append(sum);for(const [s,v] of r.leaders){const d=document.createElement('div');d.textContent=s+' '+pct(v);details.append(d);}peer.append(details);
         add(tr,r.health.toFixed(1)+'%');add(tr,pct(r.peer5));add(tr,pct(r.stock5));add(tr,pct(r.vsMonth)+(r.freshMonth?' · NEW':''));add(tr,pct(r.vsYear));add(tr,r.offHigh.toFixed(2)+'%');add(tr,r.held10+'/20');add(tr,r.held20+'/20');add(tr,r.sectorRS.toFixed(1));add(tr,pct(r.distance));add(tr,[r.pattern?(r.pattern+' · '+r.patternAge+' bars'):'',...r.tags,r.macro?.score?'Macro '+(r.macro.score>0?'+':'')+r.macro.score.toFixed(1):''].filter(Boolean).join(' · '));
@@ -215,5 +236,5 @@ const sectorCatchup=(()=>{
     const prev=renderDate;renderDate=function(...args){const out=prev.apply(this,args);if(!panel.hidden)render();return out;};render();
   }
   document.addEventListener('DOMContentLoaded',mount);
-  return {rank,observed,evidenceScore,priority,reasons};
+  return {rank,observed,evidenceScore,priority,priorityParts,reasons};
 })();
