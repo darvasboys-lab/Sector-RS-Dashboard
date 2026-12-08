@@ -52,14 +52,14 @@ const watchTracking=(()=>{
       '#fixedWatchlist .fw-date{font-size:10px;color:#8b949e;padding:0 9px 7px}#fixedWatchlist .fw-columns,#fixedWatchlist .fw-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.95fr) minmax(0,.76fr);align-items:center;gap:5px;padding:6px 8px}#fixedWatchlist .fw-columns{font-size:10px;color:#8b949e;border-top:1px solid #30363d;border-bottom:1px solid #30363d;background:#11151b}'+
       '#fixedWatchlist .fw-columns span:not(:first-child),#fixedWatchlist .fw-row span:not(:first-child){text-align:right;white-space:nowrap}#fixedWatchlist .fw-rows{overflow-y:auto;min-height:0;max-height:calc(100dvh - 102px);overscroll-behavior:contain}'+
       '#fixedWatchlist .fw-row{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #21262d;border-radius:0;background:transparent;text-align:left;font:500 11px system-ui;color:#e6edf3;min-height:30px;cursor:pointer}#fixedWatchlist .fw-row:hover{background:#263344}#fixedWatchlist .fw-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#fixedWatchlist .fw-empty{padding:12px 8px;font-size:11px;color:#8b949e}#fixedWatchlist .fw-body[hidden]{display:none}'+
-      '@media(min-width:1150px){body.fixed-watchlist-active{padding-right:276px!important}body.fixed-watchlist-min{padding-right:20px!important}#fixedWatchlist.fw-min{width:170px}}'+
+      '@media(min-width:1150px){#fixedWatchlist.fw-min{width:170px}}'+
       '@media(max-width:1149px){#fixedWatchlist{width:230px;max-width:52vw;top:8px;right:8px;max-height:42dvh}#fixedWatchlist .fw-rows{max-height:30dvh}#fixedWatchlist .fw-row{font-size:10px;gap:3px;padding:5px}#fixedWatchlist.fw-min{width:150px}}';
     document.head.append(style);
     dock.innerHTML='<div class="fw-head"><span class="fw-title">MY WATCHLIST <span id="fwCount"></span></span><button type="button" id="fwManage" title="Open full watchlist">↗</button><button type="button" id="fwToggle" aria-label="Minimize fixed watchlist" aria-expanded="true">−</button></div><div class="fw-body" id="fwBody"><div class="fw-date" id="fwDate"></div><div class="fw-columns"><span>Stock</span><span>CMP ₹</span><span>1D %</span></div><div class="fw-rows" id="fwRows"></div></div>';
-    document.body.append(dock);document.body.classList.add('fixed-watchlist-active');
+    document.body.append(dock);
     const dockKey='SectorRS.fixedWatchlistMin.v1';
     function minimize(v){
-      dock.classList.toggle('fw-min',v);document.body.classList.toggle('fixed-watchlist-min',v);
+      dock.classList.toggle('fw-min',v);
       el('fwBody').hidden=v;el('fwToggle').textContent=v?'+':'−';
       el('fwToggle').setAttribute('aria-expanded',String(!v));el('fwToggle').setAttribute('aria-label',v?'Expand fixed watchlist':'Minimize fixed watchlist');
       try{localStorage.setItem(dockKey,v?'1':'0');}catch(_){}
