@@ -98,10 +98,13 @@ def refresh_cache(path, symbols, start_date, batch_size=80):
             else:
                 frames[f].loc[frame.index, s] = frame[f].to_numpy()
     latest = max(frame.index.max() for frame, _ in accepted.values())
-    fresh = sum(frame.index.max() == latest for frame, _ in accepted.values())
+    fresh_names = sorted(s for s,(frame,_) in accepted.items() if frame.index.max()==latest)
+    fresh = len(fresh_names)
     meta = {"source": "Yahoo Finance", "fetched_at": datetime.now(timezone.utc).isoformat(),
             "latest_received_date": latest.strftime("%Y-%m-%d"),
-            "updated": len(accepted), "latest_date_count": fresh, "requested": len(symbols)}
+            "updated": len(accepted), "latest_date_count": fresh, "requested": len(symbols), "latest_symbols": fresh_names}
+    if fresh < .8*len(symbols):
+        print("WARNING: incomplete latest-session coverage; smart shortlist and new journal capture blocked.",flush=True)
     frames["refresh_meta"] = meta
     tmp = str(path) + ".tmp"
     pd.to_pickle(frames, tmp)
