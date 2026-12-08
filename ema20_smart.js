@@ -18,7 +18,7 @@ const ema20Smart = (() => {
     if(wi<0||asof<0)return {rows:[],count:0};
     const rows=[];let count=0;
     for(const [symbol,events] of Object.entries(raw.events)){
-      if(!events.some(e=>e[0]===asof))continue;
+      if(!stockEligibility.allowed(symbol)||!events.some(e=>e[0]===asof))continue;
       count++;
       const result=stats(events,asof,window,wi,target);
       if(result.n>=min)rows.push({symbol,sector:raw.sectors[symbol]||'',...result});

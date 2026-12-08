@@ -10,7 +10,7 @@ const resilientLeaders = (() => {
     if(bytes.length%15)throw Error('Resilient data record size mismatch');
     const view=new DataView(bytes.buffer);
     for(let off=0;off<bytes.length;off+=15){
-      const i=view.getUint16(off,true),ret=view.getFloat32(off+2,true),prior=view.getFloat32(off+6,true),mom=view.getFloat32(off+10,true),flags=view.getUint8(off+14);
+      const i=view.getUint16(off,true);if(!stockEligibility.allowed(raw.symbols[i]))continue;const ret=view.getFloat32(off+2,true),prior=view.getFloat32(off+6,true),mom=view.getFloat32(off+10,true),flags=view.getUint8(off+14);
       if(!Number.isFinite(ret)||!Number.isFinite(prior)||!Number.isFinite(mom)||prior<cfg.rs||mom<cfg.mom||ret< -cfg.maxLoss)continue;
       if(cfg.stockEMA!==0&&!(flags&(cfg.hold?(cfg.stockEMA===10?4:8):(cfg.stockEMA===10?1:2))))continue;
       const sector=bench[1+raw.sector_ids[i]];

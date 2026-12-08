@@ -142,7 +142,7 @@ const rsiMiniChart = (() => {
     const seen=new Set(ranked.map(r=>r.symbol));
     const raw=document.getElementById('mwInput')?.value || '';
     raw.toUpperCase().split(/[\s,;]+/).map(s=>s.replace(/^NSE:/,'').replace(/\.NS$/,'')).filter(s=>/^[A-Z0-9&_-]+$/.test(s)).forEach(s=>{
-      if(!seen.has(s)){seen.add(s);ranked.push({symbol:s,rs:'',missing:true});}
+      if(!seen.has(s)&&stockEligibility.allowed(s)){seen.add(s);ranked.push({symbol:s,rs:'',missing:true});}
     });
     return ranked;
   }
@@ -326,7 +326,7 @@ const cleanRsiScanner = (() => {
     if(end<0)return rows;
     const start=Math.max(0,end-cfg.lookback-cfg.maxAge-1);
     for(const [symbol,encoded] of Object.entries(raw.series)){
-      if(universe&&!universe.has(symbol))continue;
+      if(!stockEligibility.allowed(symbol)||(universe&&!universe.has(symbol)))continue;
       try {
         const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
         if(bytes.length!==raw.dates.length*4)continue;

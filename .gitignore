@@ -20,3 +20,6 @@ rs_leadership_data.js.tmp
 prices_hlc.pkl.tmp
 resilient_leaders_data.js
 resilient_leaders_data.js.tmp
+eligibility_reports/
+eligibility_data.js
+eligibility_data.js.tmp
