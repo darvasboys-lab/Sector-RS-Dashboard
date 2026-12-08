@@ -65,3 +65,6 @@ rotation_portfolio_research/
 
 # Local Strategy G and cash research
 rotation_g_research/
+
+# Local buffered EMA stop and reentry research
+rotation_reentry_research/
