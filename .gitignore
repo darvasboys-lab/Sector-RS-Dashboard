@@ -68,3 +68,6 @@ rotation_g_research/
 
 # Local buffered EMA stop and reentry research
 rotation_reentry_research/
+
+# Local portfolio-wide stop and breadth recovery research
+rotation_portfolio_stop_research/
