@@ -62,3 +62,6 @@ top_one_ema20_research/
 
 # Local allocation research and drawdown diagnostics
 rotation_portfolio_research/
+
+# Local Strategy G and cash research
+rotation_g_research/
