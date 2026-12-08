@@ -1,0 +1,115 @@
+"""Windows open-on-demand launcher for the completed-session dashboard."""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from datetime import datetime,timedelta
+import pandas as pd
+from smart_shortlist import IST,freshness
+from eligible_breadth import read_eligible
+
+ROOT=Path(__file__).resolve().parent
+STATUS=ROOT/"dashboard_update_status.js"
+
+def status(state,message,target=None,**extra):
+    data=dict(state=state,message=message,checkedAt=datetime.now(IST).isoformat(timespec="seconds"),target=target,**extra)
+    tmp=STATUS.with_suffix(".js.tmp")
+    tmp.write_text("window.DASHBOARD_UPDATE_STATUS="+json.dumps(data,ensure_ascii=True)+";",encoding="utf8")
+    os.replace(tmp,STATUS)
+    print(state+": "+message,flush=True)
+
+def probe(now):
+    # Probe one index, not 1629 stocks. Only use completed daily session.
+    # Allow an extra 15 min after close for provider daily-bar publication.
+    import yfinance as yf
+    today=now.date()
+    end=today+timedelta(days=1) if (now.hour,now.minute)>=(15,45) else today
+    raw=yf.download("^NSEI",start=(today-timedelta(days=15)).isoformat(),end=end.isoformat(),interval="1d",auto_adjust=True,progress=False,threads=False,timeout=15)
+    if raw is None or raw.empty:raise RuntimeError("Yahoo Nifty session probe returned no data")
+    c=raw["Close"]
+    if isinstance(c,pd.DataFrame):c=c.iloc[:,0]
+    c=c.dropna()
+    if c.empty:raise RuntimeError("Yahoo Nifty session probe returned no close")
+    d=pd.Timestamp(c.index[-1]).date()
+    if d>=end:raise RuntimeError("Index provider returned incomplete/future session")
+    if (today-d).days>7:raise RuntimeError("Index probe is unusually stale")
+    return d.isoformat()
+
+def load_cache():
+    cache=pd.read_pickle("prices_hlc.pkl")
+    return cache,cache["close"].index.max().strftime("%Y-%m-%d")
+
+def artifacts_ready(target):
+    # Journal and generated scanner data must be from the same session.
+    p=Path("recommendation_journal_data.js")
+    if not p.exists() or not Path("rs_leadership_data.js").exists():return False
+    try:
+        x=json.loads(p.read_text(encoding="utf8").split("=",1)[1].strip().rstrip(";"))
+        return x.get("latest")==target and x.get("dataFreshness",{}).get("verified") and any(b.get("date")==target and b.get("source")=="Smart Shortlist" and b.get("context",{}).get("dataFreshness",{}).get("verified") for b in x.get("books",[]))
+    except (ValueError,IndexError,OSError):return False
+
+def run(args):
+    os.chdir(ROOT)
+    now=datetime.now(IST)
+    target=None
+    try:
+        status("CHECKING","Checking latest completed market session...")
+        target=probe(now)
+        print("Provider's latest completed session:",target,flush=True)
+        cache,d=load_cache()
+        try:eligible,asof=read_eligible()
+        except Exception:eligible,asof=set(),None
+        quality,_=freshness(cache.get("refresh_meta"),d,now,eligible)
+        ready=quality["verified"] and d==target
+        if ready and artifacts_ready(target) and not args.force:
+            status("CURRENT","Latest completed-session cache already available; no stock download needed.",target,coverage=quality.get("coveragePct"))
+            return
+        if not ready or args.force:
+            status("REFRESHING","Fetching recent adjusted daily bars; incomplete updates will not replace the cache.",target)
+            from yahoo_refresh import refresh_cache
+            symbols=sorted(set(pd.read_csv("sectors.csv")["Symbol"].str.strip().str.upper()))
+            cache=refresh_cache("prices_hlc.pkl",symbols,"2017-01-01",target_session=target)
+            d=cache["close"].index.max().strftime("%Y-%m-%d")
+            quality,_=freshness(cache.get("refresh_meta"),d,datetime.now(IST),eligible)
+            if d!=target or not quality["verified"]:raise RuntimeError(quality["reason"])
+        if asof!=target:
+            print("Updating NSE eligibility report; previous report retained if unavailable.",flush=True)
+            rc=subprocess.run([sys.executable,"stock_eligibility.py"],check=False).returncode
+            if rc:print("NSE eligibility refresh unavailable; existing eligibility retained.",flush=True)
+        status("BUILDING","Regenerating scanners, macro context and recommendation journal.",target)
+        subprocess.run([sys.executable,"build_rs_rank.py","--cache","--research","--update-context"],check=True)
+        if not artifacts_ready(target):raise RuntimeError("Build completed but verified shortlist archive is missing; inspect journal status.")
+        status("CURRENT","Latest completed-session dashboard and journal rebuilt.",target,coverage=quality.get("coveragePct"))
+    except Exception as exc:
+        status("STALE","Refresh/check incomplete: "+str(exc)+". Opening saved dashboard; do not treat it as a fresh recommendation.",target)
+    finally:
+        page=ROOT/"rs_leadership.html"
+        if page.exists():
+            if os.name=="nt":os.startfile(str(page))
+            else:
+                import webbrowser
+                webbrowser.open(page.as_uri())
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--force",action="store_true",help="Refresh even if the same completed session is already cached")
+    args=ap.parse_args()
+    # Windows byte-range lock prevents two desktop launchers from rebuilding
+    # the same files simultaneously; OS releases lock on process exit.
+    os.chdir(ROOT)
+    if os.name=="nt":
+        import msvcrt
+        with open(".dashboard_refresh.lock","a+b") as lock:
+            if lock.tell()==0:lock.write(b"0");lock.flush()
+            lock.seek(0)
+            try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+            except OSError:
+                print("Dashboard update already running in another launcher.",flush=True)
+                return
+            try:run(args)
+            finally:lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
+    else:run(args)
+
+if __name__=="__main__":main()
