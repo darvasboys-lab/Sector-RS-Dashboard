@@ -358,4 +358,10 @@ if __name__=="__main__":
     mapping=pd.read_csv("sectors.csv")
     mapping["Symbol"]=mapping["Symbol"].str.strip().str.upper()
     mapping["Sector"]=mapping["Sector"].str.strip()
-    write_radar(pd.read_pickle("prices_hlc.pkl"),mapping.set_index("Symbol")["Sector"].to_dict())
+    cache=pd.read_pickle("prices_hlc.pkl")
+    write_radar(cache,mapping.set_index("Symbol")["Sector"].to_dict())
+    try:
+        from recommendation_journal import update as update_journal
+        update_journal(cache)
+    except Exception as exc:
+        print("Recommendation journal update failed; existing archive retained:",exc)
