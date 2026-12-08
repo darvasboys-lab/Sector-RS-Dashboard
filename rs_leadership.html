@@ -193,6 +193,8 @@
 <script src="rs_leadership_data.js"></script>
 <script src="eligibility_data.js"></script>
 <script src="stock_eligibility.js"></script>
+<script src="eligible_breadth_data.js"></script>
+<script src="eligible_breadth.js"></script>
 <script src="rsi_mini_chart.js"></script>
 <script src="ema20_smart.js"></script>
 <script src="resilient_leaders_data.js"></script>
@@ -203,6 +205,7 @@
 <script src="strategy_research.js"></script>
 <script src="box_order.js"></script>
 <script src="watch_tracking.js"></script>
+<script>document.addEventListener("DOMContentLoaded",()=>top30Copy.mount());</script>
 <script>
   const data = window.RS_DATA;
   const dateSelect = document.getElementById("dateSelect");
@@ -277,9 +280,9 @@
     renderDate(dateSelect.value);
   }
   function renderBreadth(dateId) {
-    const rawB = (data.breadth && data.breadth[dateId]) || null;
-    if (!rawB) { breadthBar.style.display = "none"; return null; }
-    const b = { score: rawB[0], chg: rawB[1], e10: rawB[2], e20: rawB[3], e50: rawB[4], e200: rawB[5], n: rawB[6] };
+    const rawB = filteredBreadth.row(dateId);
+    if (!rawB) { breadthBar.style.display = "block"; breadthBar.textContent = "Eligible breadth unavailable for this date. Run eligible_breadth.py from the cached prices and reload."; return null; }
+    const b = { score: rawB[0], chg: rawB[1]===null?NaN:rawB[1], e10: rawB[2], e20: rawB[3], e50: rawB[4], e200: rawB[5], n: rawB[6] };
     breadthBar.style.display = "grid";
     let regime = "OVERSOLD", bg = "#da3633", infer = "Panic washout — avoid chasing breakouts; wait for a +10 to +15 pt 5D breadth thrust.";
     if (b.score >= 80) { regime = "OVEREXTENDED"; bg = "#d29922"; infer = "Almost all stocks above EMAs — tighten stops on winners; new breakouts face pullback risk."; }
@@ -300,12 +303,12 @@
     ];
     breadthBar.innerHTML = `
       <div class="b-score-box">
-        <div class="b-title">Equal-Wt Breadth (${b.n} stocks)</div>
+        <div class="b-title" title="Equal weighted, current eligible universe; stocks without valid price and 200-session EMA history excluded. Current universe also applied to replay.">Eligible Breadth (${b.n}/${filteredBreadth.count()} stocks)</div>
         <div class="b-num">
           <span>${b.score.toFixed(1)}<span style="font-size:13px; color:#8b949e; font-weight:500;">/100</span></span>
           <span class="b-pill" style="background:${bg};">${regime}</span>
         </div>
-        <div style="font-size:12px; color:#8b949e;">5D Change: ${fmtChg(b.chg)} pts</div>
+        <div style="font-size:12px; color:#8b949e;">5D Change: ${Number.isFinite(b.chg)?fmtChg(b.chg)+" pts":"—"}</div>
       </div>
       ${items.map(it => `
         <div class="b-metric">
