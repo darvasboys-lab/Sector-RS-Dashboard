@@ -74,3 +74,6 @@ rotation_portfolio_stop_research/
 
 # Local progressive protection research
 rotation_progressive_research/
+
+# Local sector count research
+rotation_sector_count_research/
