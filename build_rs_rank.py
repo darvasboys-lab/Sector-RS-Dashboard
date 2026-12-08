@@ -23,9 +23,11 @@ all_symbols = sorted(df_map["Symbol"].unique())
 tickers = [f"{s}.NS" for s in all_symbols]
 loaded = False
 refresh_meta = None
+opening = None
 if "--refresh" in sys.argv and os.path.exists(CACHE_FILE):
     cached = refresh_cache(CACHE_FILE, all_symbols, START_DATE)
     close, high, low = cached["close"], cached["high"], cached["low"]
+    opening = cached.get("open")
     refresh_meta = cached["refresh_meta"]
     loaded = True
 elif "--cache" in sys.argv and os.path.exists(CACHE_FILE):
@@ -33,11 +35,12 @@ elif "--cache" in sys.argv and os.path.exists(CACHE_FILE):
     if "low" in cached:
         print(f"Loading cached Close+High+Low from {CACHE_FILE}...")
         close, high, low = cached["close"], cached["high"], cached["low"]
+        opening = cached.get("open")
         refresh_meta = cached.get("refresh_meta")
         loaded = True
 if not loaded:
     print(f"Downloading {len(tickers)} stocks (Close + High + Low) across {len(sector_to_stocks)} sectors...")
-    c_chunks, h_chunks, l_chunks = [], [], []
+    c_chunks, h_chunks, l_chunks, o_chunks = [], [], [], []
     for start in range(0, len(tickers), BATCH_SIZE):
         batch = tickers[start:start + BATCH_SIZE]
         print(f"  Batch {start // BATCH_SIZE + 1}/{(len(tickers) - 1) // BATCH_SIZE + 1} ({len(batch)} stocks)...")
@@ -45,18 +48,24 @@ if not loaded:
             raw = yf.download(batch, start=START_DATE, interval="1d", auto_adjust=True, progress=False, threads=True)
             if "Close" in raw and "High" in raw and "Low" in raw:
                 c, h, l = raw["Close"], raw["High"], raw["Low"]
+                o = raw["Open"] if "Open" in raw else c * np.nan
                 if isinstance(c, pd.Series):
                     c = c.to_frame(name=batch[0])
                     h = h.to_frame(name=batch[0])
                     l = l.to_frame(name=batch[0])
+                    o = o.to_frame(name=batch[0])
                 c_chunks.append(c)
                 h_chunks.append(h)
                 l_chunks.append(l)
+                o_chunks.append(o)
         except Exception as e:
             print(f"  Skipped batch error: {e}")
     close = pd.concat(c_chunks, axis=1)
     high = pd.concat(h_chunks, axis=1)
     low = pd.concat(l_chunks, axis=1)
+    opening = pd.concat(o_chunks,axis=1)
+    opening = opening.loc[:,~opening.columns.duplicated()]
+    opening.columns = [s.replace(".NS","") for s in opening.columns]
     close = close.loc[:, ~close.columns.duplicated()].ffill(limit=3)
     high = high.loc[:, ~high.columns.duplicated()].ffill(limit=3)
     low = low.loc[:, ~low.columns.duplicated()].ffill(limit=3)
@@ -68,7 +77,7 @@ if not loaded:
                     "latest_received_date": latest_received.strftime("%Y-%m-%d"),
                     "updated": int(close.notna().any(axis=0).sum()),
                     "latest_date_count": None, "requested": len(all_symbols)}
-    pd.to_pickle({"close": close, "high": high, "low": low, "refresh_meta": refresh_meta}, CACHE_FILE)
+    pd.to_pickle({"close": close, "high": high, "low": low, "open": opening, "refresh_meta": refresh_meta}, CACHE_FILE)
     print(f"Saved Close+High+Low cache to {CACHE_FILE}.")
 # Stock-level EMAs
 ema10 = close.ewm(span=10, adjust=False).mean()
@@ -286,7 +295,7 @@ with open("rs_leadership_data.js.tmp", "w", encoding="utf-8") as f:
     f.write("window.RS_DATA = " + json.dumps(output, separators=(",", ":")) + ";")
 os.replace("rs_leadership_data.js.tmp", "rs_leadership_data.js")
 from price_chart_data import write_price_charts
-write_price_charts({"close":close,"high":high,"low":low})
+write_price_charts({"close":close,"high":high,"low":low,**({"open":opening} if opening is not None else {})})
 if os.path.exists("eligibility_data.js"):
     from eligible_breadth import write_breadth
     write_breadth(close)
