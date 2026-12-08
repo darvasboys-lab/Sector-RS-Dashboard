@@ -69,6 +69,11 @@ def run(args):
         quality,_=freshness(cache.get("refresh_meta"),d,now,eligible)
         ready=quality["verified"] and d==target
         if ready and artifacts_ready(target) and not args.force:
+            try:
+                from strategy_g_panel import update as update_strategy_g
+                update_strategy_g(cache)
+            except Exception as exc:
+                print("Strategy G panel unavailable:",exc,flush=True)
             status("CURRENT","Latest completed-session cache already available; no stock download needed.",target,coverage=quality.get("coveragePct"))
             return
         if not ready or args.force:

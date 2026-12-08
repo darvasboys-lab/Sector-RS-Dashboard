@@ -1,0 +1,83 @@
+"""Private local Strategy G panel feed, using the exact backtest ranking.
+No broker access, no network, no changes to existing scanner or research.
+"""
+from pathlib import Path
+from datetime import datetime
+import argparse
+import numpy as np
+import pandas as pd
+from top_one_ema20_research import dashboard_rank
+from recommendation_journal import read_js,atomic,macro_snapshot,macro_score,rotation_priority,IST
+from eligible_breadth import read_eligible
+from smart_shortlist import freshness
+
+OUTPUT=Path("strategy_g_panel_data.js")
+def price_data(cache,d,fresh_names):
+    c=cache["close"].sort_index()
+    h=cache["high"].reindex_like(c);l=cache["low"].reindex_like(c)
+    c=c.where(np.isfinite(c)&(c>0)&np.isfinite(h)&np.isfinite(l)&(h>=c)&(l<=c)&(l>0))
+    c=c.loc[c.index.strftime("%Y-%m-%d")<=d]
+    e=c.ewm(span=20,adjust=False,min_periods=20).mean()
+    out={}
+    for s in c.columns:
+        p=c[s];em=e[s];ok=p.notna()&em.notna()
+        below=ok&(p<em)
+        breaks=p.index[below]
+        latest=p.index[-1]
+        # Keep the latest break date even if a holding is no longer ranked
+        # or its price has subsequently reclaimed EMA20.
+        item={"lastBreak":breaks[-1].strftime("%Y-%m-%d") if len(breaks) else None,
+              "fresh":bool(s in fresh_names and ok.iloc[-1] and latest.strftime("%Y-%m-%d")==d)}
+        if item["fresh"]:
+            item.update(close=float(p.iloc[-1]),ema20=float(em.iloc[-1]),below=bool(below.iloc[-1]))
+        out[s]=item
+    return out
+
+def make(cache,raw,macro,eligible,asof,now=None):
+    now=now or datetime.now(IST)
+    d=cache["close"].index.max().strftime("%Y-%m-%d")
+    quality,names=freshness(cache.get("refresh_meta"),d,now,eligible)
+    # Never interpret an unverified current bar as a completed close.
+    result=dict(version=1,date=d,verified=False,reason=quality["reason"],eligibilityAsOf=asof,
+                generatedAt=now.isoformat(timespec="seconds"),ranked=[],prices={})
+    if not quality["verified"]:return result
+    if not raw or raw.get("version")!=9 or raw.get("latest")!=d or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=set(eligible) or asof>d:
+        result["reason"]="Scanner, eligibility and verified price dates are not aligned"
+        return result
+    snap=raw.get("dates",{}).get(d)
+    if snap is None:
+        result["reason"]="Latest scanner snapshot missing";return result
+    ms=macro_snapshot(d,macro)
+    ranked=dashboard_rank(snap["rows"],ms,set(eligible))
+    result.update(verified=True,regime=snap["regime"],prices=price_data(cache,d,names),
+                  reason="Verified completed session; same Strategy G ranking")
+    result["ranked"]=[dict(symbol=r["symbol"],sector=r["sector"],state=r["state"],
+                            earlyPlan=bool(r.get("earlyPlan")),rs=r["rs"],
+                            priority=rotation_priority(r,macro_score(r["sector"],ms)))
+                        for r in ranked]
+    return result
+
+def update(cache=None):
+    if cache is None:cache=pd.read_pickle("prices_hlc.pkl")
+    allowed,asof=read_eligible()
+    raw=read_js("sector_catchup_data.js","SECTOR_CATCHUP_DATA")
+    macro=read_js("macro_data.js","MACRO_DATA")
+    result=make(cache,raw,macro,set(allowed),asof)
+    atomic(OUTPUT,result,"window.STRATEGY_G_PANEL_DATA=")
+    print("Strategy G panel:",result["date"],result["reason"],"| ranked",len(result["ranked"]),flush=True)
+    return result
+
+def tests():
+    dates=pd.bdate_range("2022-01-03",periods=30)
+    c=pd.DataFrame({"A":[100.]*27+[90.,110.,111.],"B":[100.]*30},index=dates)
+    d=dates[-1].strftime("%Y-%m-%d")
+    prices=price_data(dict(close=c,high=c+1,low=c-1),d,{"A"})
+    assert prices["A"]["fresh"] and not prices["A"]["below"]
+    assert prices["A"]["lastBreak"]==dates[-3].strftime("%Y-%m-%d")
+    assert not prices["B"]["fresh"] and "close" not in prices["B"]
+    print("PASS: full precision EMA20, remembered historical break, missing freshness handling.",flush=True)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");args=p.parse_args()
+    if args.self_test:tests()
+    else:update()

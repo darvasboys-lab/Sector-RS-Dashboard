@@ -320,6 +320,11 @@ try:
     update_journal({"close":close,"refresh_meta":refresh_meta},rs_data=output)
 except Exception as exc:
     print("Recommendation journal update failed; existing archive retained:",exc)
+try:
+    from strategy_g_panel import update as update_strategy_g
+    update_strategy_g()
+except Exception as exc:
+    print("Strategy G panel update failed; existing dashboard retained:",exc)
 print(f"Done! Saved {len(output['weekly_dates'])} weekly + {len(output['daily_dates'])} daily dates ({len(all_idxs)} total snapshots).")
 
 

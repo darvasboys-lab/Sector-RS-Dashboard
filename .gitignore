@@ -77,3 +77,7 @@ rotation_progressive_research/
 
 # Local sector count research
 rotation_sector_count_research/
+
+# Local Strategy G panel feed
+strategy_g_panel_data.js
+strategy_g_panel_data.js.tmp
