@@ -112,6 +112,19 @@ const rsiMiniChart = (() => {
     #rsiGalleryPlot { flex:1 1 0; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
     #rsiGalleryPlot .rsi-large-chart { flex:1; min-height:0; display:flex; flex-direction:column; }
     #rsiGalleryPlot { cursor:pointer; }
+    #rsiGalleryWorkspace { flex:1 1 0; min-height:0; min-width:0; display:flex; gap:10px; overflow:hidden; }
+    #rsiGalleryList { flex:0 0 clamp(138px,17vw,220px); min-width:0; display:flex; flex-direction:column; border:1px solid #30363d; border-radius:8px; background:#11151b; overflow:hidden; }
+    #rsiGalleryList[hidden] { display:none; }
+    #rsiGalleryListHead { padding:8px; font-size:12px; font-weight:700; color:#c9d1d9; border-bottom:1px solid #30363d; }
+    #rsiGalleryListRows { overflow-y:auto; flex:1; min-height:0; }
+    #rsiGalleryListRows button { display:flex; align-items:center; gap:5px; width:100%; min-height:29px; border:0; border-bottom:1px solid #21262d; border-radius:0; background:transparent; color:#c9d1d9; text-align:left; padding:5px 8px; font-size:11px; font-weight:500; }
+    #rsiGalleryListRows button[aria-current="true"] { background:#173b25; color:#7ee787; font-weight:800; border-left:3px solid #3fb950; }
+    #rsiGalleryListRows .gallery-symbol { flex:1; overflow:hidden; text-overflow:ellipsis; }
+    #rsiGalleryListRows .gallery-rank { color:#8b949e; font-variant-numeric:tabular-nums; }
+    tr.gallery-stock-row { cursor:pointer; } tr.gallery-stock-row:hover { outline:1px solid #48566a; outline-offset:-1px; }
+    tr.gallery-stock-row:focus-visible { outline:2px solid #65d928; outline-offset:-2px; }
+    @media(max-width:600px){#rsiGalleryList{flex-basis:112px}#rsiGalleryListRows button{font-size:10px;padding:4px}#rsiGalleryListRows .gallery-rs{display:none}}
+
     #rsiGalleryPlot:focus-visible { outline:2px solid #a78bfa; outline-offset:2px; }
     #rsiGallery .price-chart-values { display:flex; flex-wrap:wrap; gap:5px 18px; font-size:13px; font-variant-numeric:tabular-nums; padding:4px 0; flex:0 0 auto; }
     #rsiGallery button[hidden] { display:none; }
@@ -134,22 +147,32 @@ const rsiMiniChart = (() => {
     @media(max-height:440px) { #rsiGallery { padding:8px; overflow:auto; } #rsiGalleryPlot { min-height:150px; } #rsiGallery .rsi-gallery-help { display:none; } #rsiGallery button { min-height:32px; } }
   `;
   document.head.append(css);
-  function rows(id) {
-    const body = document.getElementById(id);
-    return body ? Array.from(body.rows).filter(r=>r.cells.length>=9).map(r=>({
-      symbol:(r.cells[1].querySelector('strong')?.textContent || r.cells[1].firstChild?.textContent || '').trim(),
-      rs:r.cells[id==='mwBody'?3:id==='scBody'?4:2].textContent.trim()
-    })).filter(r=>r.symbol) : [];
+  const stockLists={
+    mwBody:{label:'My Watchlist',col:1,rs:3},
+    stockBody:{label:'Sector stocks',col:1,rs:2},
+    e20Body:{label:'20 EMA Smart',col:1,rs:2,date:'e20Date'},
+    cleanRsiBody:{label:'Clean RSI Crossovers',col:1,rs:2},
+    rlBody:{label:'Resilient Leaders',col:1,rs:2},
+    trBody:{label:'10 EMA Trend Riders',col:1,rs:2},
+    scBody:{label:'Sector Catch-Up Radar',col:1,rs:4},
+    msBody:{label:'Sector Divergence',col:1,rs:2},
+    msPlanBody:{label:'Master Entry Plans',col:1,rs:2},
+    prDivBody:{label:'Flat Price + Rising RSI',col:0,rs:null}
+  };
+  function rowItem(row,id){
+    const cfg=stockLists[id];
+    if(!cfg||!row||row.hidden||row.cells.length<5)return null;
+    const cell=row.cells[cfg.col];
+    const symbol=(cell?.querySelector('strong')?.textContent||cell?.firstChild?.textContent||'').trim();
+    if(!/^[A-Z0-9&_.-]+$/.test(symbol)||!stockEligibility.allowed(symbol))return null;
+    return {symbol,rs:cfg.rs===null?'':row.cells[cfg.rs]?.textContent.trim()||''};
   }
-  function watchlist() {
-    const ranked=rows('mwBody');
-    const seen=new Set(ranked.map(r=>r.symbol));
-    const raw=document.getElementById('mwInput')?.value || '';
-    raw.toUpperCase().split(/[\s,;]+/).map(s=>s.replace(/^NSE:/,'').replace(/\.NS$/,'')).filter(s=>/^[A-Z0-9&_-]+$/.test(s)).forEach(s=>{
-      if(!seen.has(s)&&stockEligibility.allowed(s)){seen.add(s);ranked.push({symbol:s,rs:'',missing:true});}
-    });
-    return ranked;
+  function unique(list){const seen=new Set();return list.filter(r=>r&&!seen.has(r.symbol)&&seen.add(r.symbol));}
+  function rows(id){
+    const body=document.getElementById(id);
+    return body?unique(Array.from(body.rows).map(r=>rowItem(r,id))):[];
   }
+  function watchlist(){return rows('mwBody');}
   function tvList(list) {
     return [...new Set(list.map(r=>String(r.symbol).toUpperCase()).filter(s=>/^[A-Z0-9&_.-]+$/.test(s)))].map(s=>'NSE:'+s).join(',');
   }
@@ -185,10 +208,15 @@ const rsiMiniChart = (() => {
     dialog=document.createElement('dialog');
     dialog.id='rsiGallery';
     dialog.setAttribute('aria-labelledby','rsiGalleryTitle');
-    dialog.innerHTML='<header><div><h2 id="rsiGalleryTitle"></h2><div class="rsi-gallery-meta" id="rsiGalleryMeta"></div></div><div class="rsi-gallery-tools"><a class="tv-btn" id="rsiGalleryTv" target="_blank" rel="noopener noreferrer" title="Copy entire list and open current stock">Copy list + TV ↗</a><button type="button" id="rsiGalleryTop30" title="Copy first 30 unique stocks in gallery order">Copy Top 30</button><button type="button" id="rsiGalleryExport" title="Download entire list for TradingView import">TXT</button><button type="button" id="rsiGalleryMode" aria-pressed="false" title="Switch RSI / six-month price chart">Price · 6M</button><button type="button" id="rsiGalleryScale" aria-pressed="false" title="Toggle fixed 0–100 scale">Y: Auto fit</button><button type="button" id="rsiGalleryClose" aria-label="Close RSI viewer">Close ×</button></div></header><div id="rsiGalleryTransfer" role="status"></div><div id="rsiGalleryPlot" tabindex="0" role="button" aria-label="Switch between RSI and price chart"></div><progress id="rsiGalleryProgress" aria-label="Watchlist progress"></progress><footer><button type="button" id="rsiGalleryPrev">← Previous</button><select id="rsiGallerySelect" aria-label="Jump to stock"></select><span id="rsiGalleryCount" aria-live="polite"></span><button type="button" id="rsiGalleryNext">Next →</button></footer><div class="rsi-gallery-meta rsi-gallery-help">Tap chart to switch RSI / Price · ← / → browse stocks · Esc close · Selected replay date</div>';
+    dialog.innerHTML='<header><div><h2 id="rsiGalleryTitle"></h2><div class="rsi-gallery-meta" id="rsiGalleryMeta"></div></div><div class="rsi-gallery-tools"><a class="tv-btn" id="rsiGalleryTv" target="_blank" rel="noopener noreferrer" title="Copy entire list and open current stock">Copy list + TV ↗</a><button type="button" id="rsiGalleryTop30" title="Copy first 30 unique stocks in gallery order">Copy Top 30</button><button type="button" id="rsiGalleryExport" title="Download entire list for TradingView import">TXT</button><button type="button" id="rsiGalleryMode" aria-pressed="false" title="Switch RSI / six-month price chart">Price · 6M</button><button type="button" id="rsiGalleryScale" aria-pressed="false" title="Toggle fixed 0–100 scale">Y: Auto fit</button><button type="button" id="rsiGalleryListToggle" aria-pressed="true">Stock list</button><button type="button" id="rsiGalleryClose" aria-label="Close RSI viewer">Close ×</button></div></header><div id="rsiGalleryTransfer" role="status"></div><div id="rsiGalleryWorkspace"><aside id="rsiGalleryList" aria-label="Stocks in this scanner"><div id="rsiGalleryListHead"></div><div id="rsiGalleryListRows"></div></aside><div id="rsiGalleryPlot" tabindex="0" role="button" aria-label="Switch between RSI and price chart"></div></div><progress id="rsiGalleryProgress" aria-label="Watchlist progress"></progress><footer><button type="button" id="rsiGalleryPrev">← Previous</button><select id="rsiGallerySelect" aria-label="Jump to stock"></select><span id="rsiGalleryCount" aria-live="polite"></span><button type="button" id="rsiGalleryNext">Next →</button></footer><div class="rsi-gallery-meta rsi-gallery-help">Tap chart to switch RSI / Price · ← / → browse stocks · Esc close · Selected replay date</div>';
     document.body.append(dialog);
     const el=id=>document.getElementById(id);
     el('rsiGalleryClose').onclick=()=>dialog.close();
+    el('rsiGalleryListToggle').onclick=()=>{
+      const rail=el('rsiGalleryList');rail.hidden=!rail.hidden;
+      el('rsiGalleryListToggle').setAttribute('aria-pressed',String(!rail.hidden));
+      drawPlot(true);
+    };
     el('rsiGalleryTv').onclick=()=>{
       const list=items.slice(), txt=tvList(list), status=el('rsiGalleryTransfer');
       status.textContent='Copying list…';
@@ -262,17 +290,33 @@ const rsiMiniChart = (() => {
     el('rsiGalleryProgress').max=items.length;
     el('rsiGalleryProgress').value=index+1;
     el('rsiGallerySelect').value=String(index);
+    const list=el('rsiGalleryListRows'),active=list.children[index];
+    for(const button of list.children)button.setAttribute('aria-current',String(button===active));
+    if(active&&!el('rsiGalleryList').hidden){
+      const top=active.offsetTop-list.offsetTop;
+      if(top<list.scrollTop)list.scrollTop=top;
+      else if(top+active.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=top+active.offsetHeight-list.clientHeight;
+    }
     el('rsiGalleryPrev').disabled=index===0;
     el('rsiGalleryNext').disabled=index===items.length-1;
   }
   function move(step){const next=index+step;if(next>=0&&next<items.length){index=next;draw();}}
-  function open(list,symbol,from,trigger){
+  function open(list,symbol,from,trigger,selectedDate){
     if(!list.length)return;
     init();items=list;index=Math.max(0,items.findIndex(r=>r.symbol===symbol));
-    date=document.getElementById('dateSelect').value;label=from;opener=trigger;
+    date=selectedDate||document.getElementById('dateSelect').value;label=from;opener=trigger;
     // Preserve the selected chart type while browsing or reopening the gallery.
     const select=document.getElementById('rsiGallerySelect');
     select.replaceChildren(...items.map((item,i)=>new Option((i+1)+'. '+item.symbol,String(i))));
+    const rail=document.getElementById('rsiGalleryListRows');
+    document.getElementById('rsiGalleryListHead').textContent=items.length+' stocks · '+label;
+    rail.replaceChildren(...items.map((item,i)=>{
+      const btn=document.createElement('button');btn.type='button';btn.title=item.symbol;
+      for(const [cls,txt] of [['gallery-rank',String(i+1)],['gallery-symbol',item.symbol],['gallery-rs',item.rs||'']]){
+        const span=document.createElement('span');span.className=cls;span.textContent=txt;btn.append(span);
+      }
+      btn.onclick=()=>{index=i;draw();};return btn;
+    }));
     if(!dialog.open)dialog.showModal();draw();
     document.getElementById('rsiGalleryClose').focus({preventScroll:true});
   }
@@ -290,13 +334,48 @@ const rsiMiniChart = (() => {
       });
       return;
     }
-    const btn=e.target.closest('.rsi-open');
-    if(!btn)return;
-    const row=btn.closest('tr'), body=row?.closest('tbody');
-    if(!body)return;
-    const list=body.id==='mwBody'?watchlist():rows(body.id);
-    const symbol=(row.cells[1].querySelector('strong')?.textContent || row.cells[1].firstChild?.textContent || '').trim();
-    open(list,symbol,body.id==='mwBody'?'My Watchlist':body.id==='cleanRsiBody'?'Clean RSI Crossovers':body.id==='rlBody'?'Resilient Leaders · prior RS':body.id==='trBody'?'10 EMA Trend Riders':body.id==='scBody'?'Sector Catch-Up Radar':body.id==='msBody'?'Sector Divergence':body.id==='msPlanBody'?'Master Entry Plans':'Sector stocks',btn);
+  });
+  function openRow(row,trigger){
+    const body=row?.closest('tbody'),cfg=stockLists[body?.id];
+    if(!cfg)return false;
+    const item=rowItem(row,body.id);
+    if(!item)return false;
+    const list=rows(body.id);
+    const name=body.id==='stockBody'?(document.getElementById('stockTitle')?.textContent||cfg.label):cfg.label;
+    const selectedDate=cfg.date?document.getElementById(cfg.date)?.value:undefined;
+    open(list,item.symbol,name,trigger||row,selectedDate);return true;
+  }
+  // Capture the stock row before legacy inline TradingView row handlers.
+  // Explicit buttons, links, controls, and details retain their own actions.
+  document.addEventListener('click',e=>{
+    const target=e.target;
+    if(!target?.closest)return;
+    const thumb=target.closest('.rsi-open');
+    if(!thumb&&target.closest('button,a,input,select,textarea,label,summary,details,[contenteditable="true"]'))return;
+    const row=target.closest('tr');
+    if(!row||!stockLists[row.closest('tbody')?.id])return;
+    if(openRow(row,thumb||row)){e.preventDefault();e.stopPropagation();}
+  },true);
+  document.addEventListener('keydown',e=>{
+    if((e.key==='Enter'||e.key===' ')&&e.target?.matches?.('tr.gallery-stock-row')){
+      if(openRow(e.target,e.target))e.preventDefault();
+    }
+  });
+  document.addEventListener('DOMContentLoaded',()=>{
+    function mark(body,id){
+      for(const row of body.rows){
+        if(!rowItem(row,id))continue;
+        row.classList.add('gallery-stock-row');row.tabIndex=0;
+        row.title='Open chart and ranked stock list from this box';
+      }
+    }
+    // Modules may mount later in the same DOMContentLoaded dispatch.
+    queueMicrotask(()=>{
+      for(const id of Object.keys(stockLists)){
+        const body=document.getElementById(id);if(!body)continue;
+        mark(body,id);new MutationObserver(()=>mark(body,id)).observe(body,{childList:true});
+      }
+    });
   });
   document.addEventListener('DOMContentLoaded',()=>{
     const copy=document.getElementById('mwCopy');
