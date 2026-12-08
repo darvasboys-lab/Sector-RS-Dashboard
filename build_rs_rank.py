@@ -7,6 +7,7 @@ import yfinance as yf
 from rsi_chart_data import pack_rsi_charts
 from ema20_history import pack_ema20_history
 from yahoo_refresh import refresh_cache
+from resilient_leaders import write_resilient
 from datetime import datetime, timezone
 START_DATE = "2017-01-01"
 SNAPSHOT_STEP = 5
@@ -277,6 +278,7 @@ print("Packing 20 EMA historical run-up events...")
 output["ema20_history"] = pack_ema20_history(
     close, high, cross_20, df_map.set_index("Symbol")["Sector"].to_dict()
 )
+write_resilient(close, df_map.set_index("Symbol")["Sector"].to_dict(), rs_rank)
 # Preserve the old usable dashboard data if generation fails before completion.
 with open("rs_leadership_data.js.tmp", "w", encoding="utf-8") as f:
     f.write("window.RS_DATA = " + json.dumps(output, separators=(",", ":")) + ";")

@@ -18,3 +18,5 @@ __pycache__/
 *.log
 rs_leadership_data.js.tmp
 prices_hlc.pkl.tmp
+resilient_leaders_data.js
+resilient_leaders_data.js.tmp

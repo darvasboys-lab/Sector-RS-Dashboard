@@ -267,7 +267,7 @@ const rsiMiniChart = (() => {
     if(!body)return;
     const list=body.id==='mwBody'?watchlist():rows(body.id);
     const symbol=(row.cells[1].querySelector('strong')?.textContent || row.cells[1].firstChild?.textContent || '').trim();
-    open(list,symbol,body.id==='mwBody'?'My Watchlist':body.id==='cleanRsiBody'?'Clean RSI Crossovers':'Sector stocks',btn);
+    open(list,symbol,body.id==='mwBody'?'My Watchlist':body.id==='cleanRsiBody'?'Clean RSI Crossovers':body.id==='rlBody'?'Resilient Leaders · prior RS':'Sector stocks',btn);
   });
   document.addEventListener('DOMContentLoaded',()=>{
     const copy=document.getElementById('mwCopy');
