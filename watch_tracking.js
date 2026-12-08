@@ -57,7 +57,7 @@ const watchTracking=(()=>{
         td.append(button);
       }
     }
-    const sources={msBody:['Sector divergence',1],msPlanBody:['Master entry plans',1],stockBody:['Sector stocks',1],e20Body:['20 EMA Smart',1],cleanRsiBody:['Clean RSI Cross',1],rlBody:['Resilient Leaders',1],trBody:['10 EMA Trend Riders',1],prDivBody:['Flat Price + Rising RSI',0]};
+    const sources={scBody:['Sector Catch-Up Radar',1],msBody:['Sector divergence',1],msPlanBody:['Master entry plans',1],stockBody:['Sector stocks',1],e20Body:['20 EMA Smart',1],cleanRsiBody:['Clean RSI Cross',1],rlBody:['Resilient Leaders',1],trBody:['10 EMA Trend Riders',1],prDivBody:['Flat Price + Rising RSI',0]};
     function decorate(id){
       const tableBody=el(id);if(!tableBody)return;
       const [source,idx]=sources[id],list=new Set(symbols());
