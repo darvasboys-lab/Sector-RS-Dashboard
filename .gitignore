@@ -16,3 +16,4 @@ __pycache__/
 .env
 .env.*
 *.log
+rs_leadership_data.js.tmp

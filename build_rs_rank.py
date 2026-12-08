@@ -4,6 +4,7 @@ import sys
 import numpy as np
 import pandas as pd
 import yfinance as yf
+from rsi_chart_data import pack_rsi_charts
 START_DATE = "2017-01-01"
 SNAPSHOT_STEP = 5
 DAILY_DAYS = 500          # ~2 full years of daily data (increase to 1000 for ~4 yrs)
@@ -248,8 +249,17 @@ for i in all_idxs:
     if i in daily_set:
         output["daily_dates"].append([dt_str, t5_str])
     output["snapshots"][dt_str] = sectors_data
-with open("rs_leadership_data.js", "w", encoding="utf-8") as f:
+# Keep one compact daily series per symbol instead of duplicating it in every snapshot.
+print("Packing RSI50 / EMA23 chart history...")
+output["rsi_charts"] = pack_rsi_charts(
+    rsi50, rsi50_ema23,
+    avg_gain50.notna() & avg_loss50.notna() & close.notna(),
+    rs_rank.index[all_idxs[0]], rs_rank.index[all_idxs[-1]]
+)
+# Preserve the old usable dashboard data if generation fails before completion.
+with open("rs_leadership_data.js.tmp", "w", encoding="utf-8") as f:
     f.write("window.RS_DATA = " + json.dumps(output, separators=(",", ":")) + ";")
+os.replace("rs_leadership_data.js.tmp", "rs_leadership_data.js")
 print(f"Done! Saved {len(output['weekly_dates'])} weekly + {len(output['daily_dates'])} daily dates ({len(all_idxs)} total snapshots).")
 
 
