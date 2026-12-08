@@ -11,7 +11,7 @@ import pandas as pd
 
 ROOT=Path("price_chart_cache")
 INDEX=Path("price_chart_index.js")
-FIELDS=("close","high","low","ema10","ema20","darvas_top","darvas_bottom")
+FIELDS=("close","high","low","ema10","ema20","darvas_top","open")
 
 def prepare(cache):
     c=cache["close"].sort_index()
@@ -25,12 +25,11 @@ def prepare(cache):
     k1=h.rolling(5).max();k2=h.rolling(4).max();k3=h.rolling(3).max()
     nh=h>k1.shift(1)
     confirm=nh.shift(3,fill_value=False)&~nh.shift(2,fill_value=False)&~nh.shift(1,fill_value=False)&~nh&(k3<k2)
-    # Existing Darvas upper level; lower level is the confirmation-window low.
     top=h.shift(3).where(confirm).ffill()
-    bot=l.rolling(5).min().where(confirm).ffill()
-    ok=(bot>0)&(top>bot)&np.isfinite(top)&np.isfinite(bot)
+    op=cache.get("open",pd.DataFrame(index=c.index,columns=c.columns,dtype=float)).reindex_like(c)
+    op=op.where(valid & np.isfinite(op) & (op>=l) & (op<=h))
     return c.index,c.columns,[c.where(valid),h.where(valid),l.where(valid),
-        e10.where(valid),e20.where(valid),top.where(ok&valid),bot.where(ok&valid)]
+        e10.where(valid),e20.where(valid),top.where(valid),op]
 
 def write_price_charts(cache):
     print("Packing local price charts (HLC, EMA10/20, confirmed Darvas levels)...",flush=True)
@@ -38,7 +37,7 @@ def write_price_charts(cache):
     if not len(dates) or not len(symbols):raise ValueError("Empty price cache")
     generation="g"+uuid.uuid4().hex
     ROOT.mkdir(exist_ok=True);folder=ROOT/generation;folder.mkdir()
-    index={"version":1,"generation":generation,"dates":dates.strftime("%Y-%m-%d").tolist(),
+    index={"version":2,"generation":generation,"dates":dates.strftime("%Y-%m-%d").tolist(),
            "fields":list(FIELDS),"symbols":{},"latest_cache_date":dates[-1].strftime("%Y-%m-%d")}
     try:
         for i,s in enumerate(symbols):
@@ -62,5 +61,57 @@ def write_price_charts(cache):
     for p in old[1:]:shutil.rmtree(p,ignore_errors=True)
     print("Price charts:",len(index["symbols"]),"stocks through",index["latest_cache_date"],flush=True)
 
+def backfill_open(path="prices_hlc.pkl"):
+    """Backfill recent genuine adjusted opens only where cached HLC matches.
+    No HLC replacement, no re-download of completed symbols on resume.
+    """
+    from eligible_breadth import read_eligible
+    import yfinance as yf
+    cache=pd.read_pickle(path)
+    c=cache["close"]
+    h=cache["high"].reindex_like(c);l=cache["low"].reindex_like(c)
+    op=cache.get("open",pd.DataFrame(index=c.index,columns=c.columns,dtype=float)).reindex_like(c)
+    names,_=read_eligible()
+    start=c.index.max()-pd.DateOffset(months=6)
+    days=c.index[c.index>=start]
+    valid=c.loc[days].notna()&h.loc[days].notna()&l.loc[days].notna()
+    missing=valid&op.loc[days].isna()
+    symbols=[s for s in names if s in c.columns and missing[s].any()]
+    total=0
+    for i in range(0,len(symbols),60):
+        batch=symbols[i:i+60]
+        print(f"Yahoo opening prices: {i+1}-{i+len(batch)} / {len(symbols)}",flush=True)
+        try:
+            raw=yf.download([s+".NS" for s in batch],start=start.strftime("%Y-%m-%d"),
+                            end=(c.index.max()+pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                            interval="1d",auto_adjust=True,progress=False,threads=4,timeout=20)
+        except Exception as exc:
+            print("Batch failed:",exc,flush=True);continue
+        for s in batch:
+            try:
+                data={}
+                for field in ("Open","High","Low","Close"):
+                    part=raw[field]
+                    data[field]=part[s+".NS"] if isinstance(part,pd.DataFrame) else part
+                d=pd.DataFrame(data)
+                d.index=pd.DatetimeIndex(d.index).tz_localize(None).normalize()
+                d=d.loc[~d.index.duplicated(keep="last")].reindex(days)
+                # Exact same adjustment basis (up to tiny rounding differences).
+                ok=(np.isclose(d["Close"],c.loc[days,s],rtol=1e-5,atol=.005)&
+                    np.isclose(d["High"],h.loc[days,s],rtol=1e-5,atol=.005)&
+                    np.isclose(d["Low"],l.loc[days,s],rtol=1e-5,atol=.005)&
+                    (d["Open"]>=l.loc[days,s])&(d["Open"]<=h.loc[days,s])&missing[s])
+                dates=days[np.asarray(ok)]
+                op.loc[dates,s]=d.loc[dates,"Open"]
+                total+=len(dates)
+            except (KeyError,ValueError,TypeError):continue
+        cache["open"]=op
+        tmp=str(path)+".tmp"
+        pd.to_pickle(cache,tmp);os.replace(tmp,path)
+    print("New matched opening prices:",total,flush=True)
+    return cache
+
 if __name__=="__main__":
-    write_price_charts(pd.read_pickle("prices_hlc.pkl"))
+    import sys
+    cache=backfill_open() if "--fetch-open" in sys.argv else pd.read_pickle("prices_hlc.pkl")
+    write_price_charts(cache)
