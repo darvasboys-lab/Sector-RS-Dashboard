@@ -51,3 +51,8 @@ six_year_research/
 
 # Local weakness-basket research outputs
 fallen_leaders_research/
+
+# Local launcher state
+dashboard_update_status.js
+dashboard_update_status.js.tmp
+.dashboard_refresh.lock
