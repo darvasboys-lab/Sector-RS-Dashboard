@@ -26,6 +26,75 @@ const sectorCatchup=(()=>{
     if(!Array.isArray(h)||h[0]<min)return {label:h?.[0]?h[0]+' setups · small sample':'No prior sample',rate:null};
     return {label:(100*h[1]/h[0]).toFixed(1)+'% · '+h[1]+'/'+h[0],rate:100*h[1]/h[0]};
   }
+  const tagReasons={
+    "RSI cross":"RSI50 crossed above its EMA23 on this session.",
+    "10E reclaim":"Price reclaimed its 10 EMA after closing at or below it.",
+    "20E reclaim":"Price reclaimed its 20 EMA after closing at or below it.",
+    "3D breakout":"Close broke above the preceding three-session high.",
+    "Rising RSI":"RSI50 is above EMA23 and higher than three sessions ago; price is above 10 EMA and rose today."
+  };
+  function reasons(r){
+    return [
+      r.moved+' of '+r.peers+' observed eligible peers had already gained at least 3% over five sessions and were above 20 EMA as of the preceding session.',
+      r.health.toFixed(1)+'% of currently observed peers are above 20 EMA; mean peer RS is '+r.sectorRS.toFixed(1)+'/100.',
+      'Mean peer five-session gain was '+r.peer5.toFixed(2)+'% yesterday and '+r.sector5.toFixed(2)+'% today. '+r.symbol+' gained '+r.stock5.toFixed(2)+'% over its latest five sessions: a '+r.gap.toFixed(2)+' percentage-point lag versus the earlier peer move.',
+      'Individual RS is '+r.rs.toFixed(1)+'/100. Close is above or at 10 EMA and '+(r.distance>=0?'+':'')+r.distance.toFixed(2)+'% from 20 EMA. Today closed higher; RSI50 is within the scanner’s 45–75 range.'
+    ];
+  }
+  let reasonDialog,reasonOpener;
+  function showReason(r,date,regime,opener){
+    if(!reasonDialog){
+      reasonDialog=document.createElement('dialog');reasonDialog.id='scReasonDialog';
+      reasonDialog.setAttribute('aria-labelledby','scReasonTitle');
+      reasonDialog.style.cssText='width:min(860px,94vw);max-height:88vh;overflow:auto;padding:20px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:12px;';
+      const style=document.createElement('style');
+      style.textContent='#scReasonDialog::backdrop{background:rgba(0,0,0,.72)}#scReasonDialog h3{font-size:15px;margin:16px 0 7px}#scReasonDialog p{font-size:13px;line-height:1.5;margin:6px 0}#scReasonDialog .sc-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}#scReasonDialog .sc-fact{border:1px solid #30363d;border-radius:7px;padding:10px;background:#0d1117}#scReasonDialog .sc-fact strong{font-size:20px;display:block;margin-top:3px}#scReasonDialog .sc-leader{display:grid;grid-template-columns:minmax(85px,1fr) minmax(65px,2fr) 68px 40px;gap:9px;align-items:center;padding:6px 0;border-bottom:1px solid #21262d}#scReasonDialog .sc-leader-track{height:7px;background:#30363d;border-radius:4px;overflow:hidden}#scReasonDialog .sc-leader-fill{height:100%;background:#3fb950;border-radius:4px}#scReasonDialog .sc-leader strong{font-size:12px}#scReasonDialog .sc-detail-note{color:#8b949e;font-size:11px;line-height:1.5}';
+      document.head.append(style);document.body.append(reasonDialog);
+      reasonDialog.addEventListener('close',()=>{if(reasonOpener?.isConnected)reasonOpener.focus({preventScroll:true});});
+    }
+    reasonOpener=opener;
+    reasonDialog.replaceChildren();
+    const make=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!==undefined)node.textContent=txt;if(cls)node.className=cls;return node;};
+    const head=make('div',undefined,'mini-hdr');const title=make('h2',r.symbol+' · Why suggested?');title.id='scReasonTitle';head.append(title);
+    const close=make('button','Close ×');close.type='button';close.style.marginLeft='auto';close.onclick=()=>reasonDialog.close();head.append(close);reasonDialog.append(head);
+    reasonDialog.append(make('div',r.sector+' · '+date+' · '+regime+' market breadth','sub'));
+    const grid=make('div',undefined,'sc-facts');
+    const fact=(label,value,col)=>{const b=make('div',undefined,'sc-fact');b.append(make('div',label,'sub'));const v=make('strong',value);if(col)v.style.color=col;b.append(v);grid.append(b);};
+    fact('Priority score',priority(r).toFixed(1)+'/100','#7ee787');fact('Peers already moved',r.moved+'/'+r.peers,'#7ee787');fact('Peer health',r.health.toFixed(1)+'%');fact('Stock RS',r.rs.toFixed(1));reasonDialog.append(grid);
+    reasonDialog.append(make('h3','1. Why this sector is interesting'));
+    for(const t of reasons(r).slice(0,2))reasonDialog.append(make('p',t));
+    reasonDialog.append(make('h3','2. Which stocks already moved?'));
+    reasonDialog.append(make('p','Actual qualifying peers, ordered by their prior five-session gain. The candidate itself is excluded.','sc-detail-note'));
+    const max=Math.max(3,...r.leaders.map(x=>x[1]));
+    for(const [symbol,ret] of r.leaders){
+      const row=make('div',undefined,'sc-leader'),name=make('strong',symbol),track=make('div',undefined,'sc-leader-track'),fill=make('div',undefined,'sc-leader-fill');
+      fill.style.width=Math.min(100,ret/max*100)+'%';track.append(fill);
+      const value=make('strong','+'+ret.toFixed(2)+'%');value.style.cssText='color:#7ee787;text-align:right';
+      const tv=make('a','TV ↗','tv-btn');tv.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+symbol);tv.target='_blank';tv.rel='noopener noreferrer';
+      row.append(name,track,value,tv);reasonDialog.append(row);
+    }
+    reasonDialog.append(make('p',(r.peers-r.moved)+' other observed peers did not meet the prior mover rule.','sc-detail-note'));
+    reasonDialog.append(make('h3','3. Why '+r.symbol+' specifically?'));
+    for(const t of reasons(r).slice(2))reasonDialog.append(make('p',t));
+    for(const tag of r.tags){const p=make('p','✓ '+(tagReasons[tag]||tag));p.style.color='#7ee787';reasonDialog.append(p);}
+    reasonDialog.append(make('h3','4. Has a similar setup worked before?'));
+    const hist=make('div',undefined,'sc-facts');
+    for(const [label,k,min] of [['This stock',2,10],['This sector',1,20],['All sectors',0,30]]){
+      const box=make('div',undefined,'sc-fact'),h=r.history[k],obs=observed(h,min);
+      box.append(make('div',label,'sub'),make('strong',obs.rate===null?'Insufficient':obs.rate.toFixed(1)+'%'),make('div',h?.[0]?h[1]+' successes / '+h[0]+' completed setups':'No completed setups','sc-detail-note'));hist.append(box);
+    }
+    reasonDialog.append(hist);
+    reasonDialog.append(make('p','Success means a +5% daily close before a −3% daily close within 10 sessions after a next-close reference entry. Last 252 mature signal sessions, same market regime. No transaction costs or intraday execution modeled.','sc-detail-note'));
+    const ev=evidenceScore(r);
+    reasonDialog.append(make('p','Priority = 75% current quality ('+r.score.toFixed(1)+') + 25% '+(ev===null?'neutral historical evidence (50; insufficient market sample)':'smoothed historical evidence ('+ev.toFixed(1)+')')+'. This is a ranking score, not a forecast probability.'));
+    reasonDialog.append(make('h3','5. Confirmation and risk'));
+    reasonDialog.append(make('p','Cached close: ₹'+r.price.toFixed(2)+' · signal high: ₹'+r.trigger.toFixed(2)+' · signal low: ₹'+r.low.toFixed(2)+'. These are reference levels, not guaranteed execution prices.'));
+    reasonDialog.append(make('p','Sector momentum can reverse; lagging stocks can remain weak. Reassess if peer participation falls or the stock loses its bullish structure. Historical evidence uses current eligibility and may be affected by selection bias.','sc-detail-note'));
+    const actions=make('div',undefined,'mini-hdr'),chart=make('button','Open chart + ranked list','primary');chart.type='button';chart.onclick=()=>{
+      const thumb=opener?.closest('tr')?.querySelector('.rsi-open');reasonDialog.close();if(thumb)thumb.click();
+    };actions.append(chart);reasonDialog.append(actions);
+    if(!reasonDialog.open)reasonDialog.showModal();reasonDialog.scrollTop=0;close.focus({preventScroll:true});
+  }
   function mount(){
     const el=id=>document.getElementById(id);
     const bar=el('actionBar'),hint=el('hint');if(!bar||!hint)return;
@@ -51,6 +120,7 @@ const sectorCatchup=(()=>{
       for(const [i,r] of visible.entries()){
         const tr=body.insertRow();add(tr,i+1);const td=tr.insertCell(),name=document.createElement('strong');name.textContent=r.symbol;td.append(name);
         const sub=document.createElement('div');sub.className='sub';sub.textContent=r.sector;td.append(sub);td.insertAdjacentHTML('beforeend',rsiMiniChart(r.symbol,date));
+        const why=document.createElement('button');why.type='button';why.dataset.catchupReason='1';why.textContent='Why suggested?';why.style.cssText='display:block;margin-top:5px;font-size:11px;padding:4px 7px;color:#7ee787';why.onclick=()=>showReason(r,date,snap.regime,why);td.append(why);
         const p=add(tr,priority(r).toFixed(1));p.style.fontWeight='bold';p.title='75% setup quality + 25% smoothed historical evidence (neutral 50 if insufficient sample)';
         const q=add(tr,r.score.toFixed(1));q.style.color=typeof breadthHealthColor==='function'?breadthHealthColor(r.score):'#3fb950';q.style.fontWeight='bold';
         add(tr,r.rs.toFixed(1));const peer=add(tr,r.moved+'/'+r.peers);const details=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Leaders';details.append(sum);for(const [s,v] of r.leaders){const d=document.createElement('div');d.textContent=s+' '+pct(v);details.append(d);}peer.append(details);
@@ -68,5 +138,5 @@ const sectorCatchup=(()=>{
     const prev=renderDate;renderDate=function(...args){const out=prev.apply(this,args);if(!panel.hidden)render();return out;};render();
   }
   document.addEventListener('DOMContentLoaded',mount);
-  return {rank,observed,evidenceScore,priority};
+  return {rank,observed,evidenceScore,priority,reasons};
 })();
