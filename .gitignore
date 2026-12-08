@@ -59,3 +59,6 @@ dashboard_update_status.js.tmp
 
 # Local full-capital rotation research
 top_one_ema20_research/
+
+# Local allocation research and drawdown diagnostics
+rotation_portfolio_research/
