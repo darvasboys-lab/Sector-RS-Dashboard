@@ -105,3 +105,7 @@ strategy_g_sector_protection/
 
 # Local loss-pause robustness research
 strategy_g_pause_robustness/
+
+# Local verified Trinity research equity export
+trinity_equity_data.js
+trinity_equity_data.js.tmp
