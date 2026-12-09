@@ -5,7 +5,31 @@
   const validDate=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
   const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).filter(x=>x.type!=="literal").reduce((o,x)=>(o[x.type]=x.value,o),{});
   function todayISO(){const d=today();return d.year+"-"+d.month+"-"+d.day;}
-  const empty=()=>({version:1,slots:[null,null,null],sold:[]});
+  const empty=()=>({version:1,slots:[null,null,null],sold:[],riskBase:{offset:0,streak:0,trigger:null}});
+  // Existing v1 holdings are preserved; older sales have no known P&L.
+  function riskFor(state,sessions,asof){
+    const base=state.riskBase||(state.sold.length===0?{offset:0,streak:0,trigger:null}:null);
+    const unknown=reason=>({known:false,reason,streak:null,remaining:null,weight:null});
+    if(!base)return unknown("Initialize from your actual trade history");
+    if(!Number.isInteger(base.offset)||base.offset<0||base.offset>state.sold.length||!Number.isInteger(base.streak)||base.streak<0||base.streak>4||!(base.trigger===null||validDate(base.trigger)))return unknown("Invalid sizing history");
+    const dates=[...new Set(sessions)].filter(validDate).sort();
+    const i=dates.indexOf(asof);
+    if(i<0)return unknown("Completed-session calendar unavailable");
+    let streak=base.streak,trigger=base.trigger;
+    for(const sale of state.sold.slice(base.offset)){
+      if(!Number.isFinite(sale.netPnl)||!validDate(sale.date))return unknown("Sale P&L missing");
+      if(sale.date>asof||!dates.includes(sale.date))return unknown("Sale session not yet verified");
+      streak=sale.netPnl<0?streak+1:0;
+      if(streak>=5){trigger=sale.date;streak=0;}
+    }
+    let remaining=0;
+    if(trigger!==null){
+      const t=dates.indexOf(trigger);
+      if(t<0||t>i)return unknown("Trigger session unavailable");
+      remaining=Math.max(0,10-(i-t));
+    }
+    return {known:true,streak,trigger,remaining,weight:remaining>0?1/6:1/3};
+  }
   function validate(x){
     if(!x||x.version!==1||!Array.isArray(x.slots)||x.slots.length!==3||!Array.isArray(x.sold))throw Error("Saved positions invalid");
     const seen=new Set(),sectors=new Set();
@@ -44,6 +68,7 @@
     const section=document.createElement("section");section.id="strategyGPanel";section.className="card";
     const style=document.createElement("style");
     style.textContent="#strategyGPanel{margin:0 0 14px;padding:14px 16px;border:1px solid #303d50;border-radius:14px;background:linear-gradient(145deg,#151f30,#101721 65%);box-shadow:0 5px 18px #0003;color:#e6edf3}\n#strategyGPanel .sg-head{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px}\n#strategyGPanel .sg-head h2{margin:0;font-size:15px;letter-spacing:.055em;color:#f0f5ff;font-weight:800}\n#strategyGPanel .sg-head .sg-meta{font-size:11px;font-weight:600}\n#strategyGPanel .sg-head .sg-meta:last-child{margin-left:auto}\n#strategyGPanel .sg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}\n#strategyGPanel .sg-card{position:relative;isolation:isolate;background:linear-gradient(155deg,#1b2839,#101824 82%);border:1px solid #354359;border-radius:11px;padding:13px;min-width:0;display:flex;flex-direction:column;gap:7px;box-shadow:0 3px 10px #0002;transition:border-color .15s}\n#strategyGPanel .sg-card:hover{border-color:#637c9a}\n#strategyGPanel .sg-card:has(.sg-hold){border-color:#28583e}\n#strategyGPanel .sg-card:has(.sg-sell){border-color:#81414a}\n#strategyGPanel .sg-card:has(.sg-buy){border-color:#365d8b}\n#strategyGPanel .sg-name{font-size:clamp(15px,2.2vw,24px);line-height:1.1;font-weight:800;overflow-wrap:anywhere;color:#f2f6fd;letter-spacing:-.025em}\n#strategyGPanel .sg-top{display:flex;gap:5px;align-items:center;justify-content:space-between;flex-wrap:wrap}\n#strategyGPanel .sg-top>.sg-meta{border:1px solid #43526a;border-radius:6px;background:#263448;color:#d9e5f8;padding:4px 7px;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}\n#strategyGPanel .sg-meta{color:#a6b3c5;font-size:11px;line-height:1.35;overflow-wrap:anywhere}\n#strategyGPanel .sg-price{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:8px 0;margin-top:2px;border-top:1px solid #ffffff12;border-bottom:1px solid #ffffff12;font-variant-numeric:tabular-nums}\n#strategyGPanel .sg-price>span{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:700;color:#e8eff9;overflow-wrap:anywhere}\n#strategyGPanel .sg-price .sg-meta{font-size:10px;font-weight:500;color:#a6b3c5}\n#strategyGPanel .sg-status{text-align:center;border-radius:7px;padding:8px 4px;font-size:14px;font-weight:800;letter-spacing:.07em;margin-top:auto;border:1px solid transparent}\n#strategyGPanel .sg-hold{background:#163c29;color:#86efac;border-color:#2b6342}\n#strategyGPanel .sg-sell{background:#482228;color:#ff9e9e;border-color:#88404b}\n#strategyGPanel .sg-buy{background:#193b60;color:#9bcaff;border-color:#315c8a}\n#strategyGPanel .sg-muted{background:#273344;color:#b4c0d0;border-color:#3a485c}\n#strategyGPanel .sg-action{width:100%;padding:8px 4px;font-weight:700;background:#ffffff0b;border:1px solid #44546a;border-radius:7px;color:#dce7f5;min-height:33px;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}\n#strategyGPanel .sg-action:hover:not(:disabled){background:#ffffff17;border-color:#7695b9}\n#strategyGPanel .sg-action:disabled{opacity:.45;cursor:not-allowed}\n#strategyGPanel .sg-note{font-size:10px;color:#9eabbc;margin-top:9px;line-height:1.45}\n#strategyGPanel .sg-warning{color:#f5ce71;background:#6d501b30;border:1px solid #80642b;border-radius:6px;padding:7px;margin-bottom:9px}\n#strategyGPanel .sg-status+div{font-size:10px;min-height:2.7em}\n@media(max-width:660px){#strategyGPanel{padding:8px}#strategyGPanel .sg-head{gap:4px 8px;margin-bottom:8px}#strategyGPanel .sg-head h2{font-size:12px}#strategyGPanel .sg-head .sg-meta{font-size:9px}#strategyGPanel .sg-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#strategyGPanel .sg-card{padding:7px 5px;gap:5px;border-radius:8px}#strategyGPanel .sg-name{font-size:clamp(10px,3vw,15px)}#strategyGPanel .sg-top>.sg-meta{font-size:9px;padding:2px 4px}#strategyGPanel .sg-meta{font-size:9px}#strategyGPanel .sg-price{grid-template-columns:1fr;gap:5px;padding:5px 0}#strategyGPanel .sg-price>span{font-size:10px;gap:1px}#strategyGPanel .sg-price .sg-meta{font-size:9px}#strategyGPanel .sg-status{font-size:10px;padding:6px 2px;overflow-wrap:anywhere;letter-spacing:.03em}#strategyGPanel .sg-status+div{font-size:9px}#strategyGPanel .sg-action{font-size:9px;padding:5px 2px;min-width:0;min-height:30px}#strategyGPanel .sg-note{font-size:9px}}\n/* Frosted glass only; original layout and trade controls remain unchanged. */\n#strategyGPanel{background:radial-gradient(ellipse at 12% 0%,#35557740,transparent 65%),radial-gradient(ellipse at 95% 100%,#476b9030,transparent 65%),linear-gradient(145deg,#24364b88,#111b2bd9);border-color:#c2ddff30;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:0 8px 28px #0003,inset 0 1px 0 #ffffff18}\n#strategyGPanel .sg-card{background:linear-gradient(150deg,#dbeaff19,#a8c6ee08 70%),#15223555;border-color:#d5e5ff28;backdrop-filter:blur(14px) saturate(145%);-webkit-backdrop-filter:blur(14px) saturate(145%);box-shadow:0 5px 16px #0002,inset 0 1px 0 #ffffff16}\n#strategyGPanel .sg-top>.sg-meta{background:#c0d9ff13;border-color:#d5e5ff25}\n#strategyGPanel .sg-action{background:#dbeaff0d;border-color:#dbeaff2b}\n#strategyGPanel .sg-action:hover:not(:disabled){background:#dbeaff1c}\n\n#strategyGPanel .sg-clickable{cursor:pointer}#strategyGPanel .sg-name.sg-link{color:inherit;text-decoration:none}#strategyGPanel .sg-name.sg-link:hover{text-decoration:underline;text-underline-offset:3px}#strategyGPanel .sg-link:focus-visible{outline:2px solid #91caff;outline-offset:3px;border-radius:3px}#strategyGPanel .sg-navhint{font-size:10px;color:#a9c7e8}#stockBody tr.sg-selected-peer>td{background:#1e426140;box-shadow:inset 0 1px #78b7f36b,inset 0 -1px #78b7f36b}#stockBody tr.sg-selected-peer>td:first-child{box-shadow:inset 3px 0 #78b7f3,inset 0 1px #78b7f36b,inset 0 -1px #78b7f36b}\n #strategyGPanel .sg-price .sg-change{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.25;white-space:normal}#strategyGPanel .sg-price .sg-change-up{color:#86efac}#strategyGPanel .sg-price .sg-change-down{color:#ff9e9e}#strategyGPanel .sg-price .sg-change-flat{color:#a6b3c5}@media(max-width:660px){#strategyGPanel .sg-price .sg-change{font-size:10px}}";
+    style.textContent+="\n#strategyGPanel .sg-risk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 11px;margin:0 0 12px;border:1px solid #4d6279;border-radius:8px;background:#1d3048;font-size:12px}#strategyGPanel .sg-risk small{flex-basis:100%}#strategyGPanel .sg-risk button{width:auto}";
     document.head.append(style);
     // Keep fixed above reorderable boxes, never participate in Box Order.
     bar.before(section);
@@ -88,14 +113,36 @@
       const data=window.STRATEGY_G_PANEL_DATA||{};
       const update=window.DASHBOARD_UPDATE_STATUS;
       const aligned=!update?.target||update.target===data.date;
+      const sessions=(window.RS_DATA?.daily_dates||[]).map(d=>d[0]);
+      const risk=riskFor(state,sessions,data.date);
       const verified=data.version===1&&data.verified===true;
       const preview=data.version===1&&data.preview===true&&!verified;
-      const usable=verified&&!data.retained&&aligned&&update?.state!=="STALE";
+      const usable=verified&&!data.retained&&aligned&&update?.state!=="STALE"&&update?.state!=="BUILDING";
       section.replaceChildren();
       const head=el("div",undefined,"sg-head");head.append(el("h2","STRATEGY G · TOP 3"));
       const count=state.slots.filter(Boolean).length;
-      head.append(el("span",count+"/3 held · 33.33% target each","sg-meta"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
+      head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
       section.append(head);
+      const riskbox=el("div",undefined,"sg-risk");
+      const riskText=!risk.known?"SIZING UNKNOWN · "+risk.reason:
+        (risk.remaining>0?"HALF SIZE · 16.67% / new stock · "+risk.remaining+" signal sessions remaining (including "+data.date+")":"NORMAL SIZE · 33.33% / new stock")+" · Loss streak "+risk.streak+"/5"+(risk.trigger?" · Last trigger "+risk.trigger:"");
+      riskbox.append(el("strong",riskText),el("small","Existing holdings and EMA20 exits unchanged. Sizing is based on confirmed net P&L, at completed-session close.","sg-meta"));
+      if(!state.riskBase&&state.sold.length){
+        riskbox.append(button("Initialize actual loss history",()=>{
+          load();if(storageError)return;
+          const v=window.prompt("Actual current consecutive net losing trades since last reset (0–4). Older recorded sales have no P&L; use your trade history.","0");
+          if(v===null)return;
+          if(!/^[0-4]$/.test(v.trim())){window.alert("Enter 0 to 4.");return;}
+          const t=window.prompt("If a five-loss reduction has already triggered, enter its last trigger trading date YYYY-MM-DD; otherwise leave blank.","");
+          if(t===null)return;
+          const trigger=t.trim()||null;
+          if(trigger&&(!validDate(trigger)||!sessions.includes(trigger)||trigger>data.date)){window.alert("Trigger must be a verified calendar date no later than the feed close.");return;}
+          if(!window.confirm("Start sizing history from these confirmed values? Old holdings and sale records are preserved."))return;
+          const next=JSON.parse(JSON.stringify(state));next.riskBase={offset:next.sold.length,streak:Number(v),trigger};
+          save(next);draw();
+        },!usable||!!storageError));
+      }
+      section.append(riskbox);
       if(storageError)section.append(el("div",storageError,"sg-note sg-warning"));
       if(!usable)section.append(el("div",verified?"Last verified close "+data.date+" · saved recommendations; refresh before acting. "+(data.refreshIssue||update?.message||""):preview?"Previous-session preview · "+data.date+" · NOT verified for trading. "+(data.refreshIssue||"")+"":"Completed-session recommendations unavailable. "+(data.reason||"Run open_dashboard.py to refresh completed sessions."),"sg-note sg-warning"));
       // Persist detected exits as a latch; never silently revert a SELL
@@ -128,7 +175,7 @@
             link.click();
           });
         }else top.append(el("span",verified?"CASH":preview?"WAIT":"UNAVAILABLE","sg-name"));
-        top.append(el("span","33.33%","sg-meta"));
+        top.append(el("span",held?(Number.isFinite(held.targetWeight)?(100*held.targetWeight).toFixed(2)+"% at signal":"Held"):(risk.known?(100*risk.weight).toFixed(2)+"%":"—"),"sg-meta"));
         card.append(top,el("div",r?.sector||(verified?"No eligible distinct-sector candidate":"Completed-session data missing"),"sg-meta"));
         if(r){
           card.append(el("div","Sector peers · TradingView ↗","sg-navhint"));
@@ -157,14 +204,21 @@
             if(!window.confirm("Have you actually sold "+held.symbol+"? OK = Yes, sold. Cancel = No, keep holding."))return;
             load();if(storageError||state.slots[i]?.symbol!==held.symbol){draw();return;}
             const next=JSON.parse(JSON.stringify(state));
-            next.sold.push({symbol:held.symbol,date:todayISO()});
+            const date=window.prompt("Actual sale date YYYY-MM-DD for "+held.symbol,todayISO());
+            if(date===null)return;
+            if(!validDate(date)||date<held.bought||date>todayISO()||(next.sold.length&&date<next.sold[next.sold.length-1].date)){window.alert("Enter the actual sale date in chronological order.");return;}
+            const answer=window.prompt("Actual net realized P&L in rupees after all costs (negative for loss; zero for break-even). Example: -500","");
+            if(answer===null)return;
+            if(!answer.trim()||!Number.isFinite(Number(answer))){window.alert("Enter a numeric net P&L.");return;}
+            if(!next.riskBase&&next.sold.length===0)next.riskBase={offset:0,streak:0,trigger:null};
+            next.sold.push({symbol:held.symbol,date,netPnl:Number(answer)});
             next.slots[i]=null;save(next);draw();
           },!!storageError));
         }else if(r){
           const kind=r.state==="ready"?"Ready":r.state==="emerging"&&r.earlyPlan?"Early plan":r.state==="watch"?"Watch":r.state==="emerging"?"Emerging":"Independent";
           // The shared data-status notice already explains unverified snapshots.
           // Do not repeat PREVIEW / WAIT on each candidate card or imply BUY.
-          if(usable)card.append(el("div","BUY / NOT HELD","sg-status sg-buy"));
+          if(usable&&risk.known)card.append(el("div",risk.remaining>0?"BUY / HALF SIZE":"BUY / NOT HELD","sg-status sg-buy"));else if(usable)card.append(el("div","WAIT / SIZING","sg-status sg-muted"));
           card.append(el("div",kind+" · RS "+Number(r.rs).toFixed(1)+" · priority "+Number(r.priority).toFixed(1),"sg-meta"));
           if(usable)card.append(el("div","Entry: next trading session close · no extra trigger","sg-meta"));
           card.append(button("Bought? · Confirm purchase",()=>{
@@ -173,19 +227,21 @@
             if(!validDate(date)||date>todayISO()){window.alert("Enter a valid purchase date, not in the future.");return;}
             load();if(storageError||state.slots[i]||suggestions(state,data)[i]?.symbol!==r.symbol){draw();return;}
             const next=JSON.parse(JSON.stringify(state));
-            next.slots[i]={symbol:r.symbol,sector:r.sector,bought:date,signalDate:data.date};
+            const currentRisk=riskFor(state,sessions,data.date);
+            if(!currentRisk.known){draw();return;}
+            next.slots[i]={symbol:r.symbol,sector:r.sector,bought:date,signalDate:data.date,targetWeight:currentRisk.weight};
             save(next);draw();
-          },!usable||!!storageError));
+          },!usable||!risk.known||!!storageError));
         }else{
           card.append(el("div",usable?"WAIT / CASH":"WAIT / DATA","sg-status sg-muted"),el("div",usable?"Keep this slot empty until a candidate is available.":"Refresh completed-session data before acting.","sg-meta"));
         }
         grid.append(card);
       }
-      section.append(grid,el("div","Original G: one stock per sector · 1/3 target · buy at next session close after selection · sell at next session close after an EMA20 closing break · no breadth gate or fixed target. Latest session only, independent of replay date. Manual confirmations, no broker orders. Holdings saved in this browser.","sg-note"));
+      section.append(grid,el("div","Strategy G · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
     }
     load();draw();
     window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty};}
+  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor};}
   else document.addEventListener("DOMContentLoaded",mount);
 })();
