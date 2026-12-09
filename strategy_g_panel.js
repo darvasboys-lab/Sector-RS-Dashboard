@@ -311,7 +311,7 @@
             if(known){const track=el("div",undefined,"sg-gem-track"),fill=el("span");fill.style.width=Math.max(0,Math.min(100,value))+"%";track.append(fill);cell.append(track);}
             metrics.append(cell);
           }
-          card.insertBefore(metrics,card.querySelector(".sg-status")||null);
+          card.insertBefore(metrics,card.querySelector(".sg-navhint")||card.querySelector(".sg-price")||card.querySelector(".sg-status")||null);
           if(usable)card.append(el("div","Entry: next trading session close · no extra trigger","sg-meta"));
           card.append(whyCard(r,data,usable));
           card.append(button("Bought? · Confirm purchase",()=>{
