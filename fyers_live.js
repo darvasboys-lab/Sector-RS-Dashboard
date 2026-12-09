@@ -96,7 +96,22 @@
     n.title="Read-only FYERS quote received "+new Date(q.receivedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" IST; "+(indexOpen===false?"market closed; last available quote":"not a confirmed daily close")+". Percentage versus broker previous close.";
     if(card)n.classList.add("fy-card-quote");
   }
+  function renderNifty(){
+    const host=document.getElementById("tmNifty");if(!host)return;
+    const p=document.getElementById("tmNiftyPrice"),v=document.getElementById("tmNiftyChange"),mode=document.getElementById("tmNiftyMode"),stamp=document.getElementById("tmNiftyDate");
+    const q=indexQuotes["INDEX:NIFTY50"],age=q?(Date.now()-Date.parse(q.receivedAt))/1000:Infinity;
+    const live=enabled&&indexConnected&&q&&Number.isFinite(q.price)&&q.price>0&&age>=-5&&age<=(indexOpen===false?360:45);
+    const saved=typeof trinityMarketHeader!=="undefined"?trinityMarketHeader.savedNifty(window.MARKET_INDEX_DATA):null;
+    const shown=live?q:saved;
+    p.textContent=shown?shown.price.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+    v.textContent=pct(shown?.changePct);
+    v.dataset.tone=Number.isFinite(shown?.changePct)?shown.changePct>0?"up":shown.changePct<0?"down":"flat":"flat";
+    mode.textContent=live?"CMP":saved?"CLOSE":"CMP";
+    stamp.textContent=live?(indexOpen===false?"Market closed · ":"FYERS · ")+new Date(q.receivedAt).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour12:false})+" IST":saved?"Saved NSE close · "+saved.date:"Quote unavailable";
+    host.title=live?"FYERS quote received "+q.receivedAt+"; % change versus previous close, not exchange tick timestamp.":saved?"Historical official NSE index close, not live CMP.":"No usable Nifty quote.";
+  }
   function renderTicker(){
+    renderNifty();
     if(!indexHost)return;
     indexHost.replaceChildren();
     for(const [key,label] of indexNames){
@@ -154,7 +169,7 @@
     box.append(status,connect,exp);
     const anchor=document.getElementById("strategyGPanel")||bar;
     if(FOCUS){
-      bar.append(box);draw();
+      bar.append(box);renderNifty();draw();
       document.addEventListener("sectorrs:strategy-g-rendered",draw);
     }else{
       indexHost=el("div");indexHost.id="fyIndexTicker";indexHost.setAttribute("aria-label","FYERS market quote monitor");
@@ -237,7 +252,7 @@
         if(!session.connected){quotes={};indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · Connect / sign in to CCS";status.dataset.tone="muted";connect.textContent="Connect FYERS";draw();return;}
         connect.textContent="FYERS settings";
         const automatic=automaticSymbols();
-        const wanted=FOCUS?topSymbols():[...new Set([...indexNames.map(([k])=>k),...automatic,...manual])].slice(0,100);
+        const wanted=FOCUS?["INDEX:NIFTY50",...topSymbols()]:[...new Set([...indexNames.map(([k])=>k),...automatic,...manual])].slice(0,100);
         if(!wanted.length){status.textContent="FYERS · saved session · no selected stocks";status.dataset.tone="muted";quotes={};draw();return;}
         const result=await post("/api/fyers/quotes",{symbols:wanted,top3:topSymbols()});
         if(!enabled)return;
