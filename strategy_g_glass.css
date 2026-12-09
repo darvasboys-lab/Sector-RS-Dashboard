@@ -378,3 +378,7 @@ body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-period{margin-left:a
 /* A10: hollow candle mini charts, retain compact glass dimensions. */
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-chart.sg-mini-ready{padding:3px 5px}
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-candle rect,body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-candle line,body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-hlc line{shape-rendering:crispEdges}
+
+/* A11: warm gold held-count and loss-rule chip; no change to risk state colors. */
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-head>.sg-held-badge{background:linear-gradient(135deg,#fff5d6,#e8c77d);border:1px solid #caa257;color:#3d2a10;font-weight:800;letter-spacing:.1px;font-size:12px;padding:7px 12px;border-radius:99px;box-shadow:inset 0 1px 0 #fff8e4,0 2px 5px #8c64151c;font-variant-numeric:tabular-nums}
+@media(max-width:650px){body[data-strategy-g-focus="true"] #strategyGPanel .sg-head>.sg-held-badge{font-size:11px;padding:6px 9px}}
