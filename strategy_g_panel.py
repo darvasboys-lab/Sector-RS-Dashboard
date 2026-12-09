@@ -7,7 +7,7 @@ import argparse
 import numpy as np
 import pandas as pd
 from top_one_ema20_research import dashboard_rank
-from recommendation_journal import read_js,atomic,macro_snapshot,macro_score,rotation_priority,IST
+from recommendation_journal import read_js,atomic,macro_snapshot,macro_score,rotation_priority,rotation_priority_parts,IST
 from eligible_breadth import read_eligible
 from smart_shortlist import freshness
 
@@ -38,6 +38,24 @@ def price_data(cache,d,fresh_names):
         out[s]=item
     return out
 
+def explain_ranked(r,ms,rank):
+    # Display the exact same input row and scoring function used by the
+    # backtest. Do not add gates, re-rank, or turn descriptive tags into signals.
+    macro=macro_score(r["sector"],ms)
+    keys=("sectorConfirmed","moved","peers","health","sectorRS","stock5","sector5",
+          "held10","held20","distance","dist10","offHigh","vsMonth","vsYear",
+          "entryType","pattern","blockers","tags","sectorChecks","cleanRunner","leaders","score")
+    def safe(v):
+        if isinstance(v,dict):return {k:safe(x) for k,x in v.items()}
+        if isinstance(v,(list,tuple)):return [safe(x) for x in v]
+        if isinstance(v,float) and not np.isfinite(v):return None
+        return v
+    return safe(dict(symbol=r["symbol"],sector=r["sector"],state=r["state"],
+                     earlyPlan=bool(r.get("earlyPlan")),rs=r["rs"],
+                     priority=rotation_priority(r,macro),rank=rank,
+                     reason={**{k:r.get(k) for k in keys},
+                             "parts":rotation_priority_parts(r,macro)}))
+
 def make(cache,raw,macro,eligible,asof,now=None):
     now=now or datetime.now(IST)
     d=cache["close"].index.max().strftime("%Y-%m-%d")
@@ -56,10 +74,7 @@ def make(cache,raw,macro,eligible,asof,now=None):
     ranked=dashboard_rank(snap["rows"],ms,set(eligible))
     result.update(verified=True,regime=snap["regime"],prices=price_data(cache,d,names),
                   reason="Verified completed session; same Strategy G ranking")
-    result["ranked"]=[dict(symbol=r["symbol"],sector=r["sector"],state=r["state"],
-                            earlyPlan=bool(r.get("earlyPlan")),rs=r["rs"],
-                            priority=rotation_priority(r,macro_score(r["sector"],ms)))
-                        for r in ranked]
+    result["ranked"]=[explain_ranked(r,ms,i) for i,r in enumerate(ranked,1)]
     return result
 
 def retain_verified(result,previous):
@@ -94,9 +109,7 @@ def historical_preview(result,cache,raw,macro,eligible,asof,now=None):
     return {**result,"date":d,"preview":True,"attemptedDate":result["date"],
             "refreshIssue":result["reason"],"reason":"Historical cache preview; session coverage manifest unavailable",
             "regime":snap["regime"],"prices":prices,
-            "ranked":[dict(symbol=r["symbol"],sector=r["sector"],state=r["state"],
-                           earlyPlan=bool(r.get("earlyPlan")),rs=r["rs"],
-                           priority=rotation_priority(r,macro_score(r["sector"],ms))) for r in ranked]}
+            "ranked":[explain_ranked(r,ms,i) for i,r in enumerate(ranked,1)]}
 
 def update(cache=None):
     if cache is None:cache=pd.read_pickle("prices_hlc.pkl")
@@ -144,6 +157,13 @@ def tests():
     preview=historical_preview(failed,dict(close=c,high=c+1,low=c-1),raw,{},{"A"},prev,now)
     assert preview["date"]==prev and preview["preview"] and not preview["verified"]
     assert preview["ranked"][0]["symbol"]=="A"
+    rr=preview["ranked"][0]
+    assert rr["rank"]==1 and rr["reason"]["parts"]["rs"]==.25*row["rs"]
+    assert rr["priority"]==rotation_priority(row,macro_score("X",{}))
+    assert rr["reason"]["sectorConfirmed"] is False
+    assert rr["reason"]["held20"] is None
+    import json
+    json.dumps(preview,allow_nan=False)
     assert preview["prices"]["A"]["previewAvailable"] and not preview["prices"]["A"]["fresh"]
     assert preview["prices"]["A"]["close"]==110.
     print("PASS: full precision EMA20, historical break, daily change, verified snapshot retention and prior-session preview.",flush=True)
