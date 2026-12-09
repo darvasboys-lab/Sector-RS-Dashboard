@@ -382,3 +382,20 @@ body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-candle rect,body[dat
 /* A11: warm gold held-count and loss-rule chip; no change to risk state colors. */
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-head>.sg-held-badge{background:linear-gradient(135deg,#fff5d6,#e8c77d);border:1px solid #caa257;color:#3d2a10;font-weight:800;letter-spacing:.1px;font-size:12px;padding:7px 12px;border-radius:99px;box-shadow:inset 0 1px 0 #fff8e4,0 2px 5px #8c64151c;font-variant-numeric:tabular-nums}
 @media(max-width:650px){body[data-strategy-g-focus="true"] #strategyGPanel .sg-head>.sg-held-badge{font-size:11px;padding:6px 9px}}
+
+/* A12: compact top-bar market context, no influence on Trinity ranking. */
+body[data-strategy-g-focus="true"] .top-bar .tm-header-card{display:flex;flex-direction:column;gap:3px;min-width:0;flex:0 1 auto;padding:5px 9px;border:1px solid #d8e2ed;border-radius:10px;background:linear-gradient(135deg,#f1f6fce8,#ffffffc9);font-variant-numeric:tabular-nums;line-height:1.15;color:#263e57}
+body[data-strategy-g-focus="true"] .tm-header-label{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:.25px}
+body[data-strategy-g-focus="true"] .tm-header-label span{font-size:9px;font-weight:650;color:#60758b}
+body[data-strategy-g-focus="true"] .tm-nifty-values{display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+body[data-strategy-g-focus="true"] #tmNiftyPrice{font-size:19px;font-weight:800;letter-spacing:-.45px}
+body[data-strategy-g-focus="true"] #tmNiftyChange{font-size:12px;font-weight:750;color:#64748b}
+body[data-strategy-g-focus="true"] #tmNiftyChange[data-tone="up"]{color:#16734b}
+body[data-strategy-g-focus="true"] #tmNiftyChange[data-tone="down"]{color:#ad414b}
+body[data-strategy-g-focus="true"] .tm-header-card small{font-size:9px;color:#60758b}
+body[data-strategy-g-focus="true"] .top-bar .tm-emerging{background:linear-gradient(135deg,#f1f8ef,#ffffffc9);border-color:#d2e4d5;max-width:100%}
+body[data-strategy-g-focus="true"] .tm-emerging-rows{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+body[data-strategy-g-focus="true"] .top-bar .tm-emerging-chip{display:flex;gap:4px;align-items:center;padding:3px 5px;border:1px solid #cde2d2;border-radius:6px;background:#f4fbf4;color:#294f3a;font-size:10px;line-height:1.15;white-space:normal;text-align:left}
+body[data-strategy-g-focus="true"] .tm-emerging-chip strong{font-weight:800;color:#16734b;white-space:nowrap}
+body[data-strategy-g-focus="true"] .tm-header-muted{font-size:10px;color:#68798b}
+@media(max-width:700px){body[data-strategy-g-focus="true"] .top-bar .tm-emerging{flex-basis:100%}body[data-strategy-g-focus="true"] .top-bar .tm-nifty{flex:1 1 160px}}
