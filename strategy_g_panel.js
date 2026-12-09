@@ -162,8 +162,10 @@
           },!!storageError));
         }else if(r){
           const kind=r.state==="ready"?"Ready":r.state==="emerging"&&r.earlyPlan?"Early plan":r.state==="watch"?"Watch":r.state==="emerging"?"Emerging":"Independent";
-          card.append(el("div",usable?"BUY / NOT HELD":preview?"PREVIEW / WAIT":"WAIT","sg-status sg-"+(usable?"buy":"muted")),
-                      el("div",kind+" · RS "+Number(r.rs).toFixed(1)+" · priority "+Number(r.priority).toFixed(1),"sg-meta"));
+          // The shared data-status notice already explains unverified snapshots.
+          // Do not repeat PREVIEW / WAIT on each candidate card or imply BUY.
+          if(usable)card.append(el("div","BUY / NOT HELD","sg-status sg-buy"));
+          card.append(el("div",kind+" · RS "+Number(r.rs).toFixed(1)+" · priority "+Number(r.priority).toFixed(1),"sg-meta"));
           if(usable)card.append(el("div","Entry: next trading session close · no extra trigger","sg-meta"));
           card.append(button("Bought? · Confirm purchase",()=>{
             const date=window.prompt("Actual purchase date for "+r.symbol+" (YYYY-MM-DD). Only confirm after purchase.",todayISO());
