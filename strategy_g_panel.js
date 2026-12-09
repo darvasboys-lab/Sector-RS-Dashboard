@@ -193,11 +193,15 @@
       const preview=data.version===1&&data.preview===true&&!verified;
       const usable=verified&&!data.retained&&aligned&&(!update||update.state==="CURRENT");
       section.replaceChildren();
-      const head=el("div",undefined,"sg-head");head.append(el("h2","STRATEGY G · TOP 3"));
+      const head=el("div",undefined,"sg-head");
+      const heading=el("div",undefined,"sg-gems-heading");
+      heading.append(el("span","STRATEGY G · TOP 3","sg-eyebrow"),el("h2","Three Gems"));
+      head.append(heading);
       const count=state.slots.filter(Boolean).length;
       head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
       section.append(head);
       const riskbox=el("div",undefined,"sg-risk");
+      riskbox.dataset.tone=!usable||!risk.known?"warning":risk.remaining>0?"reduced":"normal";
       const riskText=(!usable?"PREVIEW ONLY · ":"")+(!risk.known?"SIZING UNKNOWN · "+risk.reason:
         (risk.remaining>0?"HALF SIZE · 16.67% / new stock · "+risk.remaining+" signal sessions remaining (including "+data.date+")":"NORMAL SIZE · 33.33% / new stock")+" · Loss streak "+risk.streak+"/5"+(risk.trigger?" · Last trigger "+risk.trigger:""));
       riskbox.append(el("strong",riskText),el("small","Existing holdings and EMA20 exits unchanged. Sizing is based on confirmed net P&L, at completed-session close.","sg-meta"));
@@ -233,6 +237,7 @@
       for(let i=0;i<3;i++){
         const held=state.slots[i],r=held||recs[i],p=r&&data.prices?.[r.symbol];
         const card=el("article",undefined,"sg-card");
+        card.append(el("div","GEM "+String(i+1).padStart(2,"0")+" · "+(held?"HELD":!usable?"PREVIEW":r?"CANDIDATE":"CASH"),"sg-gem-label"));
         const top=el("div",undefined,"sg-top");
         if(r){
           const link=el("a",r.symbol,"sg-name sg-link");
@@ -250,7 +255,7 @@
           });
         }else top.append(el("span",verified?"CASH":preview?"WAIT":"UNAVAILABLE","sg-name"));
         top.append(el("span",held?(Number.isFinite(held.targetWeight)?(100*held.targetWeight).toFixed(2)+"% at signal":"Held"):(risk.known?(100*risk.weight).toFixed(2)+"%":"—"),"sg-meta"));
-        card.append(top,el("div",r?.sector||(verified?"No eligible distinct-sector candidate":"Completed-session data missing"),"sg-meta"));
+        card.append(top,el("div",r?.sector||(verified?"No eligible distinct-sector candidate":"Completed-session data missing"),"sg-meta sg-sector-name"));
         if(r){
           card.append(el("div","Sector peers · TradingView ↗","sg-navhint"));
           const prices=el("div",undefined,"sg-price");
@@ -264,6 +269,10 @@
           changeEl.title="Latest completed session ("+(data.date||"unavailable")+") versus preceding session close; adjusted daily prices, not live intraday change.";
           close.append(changeEl);
           ema.append(el("small","EMA20","sg-meta"),el("strong",money(p?.ema20)));
+          if(Number.isFinite(p?.close)&&Number.isFinite(p?.ema20)&&p.ema20>0){
+            const distance=100*(p.close/p.ema20-1);
+            ema.append(el("small",(distance>0?"+":"")+distance.toFixed(2)+"% vs EMA20","sg-change sg-change-"+(distance>0?"up":distance<0?"down":"flat")));
+          }
           prices.append(close,ema);
           card.append(prices);
         }
@@ -293,7 +302,16 @@
           // The shared data-status notice already explains unverified snapshots.
           // Do not repeat PREVIEW / WAIT on each candidate card or imply BUY.
           if(usable&&risk.known)card.append(el("div",risk.remaining>0?"BUY / HALF SIZE":"BUY / NOT HELD","sg-status sg-buy"));else if(usable)card.append(el("div","WAIT / SIZING","sg-status sg-muted"));
-          card.append(el("div",kind+" · RS "+Number(r.rs).toFixed(1)+" · priority "+Number(r.priority).toFixed(1),"sg-meta"));
+          const metrics=el("div",undefined,"sg-gem-metrics");
+          metrics.append(el("span",kind,"sg-kind sg-kind-"+r.state));
+          for(const [label,value,cls] of [["Relative strength",r.rs,"rs"],["Rotation priority",r.priority,"priority"]]){
+            const cell=el("div",undefined,"sg-gem-metric sg-metric-"+cls);
+            const known=Number.isFinite(value);
+            cell.append(el("small",label,"sg-meta"),el("strong",known?value.toFixed(1):"—"));
+            if(known){const track=el("div",undefined,"sg-gem-track"),fill=el("span");fill.style.width=Math.max(0,Math.min(100,value))+"%";track.append(fill);cell.append(track);}
+            metrics.append(cell);
+          }
+          card.insertBefore(metrics,card.querySelector(".sg-status")||null);
           if(usable)card.append(el("div","Entry: next trading session close · no extra trigger","sg-meta"));
           card.append(whyCard(r,data,usable));
           card.append(button("Bought? · Confirm purchase",()=>{
