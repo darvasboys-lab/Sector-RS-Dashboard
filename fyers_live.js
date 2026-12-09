@@ -162,7 +162,7 @@
     }
     if(!LOCAL){connect.onclick=()=>window.open("http://127.0.0.1:8765/rs_leadership.html","_blank","noopener");return;}
     const imp=el("button","Import browser settings"),file=el("input");file.type="file";file.accept=".json,application/json";file.hidden=true;imp.onclick=()=>file.click();file.onchange=()=>importSettings(file.files[0]);
-    const toggle=el("button","Pause live");toggle.onclick=()=>{enabled=!enabled;toggle.textContent=enabled?"Pause live":"Resume live";if(!enabled){quotes={};requested.clear();indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · paused";draw();}else tick();};
+    const toggle=el("button","Pause live");toggle.onclick=()=>{enabled=!enabled;toggle.textContent=enabled?"Pause live":"Resume live";if(!enabled){quotes={};requested.clear();indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · paused";status.dataset.tone="muted";draw();}else tick();};
     box.append(imp,file,toggle);
     if(!FOCUS)box.append(el("span","Auto: Top 3 + first 20 watchlist · other stocks: Load live"));
     const dialog=el("dialog");dialog.id="fyDialog";
@@ -234,11 +234,11 @@
       try{
         if(!session||!session.connected)session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
         if(!enabled)return;
-        if(!session.connected){quotes={};indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · Connect / sign in to CCS";connect.textContent="Connect FYERS";draw();return;}
+        if(!session.connected){quotes={};indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · Connect / sign in to CCS";status.dataset.tone="muted";connect.textContent="Connect FYERS";draw();return;}
         connect.textContent="FYERS settings";
         const automatic=automaticSymbols();
         const wanted=FOCUS?topSymbols():[...new Set([...indexNames.map(([k])=>k),...automatic,...manual])].slice(0,100);
-        if(!wanted.length){status.textContent="FYERS · saved session · no selected stocks";quotes={};draw();return;}
+        if(!wanted.length){status.textContent="FYERS · saved session · no selected stocks";status.dataset.tone="muted";quotes={};draw();return;}
         const result=await post("/api/fyers/quotes",{symbols:wanted,top3:topSymbols()});
         if(!enabled)return;
         acceptIndices(result);
@@ -251,7 +251,7 @@
         status.title=result.status||"Read-only quotes";
         status.dataset.tone=result.connected&&count>0?"ok":"muted";
         draw();
-      }catch(_){quotes={};session=null;indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · local connection unavailable";draw();}
+      }catch(_){quotes={};session=null;indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · local connection unavailable";status.dataset.tone="muted";draw();}
       finally{busy=false;decorateManual();}
     }
     // No calls when hidden; cached quotes expire independently of polling.
