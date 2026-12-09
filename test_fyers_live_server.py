@@ -20,6 +20,7 @@ class LiveTests(unittest.TestCase):
         self.assertIsNotNone(f.static_path("/strategy_g_glass.css"))
         self.assertIsNotNone(f.static_path("/strategy_g_panel.js"))
         self.assertIsNotNone(f.static_path("/fyers_live.js"))
+        self.assertIsNotNone(f.static_path("/strategy_g_layout.js"))
         self.assertNotIn("strategy_g_panel.js?v=three-gems-a1",f.STATIC)
     def test_expired_access(self):
         self.assertFalse(f.valid_access({"id":"TEST1234-100","token":"synthetic","expiry":(datetime.now(f.IST)-timedelta(minutes=1)).isoformat()}))
