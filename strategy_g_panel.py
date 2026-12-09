@@ -72,6 +72,32 @@ def retain_verified(result,previous):
     return {**previous,"retained":True,"attemptedDate":result["date"],
             "refreshIssue":result["reason"]}
 
+def historical_preview(result,cache,raw,macro,eligible,asof,now=None):
+    """Read-only previous-session ranking; never certify missing manifest data."""
+    if result.get("verified"):return result
+    now=now or datetime.now(IST)
+    if not raw or raw.get("version")!=9 or raw.get("asof")!=asof or set(raw.get("eligible",[]))!=set(eligible):
+        return result
+    if not asof:return result
+    # Only older sessions, never today's possibly unfinished candle.
+    today=now.astimezone(IST).date().isoformat()
+    cached_dates=set(cache["close"].index.strftime("%Y-%m-%d"))
+    dates=[d for d in raw.get("dates",{}) if d in cached_dates and asof<=d<today and d<=result["date"]]
+    if not dates:return result
+    d=max(dates);snap=raw["dates"][d]
+    ms=macro_snapshot(d,macro)
+    ranked=dashboard_rank(snap["rows"],ms,set(eligible))
+    prices=price_data(cache,d,set(cache["close"].columns))
+    for item in prices.values():
+        item["previewAvailable"]=item["fresh"]
+        item["fresh"]=False
+    return {**result,"date":d,"preview":True,"attemptedDate":result["date"],
+            "refreshIssue":result["reason"],"reason":"Historical cache preview; session coverage manifest unavailable",
+            "regime":snap["regime"],"prices":prices,
+            "ranked":[dict(symbol=r["symbol"],sector=r["sector"],state=r["state"],
+                           earlyPlan=bool(r.get("earlyPlan")),rs=r["rs"],
+                           priority=rotation_priority(r,macro_score(r["sector"],ms))) for r in ranked]}
+
 def update(cache=None):
     if cache is None:cache=pd.read_pickle("prices_hlc.pkl")
     allowed,asof=read_eligible()
@@ -84,6 +110,8 @@ def update(cache=None):
         result=retain_verified(result,previous)
         if result.get("retained"):
             print("Retaining verified Strategy G snapshot",result["date"],"| refresh issue:",result["refreshIssue"],flush=True)
+    if not result["verified"]:
+        result=historical_preview(result,cache,raw,macro,set(allowed),asof)
     atomic(OUTPUT,result,"window.STRATEGY_G_PANEL_DATA=")
     print("Strategy G panel:",result["date"],result["reason"],"| ranked",len(result["ranked"]),flush=True)
     return result
@@ -106,7 +134,19 @@ def tests():
     assert saved["date"]==old["date"] and saved["ranked"]==old["ranked"] and saved["retained"]
     assert retain_verified(bad,None)==bad
     assert retain_verified(old,saved)==old
-    print("PASS: full precision EMA20, historical break, daily change, freshness and verified snapshot retention.",flush=True)
+    from datetime import timedelta
+    prev=dates[-2].strftime("%Y-%m-%d")
+    c.loc[dates[-2],"A"]=110.
+    row=dict(symbol="A",sector="X",state="independent",sectorConfirmed=False,rs=95,score=50)
+    raw=dict(version=9,asof=prev,eligible=["A"],dates={prev:dict(rows=[row],regime="Weak"),d:dict(rows=[row],regime="Weak")})
+    failed=dict(version=1,verified=False,date=d,reason="Incomplete",ranked=[],prices={})
+    now=datetime.fromisoformat(d).replace(tzinfo=IST)+timedelta(hours=12)
+    preview=historical_preview(failed,dict(close=c,high=c+1,low=c-1),raw,{},{"A"},prev,now)
+    assert preview["date"]==prev and preview["preview"] and not preview["verified"]
+    assert preview["ranked"][0]["symbol"]=="A"
+    assert preview["prices"]["A"]["previewAvailable"] and not preview["prices"]["A"]["fresh"]
+    assert preview["prices"]["A"]["close"]==110.
+    print("PASS: full precision EMA20, historical break, daily change, verified snapshot retention and prior-session preview.",flush=True)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");args=p.parse_args()

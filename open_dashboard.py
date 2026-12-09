@@ -128,6 +128,11 @@ def run(args):
         status("CURRENT","Latest completed-session dashboard and journal rebuilt.",target,coverage=quality.get("coveragePct"))
     except Exception as exc:
         status("STALE","Refresh/check incomplete: "+str(exc)+". Opening saved dashboard; do not treat it as a fresh recommendation.",target)
+        try:
+            from strategy_g_panel import update as update_strategy_g
+            update_strategy_g()
+        except Exception as panel_exc:
+            print("Strategy G fallback unavailable:",panel_exc,flush=True)
     finally:
         page=ROOT/"rs_leadership.html"
         if page.exists():

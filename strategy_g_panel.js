@@ -25,7 +25,7 @@
     const sold=new Set(state.sold.filter(r=>r.date>=data.date).map(r=>r.symbol));
     return state.slots.map(held=>{
       if(held)return null;
-      const r=(data.ranked||[]).find(x=>!symbols.has(x.symbol)&&!sectors.has(x.sector)&&!sold.has(x.symbol)&&data.prices?.[x.symbol]?.fresh);
+      const r=(data.ranked||[]).find(x=>!symbols.has(x.symbol)&&!sectors.has(x.sector)&&!sold.has(x.symbol)&&(data.prices?.[x.symbol]?.fresh||(data.preview===true&&data.prices?.[x.symbol]?.previewAvailable)));
       if(!r)return null;
       symbols.add(r.symbol);sectors.add(r.sector);return r;
     });
@@ -89,14 +89,15 @@
       const update=window.DASHBOARD_UPDATE_STATUS;
       const aligned=!update?.target||update.target===data.date;
       const verified=data.version===1&&data.verified===true;
+      const preview=data.version===1&&data.preview===true&&!verified;
       const usable=verified&&!data.retained&&aligned&&update?.state!=="STALE";
       section.replaceChildren();
       const head=el("div",undefined,"sg-head");head.append(el("h2","STRATEGY G · TOP 3"));
       const count=state.slots.filter(Boolean).length;
-      head.append(el("span",count+"/3 held · 33.33% target each","sg-meta"),el("span","Close: "+(verified?data.date:"Unavailable"),"sg-meta"));
+      head.append(el("span",count+"/3 held · 33.33% target each","sg-meta"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
       section.append(head);
       if(storageError)section.append(el("div",storageError,"sg-note sg-warning"));
-      if(!usable)section.append(el("div",verified?"Last verified close "+data.date+" · saved recommendations; refresh before acting. "+(data.refreshIssue||update?.message||""):"Completed-session recommendations unavailable. "+(data.reason||"Run open_dashboard.py to refresh completed sessions."),"sg-note sg-warning"));
+      if(!usable)section.append(el("div",verified?"Last verified close "+data.date+" · saved recommendations; refresh before acting. "+(data.refreshIssue||update?.message||""):preview?"Previous-session preview · "+data.date+" · NOT verified for trading. "+(data.refreshIssue||"")+"":"Completed-session recommendations unavailable. "+(data.reason||"Run open_dashboard.py to refresh completed sessions."),"sg-note sg-warning"));
       // Persist detected exits as a latch; never silently revert a SELL
       // after a reclaim or revised price history.
       if(usable&&!storageError){
@@ -126,7 +127,7 @@
             if(window.getSelection()?.toString())return;
             link.click();
           });
-        }else top.append(el("span",verified?"CASH":"UNAVAILABLE","sg-name"));
+        }else top.append(el("span",verified?"CASH":preview?"WAIT":"UNAVAILABLE","sg-name"));
         top.append(el("span","33.33%","sg-meta"));
         card.append(top,el("div",r?.sector||(verified?"No eligible distinct-sector candidate":"Completed-session data missing"),"sg-meta"));
         if(r){
@@ -161,7 +162,7 @@
           },!!storageError));
         }else if(r){
           const kind=r.state==="ready"?"Ready":r.state==="emerging"&&r.earlyPlan?"Early plan":r.state==="watch"?"Watch":r.state==="emerging"?"Emerging":"Independent";
-          card.append(el("div",usable?"BUY / NOT HELD":"WAIT","sg-status sg-"+(usable?"buy":"muted")),
+          card.append(el("div",usable?"BUY / NOT HELD":preview?"PREVIEW / WAIT":"WAIT","sg-status sg-"+(usable?"buy":"muted")),
                       el("div",kind+" · RS "+Number(r.rs).toFixed(1)+" · priority "+Number(r.priority).toFixed(1),"sg-meta"));
           if(usable)card.append(el("div","Entry: next trading session close · no extra trigger","sg-meta"));
           card.append(button("Bought? · Confirm purchase",()=>{
