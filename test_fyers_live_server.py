@@ -17,6 +17,10 @@ class LiveTests(unittest.TestCase):
         for p in ["/.git/config","/prices_hlc.pkl","/fyers_live_server.py","/../secret","/price_chart_cache/../../.env"]:
             self.assertIsNone(f.static_path(p))
         self.assertIsNotNone(f.static_path("/rs_leadership.html"))
+        self.assertIsNotNone(f.static_path("/strategy_g_glass.css"))
+        self.assertIsNotNone(f.static_path("/strategy_g_panel.js"))
+        self.assertIsNotNone(f.static_path("/fyers_live.js"))
+        self.assertNotIn("strategy_g_panel.js?v=three-gems-a1",f.STATIC)
     def test_expired_access(self):
         self.assertFalse(f.valid_access({"id":"TEST1234-100","token":"synthetic","expiry":(datetime.now(f.IST)-timedelta(minutes=1)).isoformat()}))
     def test_market_closed(self):
