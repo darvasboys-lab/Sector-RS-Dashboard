@@ -190,7 +190,7 @@
       const risk=riskFor(state,sessions,data.date);
       const verified=data.version===1&&data.verified===true;
       const preview=data.version===1&&data.preview===true&&!verified;
-      const usable=verified&&!data.retained&&aligned&&update?.state!=="STALE"&&update?.state!=="BUILDING";
+      const usable=verified&&!data.retained&&aligned&&(!update||update.state==="CURRENT");
       section.replaceChildren();
       const head=el("div",undefined,"sg-head");head.append(el("h2","STRATEGY G · TOP 3"));
       const count=state.slots.filter(Boolean).length;
@@ -243,7 +243,7 @@
           card.classList.add("sg-clickable");
           card.title="Click to open sector peers and TradingView";
           card.addEventListener("click",event=>{
-            if(event.defaultPrevented||event.target.closest("button,a,input,select,textarea,label"))return;
+            if(event.defaultPrevented||event.target.closest("button,a,input,select,textarea,label,details,summary"))return;
             if(window.getSelection()?.toString())return;
             link.click();
           });
