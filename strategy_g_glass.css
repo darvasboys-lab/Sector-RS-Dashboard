@@ -365,3 +365,12 @@ body[data-strategy-g-focus="true"] .tm-eq-ranges{display:flex;gap:4px;justify-co
 body[data-strategy-g-focus="true"] .tm-eq-ranges button{padding:2px 6px;font-size:9px;border-radius:6px}
 body[data-strategy-g-focus="true"] .tm-eq-ranges button[aria-pressed="true"]{background:#dff2e8;color:#216e56;border-color:#a9d4c0}
 body[data-strategy-g-focus="true"] .tm-equity-card svg{background:#f9fdfb;border-color:#deebe4;width:100%;max-height:132px}
+
+/* A9: tiny daily stock close and EMA20 charts, scoped to each Gem. */
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-chart{display:block;min-width:0;border:1px solid #dce6ee;background:#ffffff9c;border-radius:9px;padding:4px 5px;color:#68798b;font-size:9px;line-height:1.15;font-variant-numeric:tabular-nums;min-height:22px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-chart.sg-mini-ready{padding:3px 5px 2px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-chart svg{display:block;width:100%;height:58px;max-height:58px;background:transparent;overflow:hidden}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-legend{display:flex;align-items:center;gap:4px 9px;flex-wrap:wrap;font-size:9px;font-weight:650;line-height:1.1}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-key-close{color:#367fba}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-key-ema{color:#a97428}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-period{margin-left:auto;color:#68798b;font-weight:500}
