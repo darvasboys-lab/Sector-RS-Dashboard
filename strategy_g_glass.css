@@ -122,3 +122,15 @@ body[data-strategy-g-focus="true"] #stockBody tr.sg-selected-peer>td:first-child
 @media(max-width:1120px){.sg-workspace{grid-template-columns:repeat(2,minmax(0,1fr))}.sg-sector-column{grid-column:1/-1}.sg-sector-column>#sectorList{max-height:420px}}
 @media(max-width:700px){body[data-strategy-g-focus="true"]{padding:7px}.sg-workspace{grid-template-columns:minmax(0,1fr);gap:9px}.sg-sector-column{grid-column:auto}.sg-column,.sg-sector-column{gap:9px}.sg-brand{flex-basis:100%}body[data-strategy-g-focus="true"] .top-bar{position:static;padding:8px;gap:5px}body[data-strategy-g-focus="true"] #hint{margin-left:0!important;flex-basis:100%}body[data-strategy-g-focus="true"] #strategyGPanel .sg-why dl{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}body[data-strategy-g-focus="true"] .b-index-quote strong{font-size:16px}body[data-strategy-g-focus="true"] .rsi-mini{width:90px}}
 @media(prefers-reduced-motion:reduce){body[data-strategy-g-focus="true"] *{transition:none!important;scroll-behavior:auto!important}}
+
+/* Recolor existing SVG marks without changing chart series or values. */
+body[data-strategy-g-focus="true"] .b-index-card svg [stroke="#252525"]{stroke:#dbe1e9}
+body[data-strategy-g-focus="true"] .b-index-card svg [fill="#111111"]{fill:#f9fafc}
+body[data-strategy-g-focus="true"] .b-index-card svg [stroke="#65d928"]{stroke:#3a842d}
+body[data-strategy-g-focus="true"] .b-index-card svg [stroke="#e0e0e0"]{stroke:#64748b}
+body[data-strategy-g-focus="true"] .b-index-card svg [fill="#8b949e"],body[data-strategy-g-focus="true"] .rsi-mini svg [fill="#8b949e"]{fill:#606b7d}
+body[data-strategy-g-focus="true"] .b-index-quote [style*="#3fb950"]{color:var(--green)!important}
+body[data-strategy-g-focus="true"] .b-index-quote [style*="#f85149"]{color:var(--red)!important}
+body[data-strategy-g-focus="true"] .rsi-mini svg [stroke="#485361"]{stroke:#c6cdda}
+body[data-strategy-g-focus="true"] .rsi-mini svg [stroke="#252d39"]{stroke:#dbe1e9}
+body[data-strategy-g-focus="true"] #stockBody td:first-child{color:var(--muted)}
