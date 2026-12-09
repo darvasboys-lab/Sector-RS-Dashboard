@@ -2,7 +2,7 @@
 (()=>{
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const FOCUS=document.body?.dataset.strategyGFocus==="true";
-  const keys=["SectorRS.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1"];
+  const keys=["SectorRS.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
   let session=null,quotes={},busy=false,enabled=true;
   const requested=new Set();
   const indexNames=[["INDEX:NIFTY50","NIFTY 50"],["INDEX:SMALLCAP100","SMALLCAP 100"]];
