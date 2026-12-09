@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict");
+const {normalize,dims,move,resize}=require("./trinity_top_bar_layout.js");
+const base=normalize(null);
+assert.equal(base.order.length,11);
+assert.deepEqual(normalize({order:["nifty","nifty","unknown"]}).order.slice(0,3),["nifty","brand","cagr"]);
+assert.deepEqual(dims({w:5,h:900,z:300}),{w:74,h:500,z:150});
+assert.deepEqual(resize({w:180,h:60,z:95},{w:180,h:60},40,20,"x"),{w:220,h:60,z:95});
+assert.deepEqual(resize({w:180,h:60,z:95},{w:180,h:60},40,20,"y"),{w:180,h:80,z:95});
+assert.deepEqual(resize({},{w:180,h:60},40,20,"xy"),{w:220,h:80,z:100});
+const changed=normalize({sizes:{nifty:{desktop:{w:220,h:70,z:90},mobile:{w:150,h:50,z:80}}}});
+assert.deepEqual(changed.sizes.nifty.desktop,{w:220,h:70,z:90});
+assert.deepEqual(changed.sizes.nifty.mobile,{w:150,h:50,z:80});
+assert.deepEqual(normalize(JSON.parse(JSON.stringify(changed))),changed);
+assert.deepEqual(move(["a","b","c"],"a","c"),["b","c","a"]);
+assert.deepEqual(move(["a","b","c"],"c","a"),["c","a","b"]);
+console.log("PASS: top-bar reorder, invalid state repair, width/height independent resize, text zoom bounds, separate mobile/desktop dimensions and persisted-state roundtrip.");
