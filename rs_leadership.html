@@ -112,7 +112,7 @@
 .dual-boxes{grid-template-columns:minmax(0,1fr)!important}
 </style>
 </head>
-<body>
+<body data-strategy-g-focus="true">
 <div class="top-bar">
   <strong style="font-size:16px;">Strategy G · Sector Strength</strong>
   <button id="modeBtn" class="mode-daily">Mode: DAILY</button>
@@ -186,7 +186,7 @@
       <button id="tpFilterBtn" style="padding:5px 8px; font-size:12px;">Tight PB: OFF</button><button id="r50FilterBtn" style="padding:5px 8px; font-size:12px;">RSI50 Cross: OFF</button><button id="dbFilterBtn" style="padding:5px 8px; font-size:12px;">Darvas BO: OFF</button><input id="dbDaysInput" type="number" min="0" max="30" value="2" title="Max days ago (0 = Today)" style="width:44px; padding:4px 6px; border-radius:6px; border:1px solid #30363d; background:#21262d; color:#e6edf3; font-size:12px;" /><span style="font-size:11px; color:#8b949e;">d</span>
       <button id="copyTvBtn" class="primary" style="padding:5px 9px; font-size:12px;">Copy TV</button>
     </div>
-    <div class="sub" id="stockSub">Click headers (T-0, Chg, vs 10E, vs 20E, RSI, Tags) to sort.</div>
+    <div class="sub" id="stockSub">Click headers (T-0, Chg, vs 10E, vs 20E, RSI) to sort.</div>
     <table>
       <thead>
         <tr>
