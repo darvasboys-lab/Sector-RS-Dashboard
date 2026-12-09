@@ -106,22 +106,65 @@
     box.append(imp,file,toggle,el("span","Auto: Top 3 + first 20 watchlist · other stocks: Load live"));
     const dialog=el("dialog");dialog.id="fyDialog";
     const title=el("h3","Unlock FYERS");
-    const note=el("p","If CCS is already signed in on this Windows account, its valid session is reused automatically. Otherwise sign in to CCS, or create a separate non-trading app with the redirect URL below. Do not change your CCS app redirect.");
-    const redirect=el("code","http://127.0.0.1:8765/fyers/callback");
-    const app=el("input");app.placeholder="Non-trading App ID (-100)";app.autocomplete="off";
-    const secret=el("input");secret.placeholder="App Secret";secret.type="password";secret.autocomplete="off";
+    const note=el("p","Use your existing CCS non-trading app. No new app or redirect change needed. A valid Windows CCS session is reused automatically.");
+    const redirect=el("code","https://trade.fyers.in/api-login/redirect-uri/index.html");
+    const fields=el("div"),app=el("input"),secret=el("input");
+    app.placeholder="Existing non-trading App ID (-100)";app.autocomplete="off";
+    secret.placeholder="Existing App Secret";secret.type="password";secret.autocomplete="off";
+    fields.append(app,secret);
     const login=el("button","Authorize FYERS"),close=el("button","Close"),msg=el("p","");
-    close.onclick=()=>dialog.close();
-    dialog.append(title,note,redirect,app,secret,login,close,msg);document.body.append(dialog);
-    connect.onclick=()=>{msg.textContent="";app.value="";secret.value="";dialog.showModal();};
+    const test=el("button","Test connection");
+    const link=el("a","Open FYERS login ↗");link.target="_blank";link.rel="noopener noreferrer";link.hidden=true;
+    const returned=el("input");returned.type="password";returned.autocomplete="off";returned.placeholder="Paste full FYERS redirect URL";
+    returned.hidden=true;
+    const finish=el("button","Connect FYERS");finish.hidden=true;
+    close.onclick=()=>{secret.value="";returned.value="";dialog.close();};
+    dialog.append(title,note,redirect,fields,login,link,returned,finish,test,close,msg);document.body.append(dialog);
+    // The existing CSS declares display:block for inputs, so use inline
+    // display on the optional redirect field as well as the hidden flag.
+    const showReturn=v=>{returned.hidden=!v;returned.style.display=v?"block":"none";finish.hidden=!v;link.hidden=!v;};
+    connect.onclick=async()=>{
+      msg.textContent="Checking saved CCS login…";app.value="";secret.value="";returned.value="";showReturn(false);
+      fields.hidden=true;login.disabled=true;test.disabled=true;dialog.showModal();
+      try{
+        session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        fields.hidden=!!session.savedApp||!!session.connected;
+        login.hidden=!!session.connected;
+        test.disabled=!session.connected;
+        msg.textContent=session.connected?"Existing FYERS session found. Test connection to verify market-data access.":session.savedApp?"Saved CCS app found. Authorize using your existing FYERS login.":"No saved app found on this Windows account. Enter the existing app credentials locally once.";
+      }catch(_){msg.textContent="Unable to check local session.";}
+      finally{login.disabled=false;}
+    };
     login.onclick=async()=>{
-      login.disabled=true;msg.textContent="Preparing authorization…";
+      login.disabled=true;msg.textContent="Preparing authorization…";showReturn(false);
       try{
         session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
         const result=await post("/api/fyers/authorize",{app:app.value,secret:secret.value});
-        secret.value="";location.assign(result.url);
+        secret.value="";link.href=result.url;showReturn(true);
+        msg.textContent="Open FYERS login, complete authorization, then copy the full redirected address and paste it here.";
       }catch(e){secret.value="";msg.textContent=e.message;}
       finally{login.disabled=false;}
+    };
+    finish.onclick=async()=>{
+      finish.disabled=true;msg.textContent="Verifying FYERS market-data access…";
+      try{
+        await post("/api/fyers/finish",{url:returned.value});
+        returned.value="";showReturn(false);
+        session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        fields.hidden=true;login.hidden=true;test.disabled=false;
+        msg.textContent="FYERS connected · read-only quote verified. Close this window.";
+        tick();
+      }catch(e){returned.value="";msg.textContent=e.message+" · Start authorization again if needed.";}
+      finally{finish.disabled=false;}
+    };
+    test.onclick=async()=>{
+      test.disabled=true;msg.textContent="Testing a single TCS quote…";
+      try{
+        session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        const r=await post("/api/fyers/test",{});
+        msg.textContent="FYERS verified · TCS "+money(r.quote.price)+(r.marketOpen?" · regular session":" · last available quote (market closed)");
+      }catch(e){msg.textContent=e.message;session=null;login.hidden=false;}
+      finally{test.disabled=false;}
     };
     async function tick(){
       if(busy||!enabled||document.hidden)return;busy=true;

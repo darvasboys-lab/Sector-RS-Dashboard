@@ -15,7 +15,7 @@ import requests
 ROOT=Path(__file__).resolve().parent
 HOST="127.0.0.1"; PORT=8765
 ORIGIN=f"http://{HOST}:{PORT}"
-CALLBACK=ORIGIN+"/fyers/callback"
+CALLBACK="https://trade.fyers.in/api-login/redirect-uri/index.html"
 API="https://api-t1.fyers.in"
 CCS="CoveredCallBuilder.FYERS.DataOnly.v1"
 OWN="SectorRS.FYERS.DataOnly.v1"
@@ -155,17 +155,38 @@ def quotes(symbols):
         except SafeError as e:STATUS=str(e)
         return {"connected":identity(x)!=REJECTED,"status":STATUS,"quotes":{s:CACHE[s] for s in wanted if s in CACHE and 0<=quote_age(CACHE[s])<=MAX_AGE}}
 
+def saved_app():
+    for service in (CCS,OWN):
+        item=load(service,"app")
+        app=item.get("id","");secret=item.get("secret","")
+        if isinstance(app,str) and APP.fullmatch(app) and isinstance(secret,str) and 4<=len(secret)<=256:
+            return app,secret
+    return None
+
 def authorize(data):
     app=str(data.get("app","")).strip();secret=str(data.get("secret","")).strip()
     if not app and not secret:
-        stored=load(OWN,"app");app=stored.get("id","");secret=stored.get("secret","")
-    if not APP.fullmatch(app) or not 4<=len(secret)<=256:
-        raise SafeError("Enter your non-trading App ID ending -100 and App Secret.")
-    # Save only to the separate SectorRS vault; never change CCS credentials.
-    ring().set_password(OWN,"app",json.dumps({"v":1,"id":app,"secret":secret}))
+        stored=saved_app()
+        if not stored:raise SafeError("No saved FYERS app on this Windows user. Unlock CCS here or enter the existing app credentials locally once.")
+        app,secret=stored
+    else:
+        if not APP.fullmatch(app) or not 4<=len(secret)<=256:
+            raise SafeError("Enter your existing non-trading App ID ending -100 and App Secret.")
+        ring().set_password(OWN,"app",json.dumps({"v":1,"id":app,"secret":secret}))
     PENDING.clear()
     state=secrets.token_urlsafe(32);PENDING[state]=(app,secret,time.monotonic()+600)
     return API+"/api/v3/generate-authcode?"+urlencode({"client_id":app,"redirect_uri":CALLBACK,"response_type":"code","state":state})
+
+def finish_redirect(raw):
+    if not isinstance(raw,str) or len(raw)>8192:
+        raise SafeError("Paste the complete FYERS redirect URL from this login.")
+    try:
+        u=urlsplit(raw.strip());expected=urlsplit(CALLBACK)
+        if (u.scheme,u.netloc,u.path,u.fragment)!=(expected.scheme,expected.netloc,expected.path,""):
+            raise ValueError
+        query=parse_qs(u.query,max_num_fields=16)
+    except ValueError:raise SafeError("Use the registered FYERS-hosted redirect URL from the current login.") from None
+    callback(query)
 
 def callback(query):
     global REJECTED,ACTIVE
@@ -211,10 +232,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path=="/api/fyers/status":
                 if self.headers.get("Sec-Fetch-Site") not in (None,"same-origin","none"):return self.json(403,{"error":"Local access only"})
                 with LOCK:x,source=access()
-                return self.json(200,{"connected":bool(x),"source":source,"csrf":CSRF,"redirect":CALLBACK,"savedApp":bool(load(OWN,"app"))})
-            if u.path=="/fyers/callback":
-                with LOCK:callback(parse_qs(u.query,max_num_fields=16))
-                self.send_response(303);self.send_header("Location","/rs_leadership.html");self.send_header("Cache-Control","no-store");self.send_header("Referrer-Policy","no-referrer");self.end_headers();return
+                return self.json(200,{"connected":bool(x),"source":source,"csrf":CSRF,"redirect":CALLBACK,"savedApp":bool(saved_app())})
             file=static_path(u.path)
             if not file:return self.json(404,{"error":"Not found"})
             self.send(200,file.read_bytes(),"text/html; charset=utf-8" if file.suffix==".html" else "application/javascript; charset=utf-8")
@@ -235,6 +253,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/fyers/authorize":
                 with LOCK:url=authorize(data)
                 return self.json(200,{"url":url})
+            if self.path=="/api/fyers/finish":
+                with LOCK:finish_redirect(data.get("url"))
+                return self.json(200,{"connected":True,"verified":True})
+            if self.path=="/api/fyers/test":
+                with LOCK:
+                    x,source=access()
+                    if not x:raise SafeError("Authorize FYERS first.")
+                    q=fetch_batch(x,["TCS"]).get("TCS")
+                    if not q:raise SafeError("FYERS returned no TCS quote.")
+                    return self.json(200,{"source":source,"quote":q,"marketOpen":market_open()})
             self.json(404,{"error":"Not found"})
         except SafeError as e:self.json(400,{"error":str(e)})
         except Exception:self.json(500,{"error":"Local service error; no credentials logged."})
