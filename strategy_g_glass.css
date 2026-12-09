@@ -342,3 +342,15 @@ body[data-strategy-g-focus="true"] #strategyGPanel .sg-card .sg-action{min-heigh
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-fixed>.sg-gem-body{overflow:auto;scrollbar-width:thin}
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-layout-tools{gap:3px;padding-top:4px}
 @media(max-width:650px){body[data-strategy-g-focus="true"] #strategyGPanel .sg-name{font-size:23px}body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-metric strong{font-size:21px}body[data-strategy-g-focus="true"] #strategyGPanel .sg-price strong{font-size:16px}}
+
+/* A7: dated research performance in the sticky top bar. */
+body[data-strategy-g-focus="true"] .top-bar .tm-cagr{display:inline-flex;flex-direction:column;gap:3px;padding:5px 9px;border-radius:10px;border:1px solid #cfe3d8;background:linear-gradient(135deg,#ecf8f0e8,#ffffffc9);color:#40576a;text-decoration:none;white-space:normal;line-height:1.15;min-width:0;flex:0 1 auto;font-variant-numeric:tabular-nums}
+body[data-strategy-g-focus="true"] .tm-cagr-main{display:flex;align-items:baseline;gap:5px 8px;flex-wrap:wrap}
+body[data-strategy-g-focus="true"] .tm-cagr-label{font-size:10px;font-weight:650;color:#3e6655}
+body[data-strategy-g-focus="true"] .tm-cagr strong{font-size:20px;line-height:1;font-weight:780;letter-spacing:-.55px;color:#176c47}
+body[data-strategy-g-focus="true"] .tm-cagr-dd{font-size:10px;color:#9d4244;font-weight:650}
+body[data-strategy-g-focus="true"] .tm-cagr small{font-size:9px;color:#526b61}
+body[data-strategy-g-focus="true"] .tm-cagr:hover{border-color:#8bb69f}
+body[data-strategy-g-focus="true"] .tm-cagr:focus-visible{outline:2px solid #5a8c78;outline-offset:2px}
+body[data-strategy-g-focus="true"] #trinityMethodology{scroll-margin-top:120px}
+@media(max-width:700px){body[data-strategy-g-focus="true"] .top-bar .tm-cagr{flex-basis:100%;padding:7px 9px}}
