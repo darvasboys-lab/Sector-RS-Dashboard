@@ -88,13 +88,15 @@ const watchTracking=(()=>{
       const host=el('fwRows'),scroll=host.scrollTop;
       el('fwCount').textContent='('+rows.length+')';
       el('fwClear').disabled=symbols().length===0;
-      el('fwDate').textContent='Cached daily close · '+(prices.latest||'unavailable');
+      const hasLive=rows.some(r=>window.sectorFyers?.quote(r.symbol));
+      el('fwDate').textContent=hasLive?'FYERS quotes · cached fallback':'Cached daily close · '+(prices.latest||'unavailable');
       host.replaceChildren();
       if(!rows.length){const empty=document.createElement('div');empty.className='fw-empty';empty.textContent='Add eligible stocks to your watchlist.';host.append(empty);return;}
       for(const r of rows){
         const row=document.createElement('div');row.className='fw-row';row.tabIndex=0;row.setAttribute('role','group');row.setAttribute('aria-label',r.symbol+' quote and removal controls');
-        row.title=r.symbol+' · Latest cached quote; click to open watchlist charts';
-        for(const [value,color] of [[r.symbol,null],[Number.isFinite(r.price)?r.price.toFixed(2):'—',null],[pct(r.change),r.change===null?'#8b949e':r.change>0?'#4ade80':r.change<0?'#f85149':'#8b949e']]){
+        const live=window.sectorFyers?.quote(r.symbol),p=live?live.price:r.price,ch=live?live.changePct:r.change;
+        row.title=r.symbol+' · '+(live?'FYERS quote received '+live.receivedAt:'Latest cached quote')+'; click to open watchlist charts';
+        for(const [value,color] of [[r.symbol,null],[Number.isFinite(p)?p.toFixed(2):'—',live?'#92caff':null],[pct(ch),ch===null?'#8b949e':ch>0?'#4ade80':ch<0?'#f85149':'#8b949e']]){
           const span=document.createElement('span');span.textContent=value;if(color)span.style.color=color;row.append(span);
         }
         row.onclick=()=>document.dispatchEvent(new CustomEvent('sectorrs:open-watchlist-chart',{detail:{list:rows.map(x=>({symbol:x.symbol,rs:Number.isFinite(x.rs)?x.rs.toFixed(1):''})),symbol:r.symbol,date:prices.latest,trigger:row}}));
@@ -147,6 +149,7 @@ const watchTracking=(()=>{
     new MutationObserver(()=>decorateWatch()).observe(body,{childList:true});
     save.addEventListener('click',()=>{const list=new Set(symbols());let changed=false;for(const symbol of Object.keys(records)){if(!list.has(symbol)){delete records[symbol];changed=true;}}if(changed)persist();decorateWatch();decorateAll();drawDock();});
     decorateWatch();decorateAll();drawDock();
+    document.addEventListener('sectorrs:fyers-quotes',drawDock);
   }
   document.addEventListener('DOMContentLoaded',mount);
   return {change,priceIndex,dockRows};

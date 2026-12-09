@@ -1,0 +1,9 @@
+# SectorRS — FYERS live prices (Windows first)
+The existing file dashboard remains usable without FYERS. Strategy G decisions, history, charts, scans and backtesting continue to use Yahoo completed-session data. This is a read-only supplemental quote display, not streaming and not order execution.
+
+1. Open the updated offline HTML and use **Export browser settings** if you have existing holdings/watchlists. This saves selected localStorage settings, not broker credentials. Keep the JSON private.
+2. Run `Open FYERS SectorRS.cmd`. It installs keyring/requests, runs offline tests, then opens http://127.0.0.1:8765/rs_leadership.html. Keep the CMD window open.
+3. On the new address, import browser settings once. File and HTTP browser storage are separate. The original file's settings are not deleted.
+4. If CCS is already connected under the same Windows user, the bridge reads its valid token from Windows Credential Manager (read only). If it expires, renew in CCS. Alternatively use a separate FYERS non-trading app, register exactly http://127.0.0.1:8765/fyers/callback, then choose Connect FYERS. The separate app secret and token are stored in a separate Windows vault entry. Never change the CCS app redirect just for this dashboard.
+5. During normal weekday NSE hours, the bridge polls up to 100 visible symbols (top cards, watchlist, selected peers) every 15 seconds, maximum 50 per REST request and one request start per 4 seconds. Shared broker account quota still applies; a 429 causes a five-minute cooldown. Quotes received more than 45 seconds ago are hidden. Broker receipt time is not exchange tick time. Holidays can return previous quotes; no exchange holiday calendar is included. No automatic full-universe sweep or websocket in this first version.
+6. Local-only server; do not expose port 8765 publicly. Linux/cloud authorization and serving are not enabled. Stop with Ctrl+C.
