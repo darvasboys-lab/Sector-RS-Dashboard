@@ -130,12 +130,12 @@
         for(const v of [...new Set([...x.sectorFailures,...x.blockers])])ul.append(el("li",String(v)));
         d.append(ul);
       }
-      d.append(el("div","Strategy G uses the ranked list, not an extra setup trigger, fixed target or scanner stop. Entry is at next session close; exit follows a closing EMA20 break.","sg-meta"));
+      d.append(el("div","Trinity Momentum uses the ranked list, not an extra setup trigger, fixed target or scanner stop. Entry is at next session close; exit follows a closing EMA20 break.","sg-meta"));
       return d;
     }
     function methodCard(){
       const d=el("details",undefined,"sg-why sg-method");
-      d.append(el("summary","Strategy G · how stocks are selected"));
+      d.append(el("summary","Trinity Momentum · how stocks are selected"));
       const ul=el("ul");
       for(const line of [
         "Eligible NSE universe. RS ≥80; independent leaders require RS ≥90.",
@@ -143,7 +143,7 @@
         "Rank tier first: Ready → Early Plan → Watch → Emerging → Independent. Within a tier: priority, scanner quality score, RS, then symbol.",
         "Priority: sector & peer strength 30 points, RS 25, EMA20 persistence 25, trend stability 20. Macro adds or subtracts up to 5 points using available earlier data.",
         "Underlying scanner checks include pivots, proximity to 52-week highs, EMA structure and setup quality. Not every candidate passes strict entry confirmation.",
-        "Select first eligible distinct-sector stock for each open slot. Existing holdings retained until EMA20 exit. Market breadth is context only; not a Strategy G gate.",
+        "Select first eligible distinct-sector stock for each open slot. Existing holdings retained until EMA20 exit. Market breadth is context only; not a Trinity Momentum gate.",
         "After five consecutive realized net losses, new entries use half allocation for ten signal sessions including trigger. Existing positions are not resized.",
         "Historical research used retrospective eligibility and the same six-year period for alternative stock paths. These are ranking criteria, not guaranteed returns."
       ])ul.append(el("li",line));
@@ -195,7 +195,7 @@
       section.replaceChildren();
       const head=el("div",undefined,"sg-head");
       const heading=el("div",undefined,"sg-gems-heading");
-      heading.append(el("span","STRATEGY G · TOP 3","sg-eyebrow"),el("h2","Three Gems"));
+      heading.append(el("span","TRINITY MOMENTUM · TOP 3","sg-eyebrow"),el("h2","Three Gems"));
       head.append(heading);
       const count=state.slots.filter(Boolean).length;
       head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
@@ -330,7 +330,7 @@
         }
         grid.append(card);
       }
-      section.append(grid,methodCard(),el("div","Strategy G · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
+      section.append(grid,methodCard(),el("div","Trinity Momentum · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
       document.dispatchEvent(new Event("sectorrs:strategy-g-rendered"));
     }
     load();draw();
