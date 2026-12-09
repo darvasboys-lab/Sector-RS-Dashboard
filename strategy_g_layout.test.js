@@ -14,3 +14,15 @@ assert.deepEqual(sizeAt({w:4,h:400},-1000,3000,50,false),{w:3,h:1800});
 assert.deepEqual(normalize(JSON.parse(JSON.stringify(d))),d);
 assert.deepEqual(normalize({sizes:{gems:{w:8,h:500,mh:320}}}).sizes.gems,{w:8,h:500,mh:320});
 console.log("PASS: layout defaults, validation, reorder, resize bounds, mobile width preservation and saved-state roundtrip.");
+
+const {gemSize,gemResizeAt}=require("./strategy_g_layout.js");
+assert.deepEqual(d.gems,[gemSize(null),gemSize(null),gemSize(null)]);
+assert.deepEqual(gemResizeAt({}, {w:100/3,h:450},100,90,"x",1000,false),{w:43.3,h:null,mw:null,mh:null});
+assert.deepEqual(gemResizeAt({w:45,h:400}, {w:45,h:400},100,-80,"y",1000,false),{w:45,h:320,mw:null,mh:null});
+assert.deepEqual(gemResizeAt({w:45,h:400}, {w:45,h:400},100,90,"xy",1000,false),{w:55,h:490,mw:null,mh:null});
+assert.deepEqual(gemResizeAt({w:45,h:400}, {w:100,h:350},-100,100,"xy",400,true),{w:45,h:400,mw:75,mh:450});
+assert.deepEqual(gemResizeAt({}, {w:50,h:200},-900,9000,"xy",1000,false),{w:15,h:1400,mw:null,mh:null});
+const mixed=normalize({gems:[{w:27.5,h:360},{w:40,mh:300},{w:"bad",h:0}]});
+assert.deepEqual(mixed.gems,[{w:27.5,h:360,mw:null,mh:null},{w:40,h:null,mw:null,mh:300},{w:null,h:180,mw:null,mh:null}]);
+assert.deepEqual(normalize(JSON.parse(JSON.stringify(mixed))),mixed);
+console.log("PASS: independent Gem X/Y/XY resize, axis preservation, saved per-slot sizes and compact sizing.");
