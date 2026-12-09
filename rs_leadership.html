@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Relative-Strength Leadership (Weekly & Daily)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strategy G · Sector Strength</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; margin: 0; padding: 20px; }
   .top-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
@@ -111,10 +112,11 @@
 #stockBody td:nth-child(8),#stockBody ~ *[data-key="fb"],.grid th[data-key="fb"],#actionBar,.b-infer,#eligibilityBox,#top4TpBtn,#randomBtn,#emaToggleBtn,#secFbToggleBtn,#fbFilterBtn,#pbFilterBtn,#swFilterBtn,#tpFilterBtn,#r50FilterBtn,#dbFilterBtn,#dbDaysInput,#dbDaysInput+span,.dual-boxes>.mini-card:nth-child(2){display:none!important}
 .dual-boxes{grid-template-columns:minmax(0,1fr)!important}
 </style>
+<link rel="stylesheet" href="strategy_g_glass.css">
 </head>
 <body data-strategy-g-focus="true">
 <div class="top-bar">
-  <strong style="font-size:16px;">Strategy G · Sector Strength</strong>
+  <strong class="sg-brand"><span class="sg-brand-mark" aria-hidden="true">G</span><span>Strategy G <small>· Sector Strength</small></span></strong>
   <button id="modeBtn" class="mode-daily">Mode: DAILY</button>
   <button id="prevBtn">◀ 1D</button>
   <select id="dateSelect"></select>
@@ -126,6 +128,9 @@
   <button id="top4TpBtn" class="tp-active">Extract Top 4 Tight PB</button>
   <span id="hint" style="color:#8b949e; font-size:12px; margin-left:auto;"></span>
 </div>
+<main class="sg-workspace">
+<div id="sgTradeColumn" class="sg-column"></div>
+<div class="sg-column sg-market-column">
 <div class="breadth-bar" id="breadthBar"></div>
 <div class="action-bar" id="actionBar"></div>
 <div class="dual-boxes">
@@ -164,7 +169,8 @@
     </div>
   </div>
 </div>
-<div class="grid">
+</div>
+<div class="grid sg-sector-column">
   <div class="card">
     <h2>Average RS Rank by Sector</h2>
     <div class="sub">Switch between <strong>DAILY</strong> (last 2 yrs) and <strong>WEEKLY</strong> (2018–present) at the top.</div>
@@ -205,6 +211,7 @@
     </table>
   </div>
 </div>
+</main>
 <script src="rs_leadership_data.js"></script>
 <script src="eligibility_data.js"></script>
 <script src="stock_eligibility.js"></script>
@@ -342,7 +349,7 @@
           <div class="b-track"><div class="b-fill" style="width:${it.val}%;background:${barColor(it.val)}"></div></div>
         </div>`).join("")}
       </div>
-      <div class="b-legend"><span style="color:#65d928">━ 10 EMA</span><span style="color:#e0e0e0">━ 20 EMA</span><span style="color:#238b34">━ Darvas Top</span><span>NSE Indices · daily price index</span></div>
+      <div class="b-legend"><span class="sg-index-e10">━ 10 EMA</span><span class="sg-index-e20">━ 20 EMA</span><span class="sg-index-top">━ Darvas Top</span><span>NSE Indices · daily price index</span></div>
       <div class="b-infer">${sigs.join("")}<span style="color:#c9d1d9;margin-left:4px"><strong>Inference:</strong> ${infer}</span></div>`;
     return b;
   }
