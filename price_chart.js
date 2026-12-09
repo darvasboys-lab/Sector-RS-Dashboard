@@ -160,37 +160,63 @@ const priceChart=(()=>{
   }
   // Read only the existing lazy-loaded stock chart cache. Never use FYERS CMP
   // or a future replay bar as a completed close.
-  function miniRender(view,dates,date,expected){
+  function miniRender(view,dates,date,expected,version=2){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!expected)return "";
     const end=lowerBound(dates,date);
     if(end>=dates.length||dates[end]!==date)return "";
-    const read=(i,k)=>{const v=view.getFloat32((i*7+k)*4,true);return Number.isFinite(v)&&v>0?v:null;};
+    const read=(i,k)=>{if(i<0||i>=dates.length)return null;const v=view.getFloat32((i*7+k)*4,true);return Number.isFinite(v)&&v>0?v:null;};
     const match=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=Math.max(.005,Math.abs(b)*.000001);
-    // Packed chart data uses float32; permit rounding only, not a different
-    // adjusted price or EMA basis from the Gem's daily snapshot.
     if(!match(read(end,0),expected.close)||!match(read(end,4),expected.ema20))return "";
     const d=new Date(date+"T00:00:00Z"),day=d.getUTCDate();
     d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-1);
     d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));
     const start=lowerBound(dates,d.toISOString().slice(0,10));
     if(end-start<1)return "";
-    const points=[];for(let i=start;i<=end;i++)for(const k of [0,4]){const v=read(i,k);if(v!==null)points.push(v);}
-    if(points.length<4)return "";
+    const bars=[],points=[];
+    for(let i=start;i<=end;i++){
+      const close=read(i,0),high=read(i,1),low=read(i,2),ema=read(i,4);
+      if(close===null||high===null||low===null||high<close||close<low){bars.push(null);continue;}
+      // v1 field 6 is Darvas bottom, NOT an opening price.
+      const rawOpen=version===2?read(i,6):null;
+      const open=rawOpen!==null&&rawOpen>=low&&rawOpen<=high?rawOpen:null;
+      bars.push({i,close,high,low,open,ema});points.push(low,high);
+      if(ema!==null)points.push(ema);
+    }
+    if(!bars.at(-1)||bars.filter(Boolean).length<2)return "";
     const mn=Math.min(...points),mx=Math.max(...points),pad=Math.max((mx-mn)*.09,mx*.001,.001);
-    const lo=mn-pad,hi=mx+pad,W=300,H=70,L=4,R=4,T=4,B=12;
-    const x=i=>L+(W-L-R)*(i-start)/(end-start),y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
-    const f=v=>v.toFixed(2);
-    function path(k){let s="",active=false;for(let i=start;i<=end;i++){const v=read(i,k);if(v===null){active=false;continue;}s+=(active?"L":"M")+f(x(i))+","+f(y(v));active=true;}return s;}
+    const lo=mn-pad,hi=mx+pad,W=300,H=74,L=6,R=6,T=4,B=12;
+    const step=(W-L-R)/bars.length,bw=Math.max(1.5,Math.min(7,step*.66));
+    const x=i=>L+step*(i-start+.5),y=v=>T+(H-T-B)*(hi-v)/(hi-lo),f=v=>v.toFixed(2);
     const guides=[.2,.5,.8].map(q=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+f(T+(H-T-B)*q)+'" y2="'+f(T+(H-T-B)*q)+'" stroke="#e0e8ee" stroke-dasharray="2 4"/>').join("");
+    let candles="",emaPath="",active=false,candleCount=0,hlcCount=0;
+    for(const bar of bars){
+      if(!bar){active=false;continue;}
+      const {i,close,high,low,open,ema}=bar,xx=x(i),prev=read(i-1,0);
+      const color=prev===null?(open===null?"#718294":close>=open?"#2f8f74":"#d75a5a"):close>=prev?"#2f8f74":"#d75a5a";
+      const line=(x1,y1,x2,y2)=>'<line x1="'+f(x1)+'" y1="'+f(y1)+'" x2="'+f(x2)+'" y2="'+f(y2)+'" stroke="'+color+'" stroke-width=".9" vector-effect="non-scaling-stroke"/>';
+      if(open!==null){
+        candleCount++;
+        const top=y(Math.max(open,close)),bottom=y(Math.min(open,close));
+        const height=Math.max(.8,bottom-top),bodyY=top-(height-(bottom-top))/2;
+        const fill=close>=open?"#ffffff":color;
+        candles+='<g class="sg-mini-candle">'+line(xx,y(high),xx,top)+line(xx,bottom,xx,y(low))+'<rect x="'+f(xx-bw/2)+'" y="'+f(bodyY)+'" width="'+f(bw)+'" height="'+f(height)+'" fill="'+fill+'" stroke="'+color+'" stroke-width=".9" vector-effect="non-scaling-stroke"/></g>';
+      }else{
+        hlcCount++;
+        candles+='<g class="sg-mini-hlc">'+line(xx,y(high),xx,y(low))+line(xx,y(close),xx+bw/2,y(close))+'</g>';
+      }
+      if(ema===null)active=false;else{emaPath+=(active?"L":"M")+f(xx)+","+f(y(ema));active=true;}
+    }
     const label=s=>s.slice(8,10)+"/"+s.slice(5,7);
-    const svg='<svg viewBox="0 0 300 70" preserveAspectRatio="none" role="img" aria-label="One month of daily adjusted closing prices and EMA20 through '+date+'">'+guides+'<path class="sg-mini-ema" d="'+path(4)+'" fill="none" stroke="#c38b36" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><path class="sg-mini-close" d="'+path(0)+'" fill="none" stroke="#367fba" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><circle cx="'+f(x(end))+'" cy="'+f(y(read(end,0)))+'" r="2" fill="#367fba"/><circle cx="'+f(x(end))+'" cy="'+f(y(read(end,4)))+'" r="1.7" fill="#c38b36"/><text x="4" y="68" fill="#68798b" font-size="8">'+label(dates[start])+'</text><text x="296" y="68" text-anchor="end" fill="#68798b" font-size="8">'+label(date)+'</text></svg>';
-    return '<div class="sg-mini-legend"><span class="sg-mini-key-close">━ Close</span><span class="sg-mini-key-ema">━ EMA20</span><span class="sg-mini-period">1M · Daily</span></div>'+svg;
+    const info=candleCount+" hollow-style candles; "+hlcCount+" HLC bars (opening price unavailable)";
+    const name=hlcCount?(candleCount?"Candles / HLC":"HLC bars"):"Hollow candles";
+    const svg='<svg viewBox="0 0 300 74" preserveAspectRatio="none" role="img" aria-label="One month of daily adjusted prices and EMA20 through '+date+'"><title>'+info+'</title>'+guides+candles+'<path class="sg-mini-ema" d="'+emaPath+'" fill="none" stroke="#c38b36" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><text x="'+L+'" y="72" fill="#68798b" font-size="8">'+label(dates[start])+'</text><text x="'+(W-R)+'" y="72" text-anchor="end" fill="#68798b" font-size="8">'+label(date)+'</text></svg>';
+    return '<div class="sg-mini-legend"><span class="sg-mini-key-candle" title="'+info+'">▭ '+name+'</span><span class="sg-mini-key-ema">━ EMA20</span><span class="sg-mini-period">1M · Daily</span></div>'+svg;
   }
   async function mini(symbol,date,expected){
     const m=index();if(!m||!expected)return "";
     const cacheDate=window.RS_DATA?.price_meta?.latest_cache_date;
     if(cacheDate&&m.latest_cache_date!==cacheDate)return "";
-    return miniRender(await load(symbol,m),m.dates,date,expected);
+    return miniRender(await load(symbol,m),m.dates,date,expected,m.version);
   }
   return {chart,render,calendarStart,mini,miniRender};
 })();
