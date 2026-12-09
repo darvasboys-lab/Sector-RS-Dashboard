@@ -112,11 +112,15 @@
 #stockBody td:nth-child(8),#stockBody ~ *[data-key="fb"],.grid th[data-key="fb"],#actionBar,.b-infer,#eligibilityBox,#top4TpBtn,#randomBtn,#emaToggleBtn,#secFbToggleBtn,#fbFilterBtn,#pbFilterBtn,#swFilterBtn,#tpFilterBtn,#r50FilterBtn,#dbFilterBtn,#dbDaysInput,#dbDaysInput+span,.dual-boxes>.mini-card:nth-child(2){display:none!important}
 .dual-boxes{grid-template-columns:minmax(0,1fr)!important}
 </style>
-<link rel="stylesheet" href="strategy_g_glass.css?v=trinity-compact-a6">
+<link rel="stylesheet" href="strategy_g_glass.css?v=trinity-cagr-a7">
 </head>
 <body data-strategy-g-focus="true">
 <div class="top-bar">
   <strong class="sg-brand"><span class="sg-brand-mark" aria-hidden="true">T</span><span>Trinity Momentum <small>· Sector Strength</small></span></strong>
+  <a id="tmCagr" class="tm-cagr" href="#trinityMethodology" aria-label="Trinity Momentum historical backtest: 70.02 percent CAGR through 7 December 2026, maximum drawdown minus 27.82 percent. Read research assumptions." title="Historical backtest, 7 Dec 2020 – 7 Dec 2026. 0.5% round-trip trading costs, assumed 6% annual idle-cash yield; at 1% costs CAGR 60.03%, maximum drawdown −30.23%. Not a live portfolio return or guarantee.">
+    <span class="tm-cagr-main"><span class="tm-cagr-label">Backtest CAGR</span><strong>70.02%</strong><span class="tm-cagr-dd">DD −27.82%</span></span>
+    <small>Through 07 Dec 2026 · 0.5% costs</small>
+  </a>
   <button id="modeBtn" class="mode-daily">Mode: DAILY</button>
   <button id="prevBtn">◀ 1D</button>
   <select id="dateSelect"></select>
