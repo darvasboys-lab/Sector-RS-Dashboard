@@ -81,3 +81,6 @@ rotation_sector_count_research/
 # Local Strategy G panel feed
 strategy_g_panel_data.js
 strategy_g_panel_data.js.tmp
+
+# Standalone wick-reclaim research outputs
+ema20_wick_research/
