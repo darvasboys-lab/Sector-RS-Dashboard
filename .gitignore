@@ -84,3 +84,6 @@ strategy_g_panel_data.js.tmp
 
 # Standalone wick-reclaim research outputs
 ema20_wick_research/
+
+# Isolated wick sensitivity research
+ema20_wick_variants/
