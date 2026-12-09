@@ -275,7 +275,7 @@
           }
           prices.append(close,ema);
           const mini=el("div","Loading daily chart…","sg-mini-chart");
-          mini.title="One calendar month of adjusted daily close and EMA20, ending at the Gem's signal date. Not intraday FYERS data.";
+          mini.title="One calendar month of daily adjusted hollow candles and EMA20 through the Gem's signal date. Missing genuine opens use HLC bars. Not intraday FYERS data.";
           card.append(mini,prices);
           if(typeof priceChart!=="undefined"&&typeof priceChart.mini==="function"&&Number.isFinite(p?.close)&&Number.isFinite(p?.ema20)){
             priceChart.mini(r.symbol,data.date,p).then(html=>{
