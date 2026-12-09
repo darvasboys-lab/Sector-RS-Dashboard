@@ -35,8 +35,8 @@ MAX_AGE=45
 INDEX_SYMBOLS={"INDEX:NIFTY50":"NSE:NIFTY50-INDEX","INDEX:SMALLCAP100":"NSE:NIFTYSMLCAP100-INDEX"}
 INDEX_KEYS={v:k for k,v in INDEX_SYMBOLS.items()}
 CLOSED_ATTEMPT=0.0
-STATIC=set(re.findall(r'<script src="([^"]+)"', (ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig")))
-STATIC.add("rs_leadership.html")
+STATIC={urlsplit(name).path for name in re.findall(r'<script src="([^"]+)"', (ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
+STATIC.update({"rs_leadership.html","strategy_g_glass.css"})
 
 class SafeError(Exception):pass
 
@@ -265,7 +265,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200,{"connected":bool(x),"source":source,"csrf":CSRF,"redirect":CALLBACK,"savedApp":bool(saved_app())})
             file=static_path(u.path)
             if not file:return self.json(404,{"error":"Not found"})
-            self.send(200,file.read_bytes(),"text/html; charset=utf-8" if file.suffix==".html" else "application/javascript; charset=utf-8")
+            ctype={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8"}.get(file.suffix,"application/javascript; charset=utf-8")
+            self.send(200,file.read_bytes(),ctype)
         except SafeError as e:self.json(400,{"error":str(e)})
         except Exception:self.json(500,{"error":"Local service error; retry from dashboard."})
     def do_POST(self):
