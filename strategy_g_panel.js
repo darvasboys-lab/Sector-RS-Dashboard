@@ -63,18 +63,91 @@
     if(broken)return {label:"SELL",note:"EMA20 break "+(held.sellSignal||p.lastBreak),tone:"sell"};
     return {label:"HOLD",note:"No EMA20 close break since purchase",tone:"hold"};
   }
+  function explanation(r){
+    const q=r?.reason;
+    if(!q||!q.parts)return null;
+    const n=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):"—";
+    const pct=x=>Number.isFinite(x)?(x>0?"+":"")+x.toFixed(2)+"%":"—";
+    const cr=q.cleanRunner||{},sc=q.sectorChecks||{};
+    const state=r.state==="ready"?"Ready · strict scanner confirmation":
+      r.state==="emerging"&&r.earlyPlan?"Early plan · emerging sector":
+      r.state==="watch"?"Watch · sector confirmed, strict setup not ready":
+      r.state==="emerging"?"Emerging · sector not fully confirmed":
+      "Independent · exceptional stock RS, sector not confirmed";
+    const lines=[
+      ["Relative strength",n(r.rs)+" / 100 · minimum "+(r.state==="independent"?"90":"80")],
+      ["Sector participation",Number.isFinite(q.moved)&&Number.isFinite(q.peers)?q.moved+"/"+q.peers+" peers gained ≥3% over prior 5 sessions and were above EMA20":"Unavailable"],
+      ["Sector confirmation",q.sectorConfirmed===true?"Confirmed":q.sectorConfirmed===false?"Not fully confirmed":"Unavailable"],
+      ["Peer strength",n(q.sectorRS)+" RS · "+n(q.health)+"% above EMA20"],
+      ["5-session returns","Stock "+pct(q.stock5)+" · sector "+pct(q.sector5)],
+      ["EMA respect",n(q.held20,0)+"/20 closes above or at EMA20 · "+n(q.held10,0)+"/20 at or above EMA10"],
+      ["Distance from EMA20",pct(q.distance)],
+      ["Historical EMA20 trend",Number.isFinite(cr.days)&&Number.isFinite(cr.held)?n(cr.held,0)+"/"+n(cr.days,0)+" closes above EMA20":"Unavailable"],
+      ["Historical exit frequency",Number.isFinite(cr.rate)?n(cr.rate)+" annualized exits per 252 held sessions":"Unavailable"],
+      ["52-week high",n(q.offHigh,2)+"% below high"],
+      ["Pivot strength","Monthly R1 "+pct(q.vsMonth)+" · yearly R1 "+pct(q.vsYear)],
+      ["Scanner setup",q.entryType||"Unavailable"]
+    ];
+    return {state,lines,parts:[["Sector & peers",q.parts.peers,30],["Relative strength",q.parts.rs,25],["EMA20 persistence",q.parts.respect,25],["Trend stability",q.parts.stability,20],["Macro adjustment",q.parts.macro,null]],blockers:Array.isArray(q.blockers)?q.blockers:[],sectorFailures:Array.isArray(sc.failures)?sc.failures:[],rank:r.rank,score:r.priority};
+  }
   function mount(){
     const bar=document.querySelector(".top-bar");if(!bar)return;
     const section=document.createElement("section");section.id="strategyGPanel";section.className="card";
     const style=document.createElement("style");
     style.textContent="#strategyGPanel{margin:0 0 14px;padding:14px 16px;border:1px solid #303d50;border-radius:14px;background:linear-gradient(145deg,#151f30,#101721 65%);box-shadow:0 5px 18px #0003;color:#e6edf3}\n#strategyGPanel .sg-head{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px}\n#strategyGPanel .sg-head h2{margin:0;font-size:15px;letter-spacing:.055em;color:#f0f5ff;font-weight:800}\n#strategyGPanel .sg-head .sg-meta{font-size:11px;font-weight:600}\n#strategyGPanel .sg-head .sg-meta:last-child{margin-left:auto}\n#strategyGPanel .sg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}\n#strategyGPanel .sg-card{position:relative;isolation:isolate;background:linear-gradient(155deg,#1b2839,#101824 82%);border:1px solid #354359;border-radius:11px;padding:13px;min-width:0;display:flex;flex-direction:column;gap:7px;box-shadow:0 3px 10px #0002;transition:border-color .15s}\n#strategyGPanel .sg-card:hover{border-color:#637c9a}\n#strategyGPanel .sg-card:has(.sg-hold){border-color:#28583e}\n#strategyGPanel .sg-card:has(.sg-sell){border-color:#81414a}\n#strategyGPanel .sg-card:has(.sg-buy){border-color:#365d8b}\n#strategyGPanel .sg-name{font-size:clamp(15px,2.2vw,24px);line-height:1.1;font-weight:800;overflow-wrap:anywhere;color:#f2f6fd;letter-spacing:-.025em}\n#strategyGPanel .sg-top{display:flex;gap:5px;align-items:center;justify-content:space-between;flex-wrap:wrap}\n#strategyGPanel .sg-top>.sg-meta{border:1px solid #43526a;border-radius:6px;background:#263448;color:#d9e5f8;padding:4px 7px;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}\n#strategyGPanel .sg-meta{color:#a6b3c5;font-size:11px;line-height:1.35;overflow-wrap:anywhere}\n#strategyGPanel .sg-price{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:8px 0;margin-top:2px;border-top:1px solid #ffffff12;border-bottom:1px solid #ffffff12;font-variant-numeric:tabular-nums}\n#strategyGPanel .sg-price>span{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:700;color:#e8eff9;overflow-wrap:anywhere}\n#strategyGPanel .sg-price .sg-meta{font-size:10px;font-weight:500;color:#a6b3c5}\n#strategyGPanel .sg-status{text-align:center;border-radius:7px;padding:8px 4px;font-size:14px;font-weight:800;letter-spacing:.07em;margin-top:auto;border:1px solid transparent}\n#strategyGPanel .sg-hold{background:#163c29;color:#86efac;border-color:#2b6342}\n#strategyGPanel .sg-sell{background:#482228;color:#ff9e9e;border-color:#88404b}\n#strategyGPanel .sg-buy{background:#193b60;color:#9bcaff;border-color:#315c8a}\n#strategyGPanel .sg-muted{background:#273344;color:#b4c0d0;border-color:#3a485c}\n#strategyGPanel .sg-action{width:100%;padding:8px 4px;font-weight:700;background:#ffffff0b;border:1px solid #44546a;border-radius:7px;color:#dce7f5;min-height:33px;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}\n#strategyGPanel .sg-action:hover:not(:disabled){background:#ffffff17;border-color:#7695b9}\n#strategyGPanel .sg-action:disabled{opacity:.45;cursor:not-allowed}\n#strategyGPanel .sg-note{font-size:10px;color:#9eabbc;margin-top:9px;line-height:1.45}\n#strategyGPanel .sg-warning{color:#f5ce71;background:#6d501b30;border:1px solid #80642b;border-radius:6px;padding:7px;margin-bottom:9px}\n#strategyGPanel .sg-status+div{font-size:10px;min-height:2.7em}\n@media(max-width:660px){#strategyGPanel{padding:8px}#strategyGPanel .sg-head{gap:4px 8px;margin-bottom:8px}#strategyGPanel .sg-head h2{font-size:12px}#strategyGPanel .sg-head .sg-meta{font-size:9px}#strategyGPanel .sg-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#strategyGPanel .sg-card{padding:7px 5px;gap:5px;border-radius:8px}#strategyGPanel .sg-name{font-size:clamp(10px,3vw,15px)}#strategyGPanel .sg-top>.sg-meta{font-size:9px;padding:2px 4px}#strategyGPanel .sg-meta{font-size:9px}#strategyGPanel .sg-price{grid-template-columns:1fr;gap:5px;padding:5px 0}#strategyGPanel .sg-price>span{font-size:10px;gap:1px}#strategyGPanel .sg-price .sg-meta{font-size:9px}#strategyGPanel .sg-status{font-size:10px;padding:6px 2px;overflow-wrap:anywhere;letter-spacing:.03em}#strategyGPanel .sg-status+div{font-size:9px}#strategyGPanel .sg-action{font-size:9px;padding:5px 2px;min-width:0;min-height:30px}#strategyGPanel .sg-note{font-size:9px}}\n/* Frosted glass only; original layout and trade controls remain unchanged. */\n#strategyGPanel{background:radial-gradient(ellipse at 12% 0%,#35557740,transparent 65%),radial-gradient(ellipse at 95% 100%,#476b9030,transparent 65%),linear-gradient(145deg,#24364b88,#111b2bd9);border-color:#c2ddff30;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:0 8px 28px #0003,inset 0 1px 0 #ffffff18}\n#strategyGPanel .sg-card{background:linear-gradient(150deg,#dbeaff19,#a8c6ee08 70%),#15223555;border-color:#d5e5ff28;backdrop-filter:blur(14px) saturate(145%);-webkit-backdrop-filter:blur(14px) saturate(145%);box-shadow:0 5px 16px #0002,inset 0 1px 0 #ffffff16}\n#strategyGPanel .sg-top>.sg-meta{background:#c0d9ff13;border-color:#d5e5ff25}\n#strategyGPanel .sg-action{background:#dbeaff0d;border-color:#dbeaff2b}\n#strategyGPanel .sg-action:hover:not(:disabled){background:#dbeaff1c}\n\n#strategyGPanel .sg-clickable{cursor:pointer}#strategyGPanel .sg-name.sg-link{color:inherit;text-decoration:none}#strategyGPanel .sg-name.sg-link:hover{text-decoration:underline;text-underline-offset:3px}#strategyGPanel .sg-link:focus-visible{outline:2px solid #91caff;outline-offset:3px;border-radius:3px}#strategyGPanel .sg-navhint{font-size:10px;color:#a9c7e8}#stockBody tr.sg-selected-peer>td{background:#1e426140;box-shadow:inset 0 1px #78b7f36b,inset 0 -1px #78b7f36b}#stockBody tr.sg-selected-peer>td:first-child{box-shadow:inset 3px 0 #78b7f3,inset 0 1px #78b7f36b,inset 0 -1px #78b7f36b}\n #strategyGPanel .sg-price .sg-change{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.25;white-space:normal}#strategyGPanel .sg-price .sg-change-up{color:#86efac}#strategyGPanel .sg-price .sg-change-down{color:#ff9e9e}#strategyGPanel .sg-price .sg-change-flat{color:#a6b3c5}@media(max-width:660px){#strategyGPanel .sg-price .sg-change{font-size:10px}}";
     style.textContent+="\n#strategyGPanel .sg-risk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 11px;margin:0 0 12px;border:1px solid #4d6279;border-radius:8px;background:#1d3048;font-size:12px}#strategyGPanel .sg-risk small{flex-basis:100%}#strategyGPanel .sg-risk button{width:auto}";
+    style.textContent+="\n#strategyGPanel .sg-why{border:1px solid #ffffff20;border-radius:7px;padding:7px 8px;font-size:11px;background:#111b2b44;line-height:1.45}#strategyGPanel .sg-why summary{cursor:pointer;color:#b5d6fc;font-weight:750;list-style-position:inside}#strategyGPanel .sg-why dl{margin:8px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:5px 8px}#strategyGPanel .sg-why dt{color:#a6b3c5}#strategyGPanel .sg-why dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#strategyGPanel .sg-why ul{padding-left:17px;margin:5px 0 7px}#strategyGPanel .sg-method{margin:10px 0 0}#strategyGPanel .sg-warn-text{color:#f5ce71}#strategyGPanel .sg-why .sg-score-row{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;margin:4px 0}#strategyGPanel .sg-why .sg-score-track{grid-column:1/-1;height:4px;background:#ffffff14;border-radius:4px;overflow:hidden}#strategyGPanel .sg-why .sg-score-fill{height:100%;background:#80b4ed} @media(max-width:660px){#strategyGPanel .sg-why{font-size:9px;padding:5px}#strategyGPanel .sg-why dl{grid-template-columns:1fr;gap:2px}#strategyGPanel .sg-why dd{margin-bottom:4px}}";
     document.head.append(style);
     // Keep fixed above reorderable boxes, never participate in Box Order.
     bar.before(section);
     const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
     const button=(txt,action,disabled=false)=>{const b=el("button",txt,"sg-action");b.type="button";b.disabled=disabled;b.onclick=action;return b;};
     const money=v=>Number.isFinite(v)?"₹"+v.toFixed(2):"—";
+    function whyCard(r,data,usable){
+      const d=el("details",undefined,"sg-why");
+      d.append(el("summary","Why this stock?"));
+      const x=explanation(r);
+      if(!x){d.append(el("div","Ranking evidence unavailable in this saved feed. Refresh the dashboard; no reasons have been inferred.","sg-meta"));return d;}
+      d.append(el("div",x.state+" · rank #"+x.rank+" before slot/sector exclusions","sg-meta"));
+      if(!usable)d.append(el("div","Historical preview / saved snapshot · "+(data.date||"—")+" · not verified for trading","sg-warn-text"));
+      const dl=el("dl");
+      for(const [k,v] of x.lines)dl.append(el("dt",k),el("dd",v));
+      d.append(dl,el("strong","Priority "+Number(x.score).toFixed(1)+" / 100"));
+      for(const [label,v,max] of x.parts){
+        const row=el("div",undefined,"sg-score-row");
+        row.append(el("span",label),el("strong",Number.isFinite(v)?(max===null?(v>0?"+":"")+v.toFixed(2):v.toFixed(2)+" / "+max):"—"));
+        if(max!==null&&Number.isFinite(v)){
+          const track=el("div",undefined,"sg-score-track"),fill=el("div",undefined,"sg-score-fill");
+          fill.style.width=Math.max(0,Math.min(100,v/max*100))+"%";track.append(fill);row.append(track);
+        }
+        d.append(row);
+      }
+      d.append(el("div","Priority is clamped to 0–100, not a probability of profit. Unavailable factor inputs may receive neutral points.","sg-meta"));
+      if(x.blockers.length||x.sectorFailures.length){
+        d.append(el("strong","What is not confirmed","sg-warn-text"));
+        const ul=el("ul");
+        for(const v of [...new Set([...x.sectorFailures,...x.blockers])])ul.append(el("li",String(v)));
+        d.append(ul);
+      }
+      d.append(el("div","Strategy G uses the ranked list, not an extra setup trigger, fixed target or scanner stop. Entry is at next session close; exit follows a closing EMA20 break.","sg-meta"));
+      return d;
+    }
+    function methodCard(){
+      const d=el("details",undefined,"sg-why sg-method");
+      d.append(el("summary","Strategy G · how stocks are selected"));
+      const ul=el("ul");
+      for(const line of [
+        "Eligible NSE universe. RS ≥80; independent leaders require RS ≥90.",
+        "Ready and Watch: confirmed sector and at least two moving peers. Emerging: at least two moving peers but sector not confirmed. Independent: exceptional RS without sector confirmation; mover minimum waived.",
+        "Rank tier first: Ready → Early Plan → Watch → Emerging → Independent. Within a tier: priority, scanner quality score, RS, then symbol.",
+        "Priority: sector & peer strength 30 points, RS 25, EMA20 persistence 25, trend stability 20. Macro adds or subtracts up to 5 points using available earlier data.",
+        "Underlying scanner checks include pivots, proximity to 52-week highs, EMA structure and setup quality. Not every candidate passes strict entry confirmation.",
+        "Select first eligible distinct-sector stock for each open slot. Existing holdings retained until EMA20 exit. Market breadth is context only; not a Strategy G gate.",
+        "After five consecutive realized net losses, new entries use half allocation for ten signal sessions including trigger. Existing positions are not resized.",
+        "Historical research used retrospective eligibility and the same six-year period for alternative stock paths. These are ranking criteria, not guaranteed returns."
+      ])ul.append(el("li",line));
+      d.append(ul);return d;
+    }
     // Navigate the existing sector workspace, not a duplicate peer table.
     // Use the card's completed session when present, otherwise latest daily.
     function openPeers(r,session){
@@ -124,8 +197,8 @@
       head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
       section.append(head);
       const riskbox=el("div",undefined,"sg-risk");
-      const riskText=!risk.known?"SIZING UNKNOWN · "+risk.reason:
-        (risk.remaining>0?"HALF SIZE · 16.67% / new stock · "+risk.remaining+" signal sessions remaining (including "+data.date+")":"NORMAL SIZE · 33.33% / new stock")+" · Loss streak "+risk.streak+"/5"+(risk.trigger?" · Last trigger "+risk.trigger:"");
+      const riskText=(!usable?"PREVIEW ONLY · ":"")+(!risk.known?"SIZING UNKNOWN · "+risk.reason:
+        (risk.remaining>0?"HALF SIZE · 16.67% / new stock · "+risk.remaining+" signal sessions remaining (including "+data.date+")":"NORMAL SIZE · 33.33% / new stock")+" · Loss streak "+risk.streak+"/5"+(risk.trigger?" · Last trigger "+risk.trigger:""));
       riskbox.append(el("strong",riskText),el("small","Existing holdings and EMA20 exits unchanged. Sizing is based on confirmed net P&L, at completed-session close.","sg-meta"));
       if(!state.riskBase&&state.sold.length){
         riskbox.append(button("Initialize actual loss history",()=>{
@@ -221,6 +294,7 @@
           if(usable&&risk.known)card.append(el("div",risk.remaining>0?"BUY / HALF SIZE":"BUY / NOT HELD","sg-status sg-buy"));else if(usable)card.append(el("div","WAIT / SIZING","sg-status sg-muted"));
           card.append(el("div",kind+" · RS "+Number(r.rs).toFixed(1)+" · priority "+Number(r.priority).toFixed(1),"sg-meta"));
           if(usable)card.append(el("div","Entry: next trading session close · no extra trigger","sg-meta"));
+          card.append(whyCard(r,data,usable));
           card.append(button("Bought? · Confirm purchase",()=>{
             const date=window.prompt("Actual purchase date for "+r.symbol+" (YYYY-MM-DD). Only confirm after purchase.",todayISO());
             if(date===null)return;
@@ -237,11 +311,11 @@
         }
         grid.append(card);
       }
-      section.append(grid,el("div","Strategy G · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
+      section.append(grid,methodCard(),el("div","Strategy G · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
     }
     load();draw();
     window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor};}
+  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor,explanation};}
   else document.addEventListener("DOMContentLoaded",mount);
 })();
