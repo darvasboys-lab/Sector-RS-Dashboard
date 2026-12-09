@@ -354,3 +354,14 @@ body[data-strategy-g-focus="true"] .tm-cagr:hover{border-color:#8bb69f}
 body[data-strategy-g-focus="true"] .tm-cagr:focus-visible{outline:2px solid #5a8c78;outline-offset:2px}
 body[data-strategy-g-focus="true"] #trinityMethodology{scroll-margin-top:120px}
 @media(max-width:700px){body[data-strategy-g-focus="true"] .top-bar .tm-cagr{flex-basis:100%;padding:7px 9px}}
+
+/* A8 · portfolio equity index in the market context panel */
+body[data-strategy-g-focus="true"] .breadth-bar .tm-equity-card{grid-column:1/-1;background:linear-gradient(125deg,#f0faf5c9,#ffffffad);border-color:#d3e7de;padding:9px 10px}
+body[data-strategy-g-focus="true"] .tm-equity-card .b-index-name{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:750}
+body[data-strategy-g-focus="true"] .tm-equity-card .tm-eq-badge{font-size:8px;color:#426e61;background:#e3f1e9;border-radius:10px;padding:2px 5px}
+body[data-strategy-g-focus="true"] .tm-equity-card .b-index-quote strong{color:#216e56;font-size:19px}
+body[data-strategy-g-focus="true"] .tm-eq-up{color:#18734f}body[data-strategy-g-focus="true"] .tm-eq-down{color:#b54747}
+body[data-strategy-g-focus="true"] .tm-eq-ranges{display:flex;gap:4px;justify-content:flex-end}
+body[data-strategy-g-focus="true"] .tm-eq-ranges button{padding:2px 6px;font-size:9px;border-radius:6px}
+body[data-strategy-g-focus="true"] .tm-eq-ranges button[aria-pressed="true"]{background:#dff2e8;color:#216e56;border-color:#a9d4c0}
+body[data-strategy-g-focus="true"] .tm-equity-card svg{background:#f9fdfb;border-color:#deebe4;width:100%;max-height:132px}
