@@ -1,0 +1,15 @@
+const assert=require("node:assert/strict");
+const {normalize,move,sizeAt}=require("./strategy_g_layout.js");
+const d=normalize(null);
+assert.deepEqual(d.order,["gems","breadth","holding","ranking","stocks"]);
+assert.equal(d.sizes.gems.w,12);
+assert.deepEqual(normalize({order:["stocks","bad","stocks"],sizes:{gems:{w:99,h:-2},breadth:{w:"4",h:null}}}).order,["stocks","gems","breadth","holding","ranking"]);
+assert.deepEqual(normalize({sizes:{gems:{w:99,h:-2}}}).sizes.gems,{w:12,h:200});
+assert.deepEqual(move(d.order,"gems","ranking"),["breadth","holding","ranking","gems","stocks"]);
+assert.deepEqual(move(d.order,"stocks","gems"),["stocks","gems","breadth","holding","ranking"]);
+assert.deepEqual(move(d.order,"bad","gems"),d.order);
+assert.deepEqual(sizeAt({w:4,h:400},100,50,50,false),{w:6,h:450});
+assert.deepEqual(sizeAt({w:4,h:400},100,-500,50,true),{w:4,h:200});
+assert.deepEqual(sizeAt({w:4,h:400},-1000,3000,50,false),{w:3,h:1800});
+assert.deepEqual(normalize(JSON.parse(JSON.stringify(d))),d);
+console.log("PASS: layout defaults, validation, reorder, resize bounds, mobile width preservation and saved-state roundtrip.");
