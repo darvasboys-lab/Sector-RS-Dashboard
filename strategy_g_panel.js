@@ -274,7 +274,16 @@
             ema.append(el("small",(distance>0?"+":"")+distance.toFixed(2)+"% vs EMA20","sg-change sg-change-"+(distance>0?"up":distance<0?"down":"flat")));
           }
           prices.append(close,ema);
-          card.append(prices);
+          const mini=el("div","Loading daily chart…","sg-mini-chart");
+          mini.title="One calendar month of adjusted daily close and EMA20, ending at the Gem's signal date. Not intraday FYERS data.";
+          card.append(mini,prices);
+          if(typeof priceChart!=="undefined"&&typeof priceChart.mini==="function"&&Number.isFinite(p?.close)&&Number.isFinite(p?.ema20)){
+            priceChart.mini(r.symbol,data.date,p).then(html=>{
+              if(!mini.isConnected)return;
+              if(html){mini.innerHTML=html;mini.classList.add("sg-mini-ready");}
+              else mini.textContent="Daily chart unavailable / not aligned";
+            }).catch(()=>{if(mini.isConnected)mini.textContent="Local chart cache unavailable";});
+          }else mini.textContent="Daily chart unavailable";
         }
         if(held){
           const sig=signal(held,data,usable);
