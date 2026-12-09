@@ -399,3 +399,37 @@ body[data-strategy-g-focus="true"] .top-bar .tm-emerging-chip{display:flex;gap:4
 body[data-strategy-g-focus="true"] .tm-emerging-chip strong{font-weight:800;color:#16734b;white-space:nowrap}
 body[data-strategy-g-focus="true"] .tm-header-muted{font-size:10px;color:#68798b}
 @media(max-width:700px){body[data-strategy-g-focus="true"] .top-bar .tm-emerging{flex-basis:100%}body[data-strategy-g-focus="true"] .top-bar .tm-nifty{flex:1 1 160px}}
+
+/* A13: individual top-bar layout wrappers, original controls stay live. */
+body[data-strategy-g-focus="true"] .top-bar.tm-top-customized{align-items:center;gap:6px;max-width:100%;box-sizing:border-box}
+body[data-strategy-g-focus="true"] .tm-top-item{display:flex;flex-direction:column;min-width:0;max-width:100%;box-sizing:border-box;flex:0 1 auto;gap:3px}
+body[data-strategy-g-focus="true"] .tm-top-item.tm-top-width{width:var(--tm-top-w);flex:0 1 var(--tm-top-w);max-width:100%}
+body[data-strategy-g-focus="true"] .tm-top-content{min-width:0;max-width:100%;box-sizing:border-box}
+body[data-strategy-g-focus="true"] .tm-top-content.tm-top-height{height:var(--tm-top-h);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+body[data-strategy-g-focus="true"] .tm-top-zoom{display:flex;align-items:center;min-width:0;box-sizing:border-box}
+body[data-strategy-g-focus="true"] .tm-top-width .tm-top-zoom>*{flex:1 1 auto;min-width:0;max-width:100%;box-sizing:border-box}
+body[data-strategy-g-focus="true"] .tm-top-item .tm-top-zoom>#hint{margin-left:0!important;white-space:normal;overflow-wrap:anywhere}
+body[data-strategy-g-focus="true"] .tm-top-item .tm-top-zoom>.sg-brand{margin-right:0;white-space:normal}
+body[data-strategy-g-focus="true"] .tm-top-item .tm-top-zoom>.sg-brand>.sg-brand-mark{flex-shrink:0}
+body[data-strategy-g-focus="true"] .tm-top-item .tm-top-zoom>button{white-space:normal;line-height:1.2}
+body[data-strategy-g-focus="true"] .tm-top-item .tm-top-zoom>#fyToolbar{flex-wrap:wrap;min-width:0}
+body[data-strategy-g-focus="true"] .tm-top-item .tm-top-zoom>.tm-nifty .tm-nifty-values{flex-wrap:wrap;gap:3px 6px;white-space:normal}
+body[data-strategy-g-focus="true"] .tm-top-customizer{order:90;display:flex;gap:4px;align-items:center;flex-wrap:wrap;min-width:0}
+body[data-strategy-g-focus="true"] .top-bar.tm-top-customized>.sg-layout-tools{order:89}
+body[data-strategy-g-focus="true"] .tm-top-customizer button{font-size:10px;padding:4px 7px;border-radius:8px}
+body[data-strategy-g-focus="true"] .tm-top-customizer button[aria-pressed="true"]{background:#e5edfd;color:#31578a;border-color:#b8cceb}
+body[data-strategy-g-focus="true"] .tm-top-customizer [hidden],body[data-strategy-g-focus="true"] .tm-top-edit[hidden]{display:none!important}
+body[data-strategy-g-focus="true"] .tm-top-notice{font-size:10px;color:var(--muted)}
+body[data-strategy-g-focus="true"] .top-bar.tm-top-editing{position:relative;align-items:flex-start}
+body[data-strategy-g-focus="true"] .tm-top-editing .tm-top-item{outline:1px dashed #96aac7;outline-offset:2px;border-radius:10px;min-width:74px}
+body[data-strategy-g-focus="true"] .tm-top-edit{display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:4px;background:#edf3fc;border-radius:7px;min-width:0}
+body[data-strategy-g-focus="true"] .tm-top-edit button{font-size:10px;line-height:1.15;padding:3px 5px;min-height:23px;min-width:22px;border-radius:5px;border:1px solid #b8cbe3;background:#f8fbff;color:#365b87;white-space:normal}
+body[data-strategy-g-focus="true"] .tm-top-edit .tm-top-drag{flex:1 1 100%;text-align:left;cursor:grab;touch-action:none}
+body[data-strategy-g-focus="true"] .tm-top-dim{flex:1 1 100%;font-size:9px;color:#60758b}
+body[data-strategy-g-focus="true"] .tm-top-handle{touch-action:none}
+body[data-strategy-g-focus="true"] .tm-top-handle-x{cursor:ew-resize}
+body[data-strategy-g-focus="true"] .tm-top-handle-y{cursor:ns-resize}
+body[data-strategy-g-focus="true"] .tm-top-handle-xy{cursor:nwse-resize}
+body[data-strategy-g-focus="true"] .tm-top-editing .tm-top-item.tm-top-drop{outline:2px solid #5086ca}
+body[data-strategy-g-focus="true"] .tm-top-editing .tm-top-item.tm-top-dragging{outline:2px solid #7896bd}
+@media(max-width:700px){body[data-strategy-g-focus="true"] .tm-top-item:not(.tm-top-width)[data-tm-top-id="brand"],body[data-strategy-g-focus="true"] .tm-top-item:not(.tm-top-width)[data-tm-top-id="emerging"]{flex-basis:100%}body[data-strategy-g-focus="true"] .tm-top-customizer{flex-basis:100%}}
