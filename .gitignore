@@ -99,3 +99,6 @@ g_riders_combined_research/
 
 # Local monthly Strategy G snapshots
 strategy_g_monthly_snapshots/
+
+# Local sector entry protection research
+strategy_g_sector_protection/
