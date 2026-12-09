@@ -265,3 +265,6 @@ body[data-strategy-g-focus="true"] .sg-layout-tools [hidden],body[data-strategy-
 body[data-strategy-g-focus="true"] .sg-layout-panel[data-sg-layout-panel="gems"]{container-type:inline-size}
 @container (max-width: 730px){body[data-strategy-g-focus="true"] #strategyGPanel .sg-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:850px){body[data-strategy-g-focus="true"] .sg-workspace.sg-custom-layout{grid-template-columns:minmax(0,1fr)}body[data-strategy-g-focus="true"] .sg-layout-panel{grid-column:1/-1}body[data-strategy-g-focus="true"] .sg-layout-panel.sg-fixed-height:not(.sg-drag-source){height:auto;max-height:none}body[data-strategy-g-focus="true"] .sg-layout-panel.sg-fixed-height>.sg-layout-content{overflow:visible}}
+
+/* Mobile keeps its own saved height without changing desktop dimensions. */
+@media(max-width:850px){body[data-strategy-g-focus="true"] .sg-layout-panel.sg-fixed-height:not(.sg-drag-source){height:var(--sg-panel-height);max-height:none}body[data-strategy-g-focus="true"] .sg-layout-panel.sg-fixed-height>.sg-layout-content{overflow:auto}body[data-strategy-g-focus="true"] .sg-layout-width{display:none!important}}
