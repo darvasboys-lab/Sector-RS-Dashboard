@@ -106,6 +106,10 @@ def parse_quotes(payload,wanted,stamp):
         ch=number(v.get("chp"))
         prev=number(v.get("prev_close_price"),True)
         if ch is None and prev is not None:ch=(lp/prev-1)*100
+        if ch is None:
+            absolute=number(v.get("ch"))
+            if absolute is not None and lp-absolute>0:ch=absolute/(lp-absolute)*100
+        if ch is not None and not math.isfinite(ch):ch=None
         out[s]={"price":lp,"changePct":ch,"receivedAt":stamp}
     return out
 
@@ -145,7 +149,7 @@ def quote_age(q):
     try:return (datetime.now(IST)-datetime.fromisoformat(q["receivedAt"])).total_seconds()
     except (ValueError,TypeError,KeyError):return float("inf")
 
-def quotes(symbols):
+def quotes(symbols,top3=()):
     global STATUS,CLOSED_ATTEMPT
     with LOCK:
         x,source=access()
@@ -153,21 +157,22 @@ def quotes(symbols):
         if not x:return {"connected":False,"status":"Connect FYERS","quotes":{},"marketOpen":opened}
         wanted=list(dict.fromkeys(s for s in symbols if isinstance(s,str) and (s in INDEX_SYMBOLS or SYMBOL.fullmatch(s))))[:100]
         if not opened:
-            # One small index-only snapshot after hours, at most every
-            # five minutes. Do not fetch any equities outside session.
-            wanted=[s for s in wanted if s in INDEX_SYMBOLS]
+            # One small snapshot after hours: indices plus explicitly
+            # requested Top 3, never the full watchlist or scanner.
+            priority=list(dict.fromkeys(s for s in top3 if isinstance(s,str) and SYMBOL.fullmatch(s)))[:3] if isinstance(top3,(list,tuple)) else []
+            wanted=[s for s in wanted if s in INDEX_SYMBOLS or s in priority]
             if wanted and (not CLOSED_ATTEMPT or time.monotonic()-CLOSED_ATTEMPT>=300):
                 CLOSED_ATTEMPT=time.monotonic()
                 try:
                     for s in wanted:CACHE.pop(s,None)
                     CACHE.update(fetch_batch(x,wanted))
-                    STATUS=source+" · market closed · last available index quotes"
+                    STATUS=source+" · market closed · last available quotes"
                 except SafeError as e:STATUS=str(e)
             elif not wanted:STATUS=source+" · outside regular session"
             return {"connected":identity(x)!=REJECTED,"status":STATUS,"marketOpen":False,
                     "quotes":{s:CACHE[s] for s in wanted if s in CACHE and 0<=quote_age(CACHE[s])<=360}}
         if CLOSED_ATTEMPT:
-            for s in INDEX_SYMBOLS:CACHE.pop(s,None)
+            CACHE.clear()
             CLOSED_ATTEMPT=0.0
         missing=[s for s in wanted if s not in CACHE or quote_age(CACHE[s])>=15]
         try:
@@ -274,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/fyers/quotes":
                 symbols=data.get("symbols")
                 if not isinstance(symbols,list):raise SafeError("Invalid symbol list.")
-                return self.json(200,quotes(symbols))
+                return self.json(200,quotes(symbols,data.get("top3",[])))
             if self.path=="/api/fyers/authorize":
                 with LOCK:url=authorize(data)
                 return self.json(200,{"url":url})

@@ -58,4 +58,24 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(set(result["quotes"]),{"INDEX:NIFTY50"})
             f.quotes(["TCS","INDEX:NIFTY50"])
             request.assert_called_once_with(x,["INDEX:NIFTY50"])
+    def test_change_from_absolute(self):
+        d={"s":"ok","d":[{"s":"ok","n":"NSE:TCS-EQ","v":{"lp":105,"ch":5}},
+            {"s":"ok","n":"NSE:SBIN-EQ","v":{"lp":90,"ch":-10}},
+            {"s":"ok","n":"NSE:ABC-EQ","v":{"lp":50}}]}
+        q=f.parse_quotes(d,{"TCS","SBIN","ABC"},"now")
+        self.assertAlmostEqual(q["TCS"]["changePct"],5)
+        self.assertAlmostEqual(q["SBIN"]["changePct"],-10)
+        self.assertIsNone(q["ABC"]["changePct"])
+    def test_closed_top3_only(self):
+        x={"id":"TEST1234-100","token":"synthetic"}
+        stamp=datetime.now(f.IST).isoformat()
+        symbols=["INDEX:NIFTY50","A","B","C","D","E"]
+        def fake_fetch(access,batch):
+            return {s:{"price":100,"changePct":1.0,"receivedAt":stamp} for s in batch}
+        with patch.object(f,"access",return_value=(x,"CCS session")),patch.object(f,"market_open",return_value=False),patch.object(f,"fetch_batch",side_effect=fake_fetch) as request,patch.object(f,"CACHE",{}),patch.object(f,"CLOSED_ATTEMPT",0.0):
+            r=f.quotes(symbols,["A","B","C","D"])
+            self.assertFalse(r["marketOpen"])
+            self.assertEqual(set(r["quotes"]),{"INDEX:NIFTY50","A","B","C"})
+            f.quotes(symbols,["A","B","C","D"])
+            request.assert_called_once_with(x,["INDEX:NIFTY50","A","B","C"])
 if __name__=="__main__":unittest.main()
