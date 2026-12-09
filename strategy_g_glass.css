@@ -290,3 +290,24 @@ body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-handle-x{cursor:ew-re
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-handle-y{cursor:ns-resize}
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-handle-xy{cursor:nwse-resize;margin-left:auto}
 body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-resizing{outline:2px solid #8da9d4;outline-offset:-2px}
+
+/* Trinity Momentum source-audited rulebook; stays below all rearrangeable panels. */
+body[data-strategy-g-focus="true"] #trinityMethodology{margin:16px 0 4px;padding:clamp(14px,2vw,25px);border-radius:23px;background:linear-gradient(125deg,#ffffffce,#f2f6ffce);border:1px solid #fff;box-shadow:0 8px 28px #273e6a12;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:var(--ink)}
+#trinityMethodology .tm-method-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+#trinityMethodology .tm-eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:750;color:#755744}
+body[data-strategy-g-focus="true"] #trinityMethodology h2{font-size:clamp(19px,2vw,27px);letter-spacing:-.5px;margin:5px 0}
+#trinityMethodology p{margin:4px 0;color:var(--muted);font-size:12px}
+#trinityMethodology .tm-method-controls{display:flex;gap:6px;flex-wrap:wrap}
+#trinityMethodology .tm-method-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+#trinityMethodology .tm-method-chapter{border:1px solid #dfe6f1;border-radius:12px;background:#ffffffa8;min-width:0}
+#trinityMethodology .tm-method-chapter summary{display:flex;align-items:center;gap:8px;padding:10px 12px;font-weight:650;cursor:pointer;list-style:none;color:#30435f}
+#trinityMethodology .tm-method-chapter summary::-webkit-details-marker{display:none}
+#trinityMethodology .tm-method-chapter summary::after{content:"+";font-size:17px;margin-left:2px;color:#687fa1}
+#trinityMethodology .tm-method-chapter[open] summary::after{content:"−"}
+#trinityMethodology .tm-method-chapter summary small{margin-left:auto;color:#65758b;font-size:10px;white-space:nowrap;font-weight:500}
+#trinityMethodology .tm-num{display:grid;place-items:center;border-radius:8px;min-width:27px;height:27px;background:#e8effd;color:#375c91;font-size:11px}
+#trinityMethodology ol{margin:0;padding:4px 18px 12px 33px;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#trinityMethodology li+li{margin-top:9px}
+#trinityMethodology li::marker{color:#647c9e;font-weight:650}
+#trinityMethodology .tm-method-foot{margin-top:12px;font-size:11px;color:var(--muted)}
+@media(max-width:850px){#trinityMethodology .tm-method-grid{grid-template-columns:1fr}#trinityMethodology .tm-method-chapter summary{padding:9px}}
