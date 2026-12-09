@@ -87,3 +87,6 @@ ema20_wick_research/
 
 # Isolated wick sensitivity research
 ema20_wick_variants/
+
+# G1 selection robustness research outputs
+strategy_g_stock_robustness/
