@@ -88,14 +88,15 @@
       const data=window.STRATEGY_G_PANEL_DATA||{};
       const update=window.DASHBOARD_UPDATE_STATUS;
       const aligned=!update?.target||update.target===data.date;
-      const usable=data.version===1&&data.verified===true&&aligned&&update?.state!=="STALE";
+      const verified=data.version===1&&data.verified===true;
+      const usable=verified&&!data.retained&&aligned&&update?.state!=="STALE";
       section.replaceChildren();
       const head=el("div",undefined,"sg-head");head.append(el("h2","STRATEGY G · TOP 3"));
       const count=state.slots.filter(Boolean).length;
-      head.append(el("span",count+"/3 held · 33.33% target each","sg-meta"),el("span","Close: "+(data.date||"Unavailable"),"sg-meta"));
+      head.append(el("span",count+"/3 held · 33.33% target each","sg-meta"),el("span","Close: "+(verified?data.date:"Unavailable"),"sg-meta"));
       section.append(head);
       if(storageError)section.append(el("div",storageError,"sg-note sg-warning"));
-      if(!usable)section.append(el("div","Saved data only / not verified for current session. "+(data.reason||"Run strategy_g_panel.py and refresh dashboard."),"sg-note sg-warning"));
+      if(!usable)section.append(el("div",verified?"Last verified close "+data.date+" · saved recommendations; refresh before acting. "+(data.refreshIssue||update?.message||""):"Completed-session recommendations unavailable. "+(data.reason||"Run open_dashboard.py to refresh completed sessions."),"sg-note sg-warning"));
       // Persist detected exits as a latch; never silently revert a SELL
       // after a reclaim or revised price history.
       if(usable&&!storageError){
@@ -125,9 +126,9 @@
             if(window.getSelection()?.toString())return;
             link.click();
           });
-        }else top.append(el("span","CASH","sg-name"));
+        }else top.append(el("span",verified?"CASH":"UNAVAILABLE","sg-name"));
         top.append(el("span","33.33%","sg-meta"));
-        card.append(top,el("div",r?.sector||"No eligible distinct-sector candidate","sg-meta"));
+        card.append(top,el("div",r?.sector||(verified?"No eligible distinct-sector candidate":"Completed-session data missing"),"sg-meta"));
         if(r){
           card.append(el("div","Sector peers · TradingView ↗","sg-navhint"));
           const prices=el("div",undefined,"sg-price");
@@ -173,7 +174,7 @@
             save(next);draw();
           },!usable||!!storageError));
         }else{
-          card.append(el("div","WAIT / CASH","sg-status sg-muted"),el("div","Keep this slot empty until a candidate is available.","sg-meta"));
+          card.append(el("div",usable?"WAIT / CASH":"WAIT / DATA","sg-status sg-muted"),el("div",usable?"Keep this slot empty until a candidate is available.":"Refresh completed-session data before acting.","sg-meta"));
         }
         grid.append(card);
       }

@@ -25,7 +25,10 @@ loaded = False
 refresh_meta = None
 opening = None
 if "--refresh" in sys.argv and os.path.exists(CACHE_FILE):
-    cached = refresh_cache(CACHE_FILE, all_symbols, START_DATE)
+    from open_dashboard import probe
+    from smart_shortlist import IST
+    target = probe(datetime.now(IST))
+    cached = refresh_cache(CACHE_FILE, all_symbols, START_DATE, target_session=target)
     close, high, low = cached["close"], cached["high"], cached["low"]
     opening = cached.get("open")
     refresh_meta = cached["refresh_meta"]

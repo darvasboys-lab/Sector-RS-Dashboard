@@ -62,12 +62,28 @@ def make(cache,raw,macro,eligible,asof,now=None):
                         for r in ranked]
     return result
 
+def retain_verified(result,previous):
+    # An incomplete refresh is not evidence of zero candidates. Preserve
+    # the last verified snapshot, but do not activate new trade signals.
+    if result.get("verified") or not previous or previous.get("version")!=1 or previous.get("verified") is not True:
+        return result
+    if not previous.get("date") or previous["date"]>result.get("date",""):
+        return result
+    return {**previous,"retained":True,"attemptedDate":result["date"],
+            "refreshIssue":result["reason"]}
+
 def update(cache=None):
     if cache is None:cache=pd.read_pickle("prices_hlc.pkl")
     allowed,asof=read_eligible()
     raw=read_js("sector_catchup_data.js","SECTOR_CATCHUP_DATA")
     macro=read_js("macro_data.js","MACRO_DATA")
     result=make(cache,raw,macro,set(allowed),asof)
+    if not result["verified"]:
+        try:previous=read_js(str(OUTPUT),"STRATEGY_G_PANEL_DATA")
+        except (OSError,ValueError,TypeError):previous=None
+        result=retain_verified(result,previous)
+        if result.get("retained"):
+            print("Retaining verified Strategy G snapshot",result["date"],"| refresh issue:",result["refreshIssue"],flush=True)
     atomic(OUTPUT,result,"window.STRATEGY_G_PANEL_DATA=")
     print("Strategy G panel:",result["date"],result["reason"],"| ranked",len(result["ranked"]),flush=True)
     return result
@@ -84,7 +100,13 @@ def tests():
     c.loc[dates[-2],"A"]=np.nan
     missing=price_data(dict(close=c,high=c+1,low=c-1),d,{"A"})
     assert missing["A"]["changePct"] is None
-    print("PASS: full precision EMA20, remembered historical break, missing freshness handling.",flush=True)
+    old={"version":1,"date":"2022-02-10","verified":True,"ranked":[{"symbol":"A"}]}
+    bad={"version":1,"date":"2022-02-11","verified":False,"reason":"Known intraday / incomplete refresh","ranked":[]}
+    saved=retain_verified(bad,old)
+    assert saved["date"]==old["date"] and saved["ranked"]==old["ranked"] and saved["retained"]
+    assert retain_verified(bad,None)==bad
+    assert retain_verified(old,saved)==old
+    print("PASS: full precision EMA20, historical break, daily change, freshness and verified snapshot retention.",flush=True)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");args=p.parse_args()
