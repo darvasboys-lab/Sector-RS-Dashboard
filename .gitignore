@@ -102,3 +102,6 @@ strategy_g_monthly_snapshots/
 
 # Local sector entry protection research
 strategy_g_sector_protection/
+
+# Local loss-pause robustness research
+strategy_g_pause_robustness/
