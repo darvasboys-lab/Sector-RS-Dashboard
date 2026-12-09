@@ -98,11 +98,10 @@ def run(args):
         quality,_=freshness(cache.get("refresh_meta"),d,now,eligible)
         ready=quality["verified"] and d==target
         if ready and artifacts_ready(target) and not args.force:
-            try:
-                from strategy_g_panel import update as update_strategy_g
-                update_strategy_g(cache)
-            except Exception as exc:
-                print("Strategy G panel unavailable:",exc,flush=True)
+            from strategy_g_panel import update as update_strategy_g
+            panel=update_strategy_g(cache)
+            if not panel.get("verified") or panel.get("retained") or panel.get("date")!=target:
+                raise RuntimeError("Strategy G feed is not verified for the target session: "+str(panel.get("reason")))
             status("CURRENT","Latest completed-session cache already available; no stock download needed.",target,coverage=quality.get("coveragePct"))
             return
         if not ready or args.force:
@@ -125,7 +124,11 @@ def run(args):
         status("BUILDING","Regenerating scanners, macro context and recommendation journal.",target)
         subprocess.run([sys.executable,"build_rs_rank.py","--cache","--research","--update-context"],check=True)
         if not artifacts_ready(target):raise RuntimeError("Build completed but restored dashboard, radar or journal session is not aligned.")
-        status("CURRENT","Latest completed-session dashboard and journal rebuilt.",target,coverage=quality.get("coveragePct"))
+        from recommendation_journal import read_js
+        panel=read_js("strategy_g_panel_data.js","STRATEGY_G_PANEL_DATA") or {}
+        if not panel.get("verified") or panel.get("retained") or panel.get("date")!=target:
+            raise RuntimeError("Strategy G feed is not verified for the target session: "+str(panel.get("reason")))
+        status("CURRENT","Latest completed-session dashboard and Strategy G feed rebuilt.",target,coverage=quality.get("coveragePct"))
     except Exception as exc:
         status("STALE","Refresh/check incomplete: "+str(exc)+". Opening saved dashboard; do not treat it as a fresh recommendation.",target)
         try:
