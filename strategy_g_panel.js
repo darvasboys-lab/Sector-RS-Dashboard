@@ -198,7 +198,7 @@
       heading.append(el("span","TRINITY MOMENTUM · TOP 3","sg-eyebrow"),el("h2","Three Gems"));
       head.append(heading);
       const count=state.slots.filter(Boolean).length;
-      head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
+      head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta sg-held-badge"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
       section.append(head);
       const riskbox=el("div",undefined,"sg-risk");
       riskbox.dataset.tone=!usable||!risk.known?"warning":risk.remaining>0?"reduced":"normal";
