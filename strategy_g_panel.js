@@ -155,6 +155,7 @@
           const kind=r.state==="ready"?"Ready":r.state==="emerging"&&r.earlyPlan?"Early plan":r.state==="watch"?"Watch":r.state==="emerging"?"Emerging":"Independent";
           card.append(el("div",usable?"BUY / NOT HELD":"WAIT","sg-status sg-"+(usable?"buy":"muted")),
                       el("div",kind+" · RS "+Number(r.rs).toFixed(1)+" · priority "+Number(r.priority).toFixed(1),"sg-meta"));
+          if(usable)card.append(el("div","Entry: next trading session close · no extra trigger","sg-meta"));
           card.append(button("Bought? · Confirm purchase",()=>{
             const date=window.prompt("Actual purchase date for "+r.symbol+" (YYYY-MM-DD). Only confirm after purchase.",todayISO());
             if(date===null)return;
@@ -169,7 +170,7 @@
         }
         grid.append(card);
       }
-      section.append(grid,el("div","Original G: one stock per sector · 1/3 target on entry · no breadth gate or profit target · EMA20 daily close exit; backtest executes next close. Latest session only, independent of replay date. Manual confirmations, no broker orders. Holdings saved in this browser.","sg-note"));
+      section.append(grid,el("div","Original G: one stock per sector · 1/3 target · buy at next session close after selection · sell at next session close after an EMA20 closing break · no breadth gate or fixed target. Latest session only, independent of replay date. Manual confirmations, no broker orders. Holdings saved in this browser.","sg-note"));
     }
     load();draw();
     window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
