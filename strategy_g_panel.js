@@ -99,7 +99,8 @@
     style.textContent+="\n#strategyGPanel .sg-why{border:1px solid #ffffff20;border-radius:7px;padding:7px 8px;font-size:11px;background:#111b2b44;line-height:1.45}#strategyGPanel .sg-why summary{cursor:pointer;color:#b5d6fc;font-weight:750;list-style-position:inside}#strategyGPanel .sg-why dl{margin:8px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:5px 8px}#strategyGPanel .sg-why dt{color:#a6b3c5}#strategyGPanel .sg-why dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#strategyGPanel .sg-why ul{padding-left:17px;margin:5px 0 7px}#strategyGPanel .sg-method{margin:10px 0 0}#strategyGPanel .sg-warn-text{color:#f5ce71}#strategyGPanel .sg-why .sg-score-row{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;margin:4px 0}#strategyGPanel .sg-why .sg-score-track{grid-column:1/-1;height:4px;background:#ffffff14;border-radius:4px;overflow:hidden}#strategyGPanel .sg-why .sg-score-fill{height:100%;background:#80b4ed} @media(max-width:660px){#strategyGPanel .sg-why{font-size:9px;padding:5px}#strategyGPanel .sg-why dl{grid-template-columns:1fr;gap:2px}#strategyGPanel .sg-why dd{margin-bottom:4px}}";
     document.head.append(style);
     // Keep fixed above reorderable boxes, never participate in Box Order.
-    bar.before(section);
+    const host=document.getElementById('sgTradeColumn');
+    if(host)host.append(section);else bar.before(section);
     const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
     const button=(txt,action,disabled=false)=>{const b=el("button",txt,"sg-action");b.type="button";b.disabled=disabled;b.onclick=action;return b;};
     const money=v=>Number.isFinite(v)?"₹"+v.toFixed(2):"—";
