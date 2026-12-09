@@ -158,5 +158,39 @@ const priceChart=(()=>{
     if(cacheDate&&m.latest_cache_date!==cacheDate)throw Error('Price charts need refresh. Run price_chart_data.py.');
     return render(await load(symbol,m),m.dates,date,size,m.version,rsiReader(symbol));
   }
-  return {chart,render,calendarStart};
+  // Read only the existing lazy-loaded stock chart cache. Never use FYERS CMP
+  // or a future replay bar as a completed close.
+  function miniRender(view,dates,date,expected){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!expected)return "";
+    const end=lowerBound(dates,date);
+    if(end>=dates.length||dates[end]!==date)return "";
+    const read=(i,k)=>{const v=view.getFloat32((i*7+k)*4,true);return Number.isFinite(v)&&v>0?v:null;};
+    const match=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=Math.max(.005,Math.abs(b)*.000001);
+    // Packed chart data uses float32; permit rounding only, not a different
+    // adjusted price or EMA basis from the Gem's daily snapshot.
+    if(!match(read(end,0),expected.close)||!match(read(end,4),expected.ema20))return "";
+    const d=new Date(date+"T00:00:00Z"),day=d.getUTCDate();
+    d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-1);
+    d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));
+    const start=lowerBound(dates,d.toISOString().slice(0,10));
+    if(end-start<1)return "";
+    const points=[];for(let i=start;i<=end;i++)for(const k of [0,4]){const v=read(i,k);if(v!==null)points.push(v);}
+    if(points.length<4)return "";
+    const mn=Math.min(...points),mx=Math.max(...points),pad=Math.max((mx-mn)*.09,mx*.001,.001);
+    const lo=mn-pad,hi=mx+pad,W=300,H=70,L=4,R=4,T=4,B=12;
+    const x=i=>L+(W-L-R)*(i-start)/(end-start),y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+    const f=v=>v.toFixed(2);
+    function path(k){let s="",active=false;for(let i=start;i<=end;i++){const v=read(i,k);if(v===null){active=false;continue;}s+=(active?"L":"M")+f(x(i))+","+f(y(v));active=true;}return s;}
+    const guides=[.2,.5,.8].map(q=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+f(T+(H-T-B)*q)+'" y2="'+f(T+(H-T-B)*q)+'" stroke="#e0e8ee" stroke-dasharray="2 4"/>').join("");
+    const label=s=>s.slice(8,10)+"/"+s.slice(5,7);
+    const svg='<svg viewBox="0 0 300 70" preserveAspectRatio="none" role="img" aria-label="One month of daily adjusted closing prices and EMA20 through '+date+'">'+guides+'<path class="sg-mini-ema" d="'+path(4)+'" fill="none" stroke="#c38b36" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><path class="sg-mini-close" d="'+path(0)+'" fill="none" stroke="#367fba" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><circle cx="'+f(x(end))+'" cy="'+f(y(read(end,0)))+'" r="2" fill="#367fba"/><circle cx="'+f(x(end))+'" cy="'+f(y(read(end,4)))+'" r="1.7" fill="#c38b36"/><text x="4" y="68" fill="#68798b" font-size="8">'+label(dates[start])+'</text><text x="296" y="68" text-anchor="end" fill="#68798b" font-size="8">'+label(date)+'</text></svg>';
+    return '<div class="sg-mini-legend"><span class="sg-mini-key-close">━ Close</span><span class="sg-mini-key-ema">━ EMA20</span><span class="sg-mini-period">1M · Daily</span></div>'+svg;
+  }
+  async function mini(symbol,date,expected){
+    const m=index();if(!m||!expected)return "";
+    const cacheDate=window.RS_DATA?.price_meta?.latest_cache_date;
+    if(cacheDate&&m.latest_cache_date!==cacheDate)return "";
+    return miniRender(await load(symbol,m),m.dates,date,expected);
+  }
+  return {chart,render,calendarStart,mini,miniRender};
 })();
