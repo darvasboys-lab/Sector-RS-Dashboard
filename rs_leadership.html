@@ -112,7 +112,7 @@
 #stockBody td:nth-child(8),#stockBody ~ *[data-key="fb"],.grid th[data-key="fb"],#actionBar,.b-infer,#eligibilityBox,#top4TpBtn,#randomBtn,#emaToggleBtn,#secFbToggleBtn,#fbFilterBtn,#pbFilterBtn,#swFilterBtn,#tpFilterBtn,#r50FilterBtn,#dbFilterBtn,#dbDaysInput,#dbDaysInput+span,.dual-boxes>.mini-card:nth-child(2){display:none!important}
 .dual-boxes{grid-template-columns:minmax(0,1fr)!important}
 </style>
-<link rel="stylesheet" href="strategy_g_glass.css?v=trinity-cagr-a7">
+<link rel="stylesheet" href="strategy_g_glass.css?v=trinity-equity-a8">
 </head>
 <body data-strategy-g-focus="true">
 <div class="top-bar">
@@ -246,6 +246,8 @@
 <script src="eligible_breadth.js"></script>
 <script src="market_index_data.js"></script>
 <script src="market_index_charts.js"></script>
+<script src="trinity_equity_data.js"></script>
+<script src="trinity_equity_chart.js?v=a8"></script>
 <script src="price_chart_index.js"></script>
 <script src="price_chart.js"></script>
 <script src="rsi_mini_chart.js"></script>
@@ -371,6 +373,7 @@
       </div>
       ${marketIndexCharts.card("nifty50","NIFTY 50",dateId)}
       ${marketIndexCharts.card("midsmall400","NIFTY MIDSMALLCAP 400",dateId)}
+      ${trinityEquityChart.card(dateId)}
       <div class="b-stack">
         <div class="b-title">ABOVE EMA</div>
         ${items.map(it => `<div class="b-metric">
