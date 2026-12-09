@@ -96,3 +96,6 @@ ema10_riders_research/
 
 # Combined G1 / EMA10 Riders research
 g_riders_combined_research/
+
+# Local monthly Strategy G snapshots
+strategy_g_monthly_snapshots/
