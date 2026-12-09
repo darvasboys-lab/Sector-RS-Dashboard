@@ -331,6 +331,7 @@
         grid.append(card);
       }
       section.append(grid,methodCard(),el("div","Strategy G · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
+      document.dispatchEvent(new Event("sectorrs:strategy-g-rendered"));
     }
     load();draw();
     window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
