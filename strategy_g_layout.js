@@ -13,7 +13,7 @@
     const sizes={};
     for(const id of IDS){
       const v=raw?.sizes?.[id];
-      sizes[id]={w:Number.isFinite(v?.w)?clamp(Math.round(v.w),3,12):WIDTH[id],h:Number.isFinite(v?.h)?clamp(Math.round(v.h),200,1800):null};
+      sizes[id]={w:Number.isFinite(v?.w)?clamp(Math.round(v.w),3,12):WIDTH[id],h:Number.isFinite(v?.h)?clamp(Math.round(v.h),200,1800):null,mh:Number.isFinite(v?.mh)?clamp(Math.round(v.mh),200,1800):null};
     }
     return {version:1,order,sizes};
   }
@@ -45,7 +45,7 @@
     const notice=el("span","sg-layout-notice",savedOK?"":"Layout storage unavailable");
     notice.setAttribute("role","status");controls.append(toggle,reset,notice);bar.append(controls);
     reset.hidden=true;
-    const panels=new Map();
+    const panels=new Map(),mobileView=window.matchMedia("(max-width: 850px)");
     function announce(msg){notice.textContent=msg;}
     function save(){
       try{localStorage.setItem(KEY,JSON.stringify(state));savedOK=true;announce(editing?"Layout saved automatically":"Layout saved");}
@@ -54,9 +54,10 @@
     function applySize(id){
       const panel=panels.get(id),v=state.sizes[id];
       panel.style.setProperty("--sg-panel-span",String(v.w));
-      panel.classList.toggle("sg-fixed-height",v.h!==null);
-      if(v.h===null)panel.style.removeProperty("--sg-panel-height");else panel.style.setProperty("--sg-panel-height",v.h+"px");
-      panel.querySelector(".sg-layout-dim").textContent=v.w+"/12 · "+(v.h===null?"Auto height":v.h+" px");
+      const height=mobileView.matches?v.mh:v.h;
+      panel.classList.toggle("sg-fixed-height",height!==null);
+      if(height===null)panel.style.removeProperty("--sg-panel-height");else panel.style.setProperty("--sg-panel-height",height+"px");
+      panel.querySelector(".sg-layout-dim").textContent=(mobileView.matches?"Full width":v.w+"/12")+" · "+(height===null?"Auto height":height+" px");
     }
     function apply(){
       for(const id of state.order){const panel=panels.get(id);host.append(panel);applySize(id);}
@@ -99,7 +100,8 @@
     function track(e){
       const g=gesture;if(!g||g.pointerId!==e.pointerId)return;
       if(g.type==="resize"){
-        state.sizes[g.id]=sizeAt(g.start,e.clientX-g.x,e.clientY-g.y,g.unit,g.mobile);applySize(g.id);
+        const v=sizeAt(g.start,e.clientX-g.x,e.clientY-g.y,g.unit,g.mobile);
+        state.sizes[g.id]=g.mobile?{...g.before,mh:v.h}:{...g.before,w:v.w,h:v.h};applySize(g.id);
       }else{
         const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-sg-layout-panel]");
         g.target=hit&&hit.dataset.sgLayoutPanel!==g.id?hit.dataset.sgLayoutPanel:null;
@@ -121,16 +123,17 @@
       up.dataset.shift="-1";down.dataset.shift="1";
       for(const [b,delta] of [[up,-1],[down,1]])b.onclick=()=>{const target=state.order[state.order.indexOf(id)+delta];if(target)changeOrder(id,target);};
       const narrow=button("−","Narrow "+LABEL[id]),wide=button("+","Widen "+LABEL[id]),auto=button("Auto H","Restore automatic height for "+LABEL[id]);
+      narrow.className=wide.className="sg-layout-width";
       for(const [b,delta] of [[narrow,-1],[wide,1]])b.onclick=()=>{state.sizes[id].w=clamp(state.sizes[id].w+delta,3,12);applySize(id);save();};
-      auto.onclick=()=>{state.sizes[id].h=null;applySize(id);save();};
+      auto.onclick=()=>{state.sizes[id][mobileView.matches?"mh":"h"]=null;applySize(id);save();};
       header.append(drag,dim,up,down,narrow,wide,auto);
       const content=el("div","sg-layout-content");content.append(nodes[id]);
       const resize=button("◢","Drag to resize "+LABEL[id]);resize.className="sg-layout-resize";
       resize.addEventListener("keydown",e=>{
         if(!editing||!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;
         e.preventDefault();const v=state.sizes[id];
-        if(e.key==="ArrowLeft"||e.key==="ArrowRight")v.w=clamp(v.w+(e.key==="ArrowRight"?1:-1),3,12);
-        else v.h=clamp((v.h??panel.getBoundingClientRect().height)+(e.key==="ArrowDown"?40:-40),200,1800);
+        if(e.key==="ArrowLeft"||e.key==="ArrowRight"){if(mobileView.matches)return;v.w=clamp(v.w+(e.key==="ArrowRight"?1:-1),3,12);}
+        else {const key=mobileView.matches?"mh":"h";v[key]=clamp((v[key]??panel.getBoundingClientRect().height)+(e.key==="ArrowDown"?40:-40),200,1800);}
         applySize(id);save();
       });
       panel.append(header,content,resize);panels.set(id,panel);wire(drag,id,"move");wire(resize,id,"resize");
@@ -139,6 +142,7 @@
     // visible panels move to the new grid.
     for(const old of [...host.children])old.classList.add("sg-layout-legacy");
     host.classList.add("sg-custom-layout");apply();
+    mobileView.addEventListener("change",()=>{if(gesture)finishGesture(true);for(const id of IDS)applySize(id);});
     toggle.onclick=()=>setEdit(!editing);
     reset.onclick=()=>{if(!window.confirm("Reset panel order and sizes only? Your holdings and strategy settings will remain unchanged."))return;state=normalize(null);apply();save();};
     window.addEventListener("storage",e=>{if(e.key!==KEY||gesture)return;try{state=normalize(JSON.parse(e.newValue||"null"));apply();announce("Layout synced in this browser");}catch(_){}});
