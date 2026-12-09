@@ -32,6 +32,9 @@ REJECTED=None
 ACTIVE=None
 STATUS="Connect FYERS"
 MAX_AGE=45
+INDEX_SYMBOLS={"INDEX:NIFTY50":"NSE:NIFTY50-INDEX","INDEX:SMALLCAP100":"NSE:NIFTYSMLCAP100-INDEX"}
+INDEX_KEYS={v:k for k,v in INDEX_SYMBOLS.items()}
+CLOSED_ATTEMPT=0.0
 STATIC=set(re.findall(r'<script src="([^"]+)"', (ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig")))
 STATIC.add("rs_leadership.html")
 
@@ -71,6 +74,8 @@ def access():
         if valid_access(x) and identity(x)!=REJECTED:
             if ACTIVE!=identity(x):
                 CACHE.clear();ACTIVE=identity(x)
+                global CLOSED_ATTEMPT
+                CLOSED_ATTEMPT=0.0
             return x,"CCS session" if source==CCS else "SectorRS session"
     return None,"Connect FYERS"
 
@@ -91,8 +96,10 @@ def parse_quotes(payload,wanted,stamp):
     for row in payload["d"]:
         if not isinstance(row,dict) or row.get("s")!="ok":continue
         name=row.get("n");v=row.get("v")
-        if not isinstance(name,str) or not name.startswith("NSE:") or not name.endswith("-EQ") or not isinstance(v,dict):continue
-        s=name[4:-3]
+        if not isinstance(name,str) or not isinstance(v,dict):continue
+        if name in INDEX_KEYS:s=INDEX_KEYS[name]
+        elif name.startswith("NSE:") and name.endswith("-EQ"):s=name[4:-3]
+        else:continue
         if s not in wanted:continue
         lp=number(v.get("lp"),True)
         if lp is None:continue
@@ -111,7 +118,7 @@ def fetch_batch(x,batch):
     if pause>0:time.sleep(pause)
     LAST=time.monotonic()
     try:
-        r=requests.get(API+"/data/quotes",params={"symbols":",".join("NSE:"+s+"-EQ" for s in batch)},
+        r=requests.get(API+"/data/quotes",params={"symbols":",".join(INDEX_SYMBOLS.get(s,"NSE:"+s+"-EQ") for s in batch)},
             headers={"Authorization":x["id"]+":"+x["token"],"Accept":"application/json"},
             timeout=(4,10),allow_redirects=False)
         if r.status_code==429:
@@ -139,12 +146,29 @@ def quote_age(q):
     except (ValueError,TypeError,KeyError):return float("inf")
 
 def quotes(symbols):
-    global STATUS
+    global STATUS,CLOSED_ATTEMPT
     with LOCK:
         x,source=access()
-        if not x:return {"connected":False,"status":"Connect FYERS","quotes":{}}
-        if not market_open():return {"connected":True,"status":source+" · outside regular session","quotes":{}}
-        wanted=list(dict.fromkeys(s for s in symbols if isinstance(s,str) and SYMBOL.fullmatch(s)))[:100]
+        opened=market_open()
+        if not x:return {"connected":False,"status":"Connect FYERS","quotes":{},"marketOpen":opened}
+        wanted=list(dict.fromkeys(s for s in symbols if isinstance(s,str) and (s in INDEX_SYMBOLS or SYMBOL.fullmatch(s))))[:100]
+        if not opened:
+            # One small index-only snapshot after hours, at most every
+            # five minutes. Do not fetch any equities outside session.
+            wanted=[s for s in wanted if s in INDEX_SYMBOLS]
+            if wanted and (not CLOSED_ATTEMPT or time.monotonic()-CLOSED_ATTEMPT>=300):
+                CLOSED_ATTEMPT=time.monotonic()
+                try:
+                    for s in wanted:CACHE.pop(s,None)
+                    CACHE.update(fetch_batch(x,wanted))
+                    STATUS=source+" · market closed · last available index quotes"
+                except SafeError as e:STATUS=str(e)
+            elif not wanted:STATUS=source+" · outside regular session"
+            return {"connected":identity(x)!=REJECTED,"status":STATUS,"marketOpen":False,
+                    "quotes":{s:CACHE[s] for s in wanted if s in CACHE and 0<=quote_age(CACHE[s])<=360}}
+        if CLOSED_ATTEMPT:
+            for s in INDEX_SYMBOLS:CACHE.pop(s,None)
+            CLOSED_ATTEMPT=0.0
         missing=[s for s in wanted if s not in CACHE or quote_age(CACHE[s])>=15]
         try:
             for i in range(0,len(missing),50):
@@ -153,7 +177,8 @@ def quotes(symbols):
                 CACHE.update(new)
             STATUS=source+" · FYERS quotes"
         except SafeError as e:STATUS=str(e)
-        return {"connected":identity(x)!=REJECTED,"status":STATUS,"quotes":{s:CACHE[s] for s in wanted if s in CACHE and 0<=quote_age(CACHE[s])<=MAX_AGE}}
+        return {"connected":identity(x)!=REJECTED,"status":STATUS,"marketOpen":True,
+                "quotes":{s:CACHE[s] for s in wanted if s in CACHE and 0<=quote_age(CACHE[s])<=MAX_AGE}}
 
 def saved_app():
     for service in (CCS,OWN):

@@ -41,4 +41,21 @@ class LiveTests(unittest.TestCase):
             consume.assert_not_called()
             f.finish_redirect(f.CALLBACK+"?state=test&auth_code=synthetic-code")
             consume.assert_called_once_with({"state":["test"],"auth_code":["synthetic-code"]})
+    def test_index_mapping(self):
+        d={"s":"ok","d":[{"s":"ok","n":"NSE:NIFTY50-INDEX","v":{"lp":25000,"chp":.5}},
+            {"s":"ok","n":"NSE:NIFTYSMLCAP100-INDEX","v":{"lp":18000,"chp":-.5}},
+            {"s":"ok","n":"NSE:NIFTY50-EQ","v":{"lp":10}}]}
+        q=f.parse_quotes(d,set(f.INDEX_SYMBOLS),"now")
+        self.assertEqual(set(q),set(f.INDEX_SYMBOLS))
+        self.assertEqual(q["INDEX:NIFTY50"]["price"],25000)
+        self.assertEqual(q["INDEX:SMALLCAP100"]["changePct"],-.5)
+    def test_closed_index_only_throttled(self):
+        x={"id":"TEST1234-100","token":"synthetic"}
+        stamp=datetime.now(f.IST).isoformat()
+        with patch.object(f,"access",return_value=(x,"CCS session")),patch.object(f,"market_open",return_value=False),patch.object(f,"fetch_batch",return_value={"INDEX:NIFTY50":{"price":25000,"receivedAt":stamp}}) as request,patch.object(f,"CACHE",{}),patch.object(f,"CLOSED_ATTEMPT",0.0):
+            result=f.quotes(["TCS","INDEX:NIFTY50"])
+            self.assertFalse(result["marketOpen"])
+            self.assertEqual(set(result["quotes"]),{"INDEX:NIFTY50"})
+            f.quotes(["TCS","INDEX:NIFTY50"])
+            request.assert_called_once_with(x,["INDEX:NIFTY50"])
 if __name__=="__main__":unittest.main()

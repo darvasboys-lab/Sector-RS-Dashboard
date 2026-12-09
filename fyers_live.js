@@ -4,6 +4,8 @@
   const keys=["SectorRS.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1"];
   let session=null,quotes={},busy=false,enabled=true;
   const requested=new Set();
+  const indexNames=[["INDEX:NIFTY50","NIFTY 50"],["INDEX:SMALLCAP100","SMALLCAP 100"]];
+  let indexQuotes={},indexOpen=null,indexConnected=false,indexUpdated=null,indexChanged=null,indexCount=0,indexHost=null;
   let requestTick=()=>{};
   const quote=s=>{const q=quotes[s];const age=q?(Date.now()-Date.parse(q.receivedAt))/1000:Infinity;return q&&age>=-5&&age<=45?q:null};
   window.sectorFyers={quote};
@@ -80,6 +82,41 @@
     n.replaceChildren(el("span","FYERS "+money(q.price)),el("strong",pct(q.changePct),q.changePct>0?"fy-up":q.changePct<0?"fy-down":""));
     n.title="Read-only FYERS quote received "+new Date(q.receivedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" IST; not a confirmed daily close.";
   }
+  function renderTicker(){
+    if(!indexHost)return;
+    indexHost.replaceChildren();
+    for(const [key,label] of indexNames){
+      const q=indexQuotes[key],age=q?(Date.now()-Date.parse(q.receivedAt))/1000:Infinity;
+      const valid=!!q&&age>=-5&&age<=(indexOpen?45:360);
+      const cell=el("span",undefined,"fy-index");
+      cell.append(el("span",label,"fy-index-name"));
+      cell.append(el("strong",valid?q.price.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—"));
+      if(valid){
+        cell.append(el("span",pct(q.changePct),q.changePct>0?"fy-up":q.changePct<0?"fy-down":""));
+        cell.title="FYERS quote received "+q.receivedAt+"; not an exchange tick timestamp.";
+      }
+      indexHost.append(cell);
+    }
+    const gift=el("span",undefined,"fy-index");gift.append(el("span","GIFT NIFTY","fy-index-name"),el("span","—"));
+    gift.title="No confirmed GIFT Nifty instrument in this FYERS integration.";indexHost.append(gift);
+    const age=indexUpdated?(Date.now()-Date.parse(indexUpdated))/1000:Infinity;
+    const fresh=indexConnected&&indexOpen===true&&age>=-5&&age<=45&&enabled;
+    const status=el("span",!LOCAL?"Offline dashboard":!enabled?"Paused":!indexConnected?"FYERS not verified":indexOpen===false?"Market closed":fresh?"● Receiving FYERS quotes":"● No recent index quote","fy-index-health");
+    status.style.color=fresh?"#86efac":"#a1afbf";indexHost.append(status);
+    const fmt=t=>new Date(t).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour12:false});
+    if(indexUpdated)indexHost.append(el("span","Received "+fmt(indexUpdated)+" IST · #"+indexCount,"fy-index-time"));
+    if(indexChanged)indexHost.append(el("span","Price changed "+fmt(indexChanged)+" IST","fy-index-time"));
+  }
+  function acceptIndices(result){
+    const next=Object.fromEntries(indexNames.filter(([k])=>result.quotes?.[k]).map(([k])=>[k,result.quotes[k]]));
+    const stamp=Object.values(next).map(q=>q.receivedAt).sort().at(-1);
+    if(stamp&&stamp!==indexUpdated){
+      indexCount++;
+      if(indexNames.some(([k])=>next[k]&&indexQuotes[k]&&next[k].price!==indexQuotes[k].price))indexChanged=stamp;
+      indexUpdated=stamp;
+    }
+    indexQuotes=next;indexOpen=result.marketOpen;indexConnected=result.connected===true;renderTicker();
+  }
   function draw(){
     document.querySelectorAll("#strategyGPanel .sg-card").forEach(n=>updateLabel(n.querySelector(".sg-price"),n.querySelector(".sg-link")?.textContent.trim()));
     document.querySelectorAll("#stockBody tr, #mwBody tr").forEach(n=>{const cell=n.cells[1];if(cell)updateLabel(cell,(cell.querySelector("strong")?.textContent||cell.firstChild?.textContent||"").trim())});
@@ -90,6 +127,7 @@
     const bar=document.querySelector(".top-bar");if(!bar)return;
     const style=el("style");
     style.textContent="#fyToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 12px;padding:8px 12px;border:1px solid #526b8538;border-radius:10px;background:#1b2b3b88;font:12px system-ui;color:#c6d8eb}#fyToolbar button{font-size:11px;padding:5px 8px}.fy-live-label{font-size:11px;font-weight:650;color:#92caff;display:flex;flex-wrap:wrap;gap:4px 8px;grid-column:1/-1}.fy-live-label .fy-up{color:#86efac}.fy-live-label .fy-down{color:#ff9e9e}#fyDialog{background:#182331;color:#e6edf3;border:1px solid #49607d;border-radius:12px;width:min(420px,90vw);padding:16px}#fyDialog input{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:8px;background:#101720;color:#e6edf3;border:1px solid #526b85;border-radius:6px}#fyDialog::backdrop{background:#0009}";
+    style.textContent+="#fyIndexTicker{display:flex;align-items:center;gap:6px 13px;flex-wrap:wrap;border:1px solid #34465b;border-radius:8px;padding:5px 9px;margin:0 0 6px;background:#142030;color:#d9e4f1;font:11px system-ui;font-variant-numeric:tabular-nums}#fyIndexTicker .fy-index{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}#fyIndexTicker .fy-index-name,#fyIndexTicker .fy-index-time{color:#a1afbf;font-size:10px}#fyIndexTicker .fy-up{color:#86efac}#fyIndexTicker .fy-down{color:#ff9e9e}#fyIndexTicker .fy-index-health{font-weight:700;font-size:10px}";
     style.textContent+=".fy-load-one{display:inline-block;margin:4px 0 2px;padding:3px 7px;font-size:10px;border:1px solid #526b85;color:#a9d2ff;background:#203247;border-radius:6px}.fy-load-one:disabled{opacity:.5}";
     document.head.append(style);
     const box=el("div");box.id="fyToolbar";
@@ -99,10 +137,11 @@
     exp.onclick=()=>{try{download()}catch(_){alert("Browser settings unavailable.")}};
     box.append(status,connect,exp);
     const anchor=document.getElementById("strategyGPanel")||bar;
-    anchor.before(box);
+    indexHost=el("div");indexHost.id="fyIndexTicker";indexHost.setAttribute("aria-label","FYERS market quote monitor");
+    anchor.before(indexHost,box);renderTicker();
     if(!LOCAL){connect.onclick=()=>window.open("http://127.0.0.1:8765/rs_leadership.html","_blank","noopener");return;}
     const imp=el("button","Import browser settings"),file=el("input");file.type="file";file.accept=".json,application/json";file.hidden=true;imp.onclick=()=>file.click();file.onchange=()=>importSettings(file.files[0]);
-    const toggle=el("button","Pause live");toggle.onclick=()=>{enabled=!enabled;toggle.textContent=enabled?"Pause live":"Resume live";if(!enabled){quotes={};requested.clear();status.textContent="FYERS · paused";draw();}else tick();};
+    const toggle=el("button","Pause live");toggle.onclick=()=>{enabled=!enabled;toggle.textContent=enabled?"Pause live":"Resume live";if(!enabled){quotes={};requested.clear();indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · paused";draw();}else tick();};
     box.append(imp,file,toggle,el("span","Auto: Top 3 + first 20 watchlist · other stocks: Load live"));
     const dialog=el("dialog");dialog.id="fyDialog";
     const title=el("h3","Unlock FYERS");
@@ -173,19 +212,20 @@
       try{
         if(!session||!session.connected)session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
         if(!enabled)return;
-        if(!session.connected){quotes={};status.textContent="FYERS · Connect / sign in to CCS";connect.textContent="Connect FYERS";draw();return;}
+        if(!session.connected){quotes={};indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · Connect / sign in to CCS";connect.textContent="Connect FYERS";draw();return;}
         connect.textContent="FYERS settings";
         const automatic=automaticSymbols();
-        const wanted=[...new Set([...automatic,...manual])].slice(0,100);
+        const wanted=[...new Set([...indexNames.map(([k])=>k),...automatic,...manual])].slice(0,100);
         if(!wanted.length){status.textContent="FYERS · connected · no selected stocks";draw();return;}
         const result=await post("/api/fyers/quotes",{symbols:wanted});
         if(!enabled)return;
-        const next=result.quotes||{};
+        acceptIndices(result);
+        const next=Object.fromEntries(Object.entries(result.quotes||{}).filter(([k])=>!k.startsWith("INDEX:")));
         // Expire manual quotes naturally; never re-request them automatically.
         const keep=Object.fromEntries(Object.keys(quotes).filter(s=>!wanted.includes(s)&&quote(s)).map(s=>[s,quotes[s]]));
         quotes=result.connected?{...keep,...next}:{};session.connected=result.connected;
         status.textContent=result.status||"FYERS · unavailable";draw();
-      }catch(_){quotes={};session=null;status.textContent="FYERS · local connection unavailable";draw();}
+      }catch(_){quotes={};session=null;indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · local connection unavailable";draw();}
       finally{busy=false;decorateManual();}
     }
     // No calls when hidden; cached quotes expire independently of polling.
@@ -200,6 +240,7 @@
     document.querySelectorAll("tbody").forEach(n=>rowObserver.observe(n,{childList:true}));
     decorateManual();
     setInterval(()=>{let changed=false;for(const s of Object.keys(quotes)){if(!quote(s)){delete quotes[s];changed=true;}}if(changed)draw();},5000);
+    setInterval(renderTicker,5000);
     setInterval(tick,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
     tick();
   }
