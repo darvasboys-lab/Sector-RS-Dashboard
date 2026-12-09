@@ -1,6 +1,7 @@
 /* FYERS live display only. No changes to Yahoo data or Strategy G decisions. */
 (()=>{
   const LOCAL=location.origin==="http://127.0.0.1:8765";
+  const FOCUS=document.body?.dataset.strategyGFocus==="true";
   const keys=["SectorRS.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1"];
   let session=null,quotes={},busy=false,enabled=true;
   const requested=new Set();
@@ -36,6 +37,7 @@
   function automaticSymbols(){
     const set=new Set(),add=s=>{if(symbol(s))set.add(s)};
     topSymbols().forEach(add);
+    if(FOCUS)return [...set];
     const watch=[...document.querySelectorAll("#fwRows .fw-row")].slice(0,20);
     watch.forEach(n=>add(n.firstElementChild?.textContent.trim()));
     return [...set];
@@ -45,7 +47,7 @@
     requested.add(s);requestTick();
   }
   function decorateManual(){
-    if(!LOCAL)return;
+    if(!LOCAL||FOCUS)return;
     const auto=new Set(automaticSymbols());
     // Existing scanner and sector rows already have an explicit symbol
     // on their Add Watchlist control. Never infer it from arbitrary text.
@@ -79,10 +81,18 @@
     if(!host)return;
     let n=host.querySelector(":scope > .fy-live-label");
     const q=card?cardQuote(s):quote(s);
-    if(!q){n?.remove();return;}
+    if(!q){
+      if(card&&FOCUS){
+        if(!n){n=el("div",undefined,"fy-live-label fy-card-quote");host.append(n);}
+        n.replaceChildren(el("span",!LOCAL?"FYERS · local bridge required":!enabled?"FYERS · paused":"FYERS quote unavailable"),el("strong","—"));
+        n.title="Verified daily close above is unchanged. No fresh FYERS quote available.";
+      }else n?.remove();
+      return;
+    }
     if(!n){n=el("div",undefined,"fy-live-label");host.append(n);}
-    const label=indexOpen===false?"FYERS last":"FYERS CMP";
+    const label=indexOpen===false?"FYERS last available":"FYERS CMP";
     n.replaceChildren(el("span",label+" "+money(q.price)),el("strong",pct(q.changePct),q.changePct>0?"fy-up":q.changePct<0?"fy-down":""));
+    if(card&&FOCUS)n.append(el("small","Received "+new Date(q.receivedAt).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour12:false})+" IST · "+(indexOpen===false?"market closed":"broker snapshot; not exchange tick time"),"fy-received"));
     n.title="Read-only FYERS quote received "+new Date(q.receivedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" IST; "+(indexOpen===false?"market closed; last available quote":"not a confirmed daily close")+". Percentage versus broker previous close.";
     if(card)n.classList.add("fy-card-quote");
   }
@@ -123,7 +133,7 @@
   }
   function draw(){
     document.querySelectorAll("#strategyGPanel .sg-card").forEach(n=>updateLabel(n.querySelector(".sg-price"),n.querySelector(".sg-link")?.textContent.trim(),true));
-    document.querySelectorAll("#stockBody tr, #mwBody tr").forEach(n=>{const cell=n.cells[1];if(cell)updateLabel(cell,(cell.querySelector("strong")?.textContent||cell.firstChild?.textContent||"").trim())});
+    if(!FOCUS)document.querySelectorAll("#stockBody tr, #mwBody tr").forEach(n=>{const cell=n.cells[1];if(cell)updateLabel(cell,(cell.querySelector("strong")?.textContent||cell.firstChild?.textContent||"").trim())});
     document.dispatchEvent(new Event("sectorrs:fyers-quotes"));
     decorateManual();
   }
@@ -136,18 +146,25 @@
     style.textContent+=".fy-load-one{display:inline-block;margin:4px 0 2px;padding:3px 7px;font-size:10px;border:1px solid #526b85;color:#a9d2ff;background:#203247;border-radius:6px}.fy-load-one:disabled{opacity:.5}";
     document.head.append(style);
     const box=el("div");box.id="fyToolbar";
-    const status=el("span",LOCAL?"FYERS · checking session":"FYERS · open local live dashboard");
+    const status=el("span",LOCAL?"FYERS · checking session":"FYERS · offline dashboard","fy-connection-status");
+    status.setAttribute("role","status");
     const connect=el("button",LOCAL?"Connect FYERS":"Open FYERS dashboard ↗");
     const exp=el("button","Export browser settings");
     exp.onclick=()=>{try{download()}catch(_){alert("Browser settings unavailable.")}};
     box.append(status,connect,exp);
     const anchor=document.getElementById("strategyGPanel")||bar;
-    indexHost=el("div");indexHost.id="fyIndexTicker";indexHost.setAttribute("aria-label","FYERS market quote monitor");
-    anchor.before(indexHost,box);renderTicker();
+    if(FOCUS){
+      bar.append(box);draw();
+      document.addEventListener("sectorrs:strategy-g-rendered",draw);
+    }else{
+      indexHost=el("div");indexHost.id="fyIndexTicker";indexHost.setAttribute("aria-label","FYERS market quote monitor");
+      anchor.before(indexHost,box);renderTicker();
+    }
     if(!LOCAL){connect.onclick=()=>window.open("http://127.0.0.1:8765/rs_leadership.html","_blank","noopener");return;}
     const imp=el("button","Import browser settings"),file=el("input");file.type="file";file.accept=".json,application/json";file.hidden=true;imp.onclick=()=>file.click();file.onchange=()=>importSettings(file.files[0]);
     const toggle=el("button","Pause live");toggle.onclick=()=>{enabled=!enabled;toggle.textContent=enabled?"Pause live":"Resume live";if(!enabled){quotes={};requested.clear();indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · paused";draw();}else tick();};
-    box.append(imp,file,toggle,el("span","Auto: Top 3 + first 20 watchlist · other stocks: Load live"));
+    box.append(imp,file,toggle);
+    if(!FOCUS)box.append(el("span","Auto: Top 3 + first 20 watchlist · other stocks: Load live"));
     const dialog=el("dialog");dialog.id="fyDialog";
     const title=el("h3","Unlock FYERS");
     const note=el("p","Use your existing CCS non-trading app. No new app or redirect change needed. A valid Windows CCS session is reused automatically.");
@@ -220,8 +237,8 @@
         if(!session.connected){quotes={};indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · Connect / sign in to CCS";connect.textContent="Connect FYERS";draw();return;}
         connect.textContent="FYERS settings";
         const automatic=automaticSymbols();
-        const wanted=[...new Set([...indexNames.map(([k])=>k),...automatic,...manual])].slice(0,100);
-        if(!wanted.length){status.textContent="FYERS · connected · no selected stocks";draw();return;}
+        const wanted=FOCUS?topSymbols():[...new Set([...indexNames.map(([k])=>k),...automatic,...manual])].slice(0,100);
+        if(!wanted.length){status.textContent="FYERS · saved session · no selected stocks";quotes={};draw();return;}
         const result=await post("/api/fyers/quotes",{symbols:wanted,top3:topSymbols()});
         if(!enabled)return;
         acceptIndices(result);
@@ -229,7 +246,11 @@
         // Expire manual quotes naturally; never re-request them automatically.
         const keep=Object.fromEntries(Object.keys(quotes).filter(s=>!wanted.includes(s)&&cardQuote(s)).map(s=>[s,quotes[s]]));
         quotes=result.connected?{...keep,...next}:{};session.connected=result.connected;
-        status.textContent=result.status||"FYERS · unavailable";draw();
+        const count=topSymbols().filter(s=>!!cardQuote(s)).length;
+        status.textContent=FOCUS?(result.connected&&count>0?"FYERS · "+(result.marketOpen?"quotes received":"last available")+" · "+count+"/"+topSymbols().length:result.connected?"FYERS · no fresh quote":"FYERS · connect"):(result.status||"FYERS · unavailable");
+        status.title=result.status||"Read-only quotes";
+        status.dataset.tone=result.connected&&count>0?"ok":"muted";
+        draw();
       }catch(_){quotes={};session=null;indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · local connection unavailable";draw();}
       finally{busy=false;decorateManual();}
     }
@@ -244,7 +265,7 @@
     });
     document.querySelectorAll("tbody").forEach(n=>rowObserver.observe(n,{childList:true}));
     decorateManual();
-    setInterval(()=>{let changed=false;for(const s of Object.keys(quotes)){if(!cardQuote(s)){delete quotes[s];changed=true;}}if(changed)draw();},5000);
+    setInterval(()=>{let changed=false;for(const s of Object.keys(quotes)){if(!cardQuote(s)){delete quotes[s];changed=true;}}if(changed){if(FOCUS){const count=topSymbols().filter(s=>!!cardQuote(s)).length;status.textContent=count?"FYERS · "+count+"/"+topSymbols().length+" quotes available":"FYERS · no fresh quote";status.dataset.tone=count?"ok":"muted";}draw();}},5000);
     setInterval(renderTicker,5000);
     setInterval(tick,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
     tick();
