@@ -108,7 +108,7 @@
   .rsi-mini-note { color: #8b949e; font-size: 10px; margin-top: 4px; }
 
 /* Strategy G focused view: other research code remains in the repository. */
-#actionBar,.b-infer,#eligibilityBox,#top4TpBtn,#randomBtn,#emaToggleBtn,#secFbToggleBtn,#fbFilterBtn,#pbFilterBtn,#swFilterBtn,#tpFilterBtn,#r50FilterBtn,#dbFilterBtn,#dbDaysInput,#dbDaysInput+span,.dual-boxes>.mini-card:nth-child(2){display:none!important}
+#stockBody td:nth-child(8),#stockBody ~ *[data-key="fb"],.grid th[data-key="fb"],#actionBar,.b-infer,#eligibilityBox,#top4TpBtn,#randomBtn,#emaToggleBtn,#secFbToggleBtn,#fbFilterBtn,#pbFilterBtn,#swFilterBtn,#tpFilterBtn,#r50FilterBtn,#dbFilterBtn,#dbDaysInput,#dbDaysInput+span,.dual-boxes>.mini-card:nth-child(2){display:none!important}
 .dual-boxes{grid-template-columns:minmax(0,1fr)!important}
 </style>
 </head>
@@ -591,30 +591,5 @@
   };
   populateDates();
 </script>
-<script>/* RS_HORIZONTAL_WATCHLIST_V3 */ (()=>{const input=document.getElementById("mwInput");const save=document.getElementById("mwSave");const copy=document.getElementById("mwCopy");const panel=input.closest("section");const bar=document.querySelector(".top-bar");const btn=[...bar.querySelectorAll("button")].find(b=>b.textContent==="My Watchlist");bar.after(panel);panel.style.marginBottom="14px";panel.style.padding="14px 18px";const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0";panel.insertBefore(row,input);const controls=save.parentElement;row.append(input,controls);input.rows=1;input.style.cssText="flex:1 1 500px;min-width:0;width:100%;box-sizing:border-box;min-height:46px;resize:vertical;background:#0d1117;color:#e6edf3;border:1px solid #388bfd;border-radius:7px;padding:12px;font:600 14px system-ui";input.placeholder="GODREJPROP, ATHERENERG, HEROMOTOCO, JINDALSTEL, BAJAJFINSV, ZYDUSLIFE, PIDILITIND, ICICIGI";controls.style.cssText="display:flex;gap:8px;align-items:center;margin:0";save.style.minHeight="42px";copy.style.minHeight="42px";panel.querySelector("h2").textContent="MY WATCHLIST - Relative Strength Ranking";const label=document.createElement("div");label.className="sub";label.style.margin="0";label.textContent="Paste stock symbols separated by commas. Rankings update and save automatically.";panel.insertBefore(label,row);let timer;input.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{const raw=input.value;const a=input.selectionStart;const b=input.selectionEnd;save.click();input.value=raw;input.setSelectionRange(a,b)},500)});save.addEventListener("click",()=>clearTimeout(timer));const toggleKey="SectorRS.watchlistCollapsed.v1";
-const originalToggle=btn.onclick;
-panel.id="sectorRsWatchlist";
-btn.setAttribute("aria-controls",panel.id);
-function syncWatchlistToggle(){
-  btn.setAttribute("aria-expanded",String(!panel.hidden));
-  btn.textContent=panel.hidden?"My Watchlist ▸":"My Watchlist ▾";
-  btn.title=panel.hidden?"Expand watchlist":"Collapse watchlist";
-}
-let startCollapsed=false;
-try{startCollapsed=localStorage.getItem(toggleKey)==="1"}catch(e){}
-if(!startCollapsed&&panel.hidden)originalToggle();
-syncWatchlistToggle();
-btn.onclick=()=>{
-  if(!panel.hidden&&timer){save.click();}
-  originalToggle();
-  syncWatchlistToggle();
-  try{localStorage.setItem(toggleKey,panel.hidden?"1":"0")}catch(e){}
-  if(panel.hidden)btn.focus({preventScroll:true});
-};})();</script></body>
+</body>
 </html>
-
-
-
-
-
-
