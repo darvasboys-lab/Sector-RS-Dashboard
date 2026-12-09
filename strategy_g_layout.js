@@ -6,6 +6,18 @@
   const WIDTH={gems:12,breadth:4,holding:4,ranking:4,stocks:12};
   const LABEL={gems:"Three Gems",breadth:"Market Breadth",holding:"Sector RS Holding Up",ranking:"Average RS Rank by Sector",stocks:"Sector stock details"};
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  function gemSize(raw){
+    return {w:Number.isFinite(raw?.w)?clamp(Math.round(raw.w*10)/10,15,100):null,
+      h:Number.isFinite(raw?.h)?clamp(Math.round(raw.h),180,1400):null,
+      mw:Number.isFinite(raw?.mw)?clamp(Math.round(raw.mw*10)/10,15,100):null,
+      mh:Number.isFinite(raw?.mh)?clamp(Math.round(raw.mh),180,1400):null};
+  }
+  function gemResizeAt(before,start,dx,dy,axis,unit,compact){
+    const result=gemSize(before),wk=compact?"mw":"w",hk=compact?"mh":"h";
+    if(axis.includes("x"))result[wk]=clamp(Math.round((start.w+100*dx/Math.max(1,unit))*10)/10,15,100);
+    if(axis.includes("y"))result[hk]=clamp(Math.round(start.h+dy),180,1400);
+    return result;
+  }
   function normalize(raw){
     const seen=new Set(),order=[];
     const input=Array.isArray(raw?.order)?raw.order:[];
@@ -15,7 +27,7 @@
       const v=raw?.sizes?.[id];
       sizes[id]={w:Number.isFinite(v?.w)?clamp(Math.round(v.w),3,12):WIDTH[id],h:Number.isFinite(v?.h)?clamp(Math.round(v.h),200,1800):null,mh:Number.isFinite(v?.mh)?clamp(Math.round(v.mh),200,1800):null};
     }
-    return {version:1,order,sizes};
+    return {version:1,order,sizes,gems:Array.from({length:3},(_,i)=>gemSize(raw?.gems?.[i]))};
   }
   function move(order,id,target){
     if(!order.includes(id)||!order.includes(target)||id===target)return [...order];
@@ -36,7 +48,7 @@
       stocks:document.getElementById("stockBody")?.closest(".card")
     };
     if(IDS.some(id=>!nodes[id]))return;
-    let state=normalize(null),savedOK=true,editing=false,gesture=null;
+    let state=normalize(null),savedOK=true,editing=false,gesture=null,gemGesture=null,gemGrid=null,gemObserver=null;
     try{state=normalize(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(_){savedOK=false;}
     const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
     const button=(txt,label)=>{const n=el("button","",txt);n.type="button";n.title=label;n.setAttribute("aria-label",label);return n;};
@@ -66,17 +78,20 @@
         panel.querySelector("[data-shift='-1']").disabled=i===0;
         panel.querySelector("[data-shift='1']").disabled=i===state.order.length-1;
       }
+      applyGemSizes();
     }
     function changeOrder(id,target){
       state.order=move(state.order,id,target);apply();save();
     }
     function setEdit(v){
       if(gesture)finishGesture(true);
+      if(gemGesture)finishGem(true);
       editing=v;host.classList.toggle("sg-edit-layout",v);
       toggle.textContent=v?"Done · lock layout":"Arrange layout";
       toggle.setAttribute("aria-pressed",String(v));reset.hidden=!v;
       for(const panel of panels.values())panel.querySelector(".sg-layout-hdr").hidden=!v;
-      announce(v?"Drag handles to move · drag corner to resize":savedOK?"Layout saved":"Layout not saved");
+      applyGemSizes();
+      announce(v?"Drag panels or resize each Gem using ↔ ↕ ↘":savedOK?"Layout saved":"Layout not saved");
     }
     function clearDrop(){
       for(const panel of panels.values())panel.classList.remove("sg-drop-target","sg-drag-source");
@@ -89,7 +104,7 @@
       else save();
     }
     function start(e,id,type){
-      if(!editing||gesture||e.button!==0)return;
+      if(!editing||gesture||gemGesture||e.button!==0)return;
       const panel=panels.get(id),rect=panel.getBoundingClientRect(),hostRect=host.getBoundingClientRect();
       const handle=e.currentTarget;handle.setPointerCapture(e.pointerId);
       const gap=parseFloat(getComputedStyle(host).columnGap)||0;
@@ -115,6 +130,76 @@
       handle.addEventListener("pointercancel",e=>{if(gesture?.pointerId===e.pointerId)finishGesture(true);});
       handle.addEventListener("lostpointercapture",e=>{if(gesture?.pointerId===e.pointerId)finishGesture(true);});
     }
+    function compactGems(){return mobileView.matches||(gemGrid?.clientWidth||0)<710;}
+    function applyGemSizes(){
+      if(!gemGrid)return;
+      const compact=compactGems();
+      gemGrid.classList.toggle("sg-gem-compact",compact);
+      [...gemGrid.children].filter(n=>n.classList.contains("sg-card")).forEach((card,i)=>{
+        const v=state.gems[i];if(!v)return;
+        const width=compact?v.mw:v.w,height=compact?v.mh:v.h;
+        const basis=(width??(compact?100:100/3))/100;
+        card.style.setProperty("--sg-gem-fraction",String(basis));
+        card.classList.toggle("sg-gem-fixed",height!==null);
+        if(height===null)card.style.removeProperty("--sg-gem-height");else card.style.setProperty("--sg-gem-height",height+"px");
+        const tools=card.querySelector(".sg-gem-layout-tools");if(tools)tools.hidden=!editing;
+        const dim=card.querySelector(".sg-gem-dim");if(dim)dim.textContent=(width===null?"Auto W":width.toFixed(1)+"%")+" · "+(height===null?"Auto H":height+"px");
+      });
+    }
+    function finishGem(cancel=false){
+      if(!gemGesture)return;
+      const g=gemGesture;gemGesture=null;g.card.classList.remove("sg-gem-resizing");
+      if(cancel){state.gems[g.i]=g.before;applyGemSizes();}else save();
+    }
+    function wireGem(handle,card,i,axis){
+      handle.addEventListener("pointerdown",e=>{
+        if(!editing||gesture||gemGesture||e.button!==0)return;
+        const rect=card.getBoundingClientRect(),gap=parseFloat(getComputedStyle(gemGrid).columnGap)||0;
+        const unit=gemGrid.clientWidth+gap;
+        gemGesture={i,card,axis,pointerId:e.pointerId,x:e.clientX,y:e.clientY,unit,compact:compactGems(),before:{...state.gems[i]},start:{w:100*(rect.width+gap)/Math.max(1,unit),h:rect.height}};
+        handle.setPointerCapture(e.pointerId);card.classList.add("sg-gem-resizing");e.preventDefault();e.stopPropagation();
+      });
+      handle.addEventListener("pointermove",e=>{
+        const g=gemGesture;if(!g||g.pointerId!==e.pointerId)return;
+        state.gems[i]=gemResizeAt(g.before,g.start,e.clientX-g.x,e.clientY-g.y,g.axis,g.unit,g.compact);applyGemSizes();e.preventDefault();
+      });
+      for(const [event,cancel] of [["pointerup",false],["pointercancel",true],["lostpointercapture",true]]){
+        handle.addEventListener(event,e=>{if(gemGesture?.pointerId===e.pointerId)finishGem(cancel);});
+      }
+      handle.addEventListener("click",e=>e.stopPropagation());
+      handle.addEventListener("keydown",e=>{
+        if(!editing||!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;
+        const dx=e.key==="ArrowLeft"?-10:e.key==="ArrowRight"?10:0,dy=e.key==="ArrowUp"?-20:e.key==="ArrowDown"?20:0;
+        if((dx&&!axis.includes("x"))||(dy&&!axis.includes("y")))return;
+        e.preventDefault();e.stopPropagation();
+        const gap=parseFloat(getComputedStyle(gemGrid).columnGap)||0,unit=gemGrid.clientWidth+gap,rect=card.getBoundingClientRect();
+        state.gems[i]=gemResizeAt(state.gems[i],{w:100*(rect.width+gap)/Math.max(1,unit),h:rect.height},dx,dy,dx?"x":"y",unit,compactGems());applyGemSizes();save();
+      });
+    }
+    function mountGemControls(){
+      if(gemGesture)finishGem(true);
+      const next=document.querySelector("#strategyGPanel .sg-grid");
+      if(!next)return;
+      if(next!==gemGrid){
+        gemObserver?.disconnect();gemGrid=next;gemGrid.classList.add("sg-gem-custom-grid");
+        [...gemGrid.children].filter(n=>n.classList.contains("sg-card")).forEach((card,i)=>{
+          if(card.querySelector(":scope > .sg-gem-body"))return;
+          const body=el("div","sg-gem-body");body.append(...card.childNodes);
+          const tools=el("div","sg-gem-layout-tools");tools.hidden=!editing;
+          tools.addEventListener("click",e=>e.stopPropagation());
+          const dim=el("span","sg-gem-dim"),resetGem=button("Reset","Reset Gem "+(i+1)+" width and height");
+          resetGem.onclick=e=>{e.stopPropagation();const v=state.gems[i];if(compactGems()){v.mw=null;v.mh=null;}else{v.w=null;v.h=null;}applyGemSizes();save();};
+          tools.append(dim,resetGem);
+          for(const [axis,label,title] of [["x","↔","Drag horizontally to resize width"],["y","↕","Drag vertically to resize height"],["xy","↘","Drag to resize both axes"]]){
+            const handle=button(label,title+" of Gem "+(i+1));handle.className="sg-gem-handle sg-gem-handle-"+axis;tools.append(handle);wireGem(handle,card,i,axis);
+          }
+          card.append(body,tools);
+        });
+        if(typeof ResizeObserver!=="undefined"){gemObserver=new ResizeObserver(()=>{if(!gemGesture)applyGemSizes();});gemObserver.observe(gemGrid);}
+      }
+      applyGemSizes();
+    }
+    document.addEventListener("sectorrs:strategy-g-rendered",mountGemControls);
     for(const id of IDS){
       const panel=el("section","sg-layout-panel");panel.dataset.sgLayoutPanel=id;
       const header=el("div","sg-layout-hdr");header.hidden=true;
@@ -141,12 +226,12 @@
     // Preserve all legacy hidden nodes and their handlers; only the five
     // visible panels move to the new grid.
     for(const old of [...host.children])old.classList.add("sg-layout-legacy");
-    host.classList.add("sg-custom-layout");apply();
-    mobileView.addEventListener("change",()=>{if(gesture)finishGesture(true);for(const id of IDS)applySize(id);});
+    host.classList.add("sg-custom-layout");apply();mountGemControls();
+    mobileView.addEventListener("change",()=>{if(gesture)finishGesture(true);if(gemGesture)finishGem(true);for(const id of IDS)applySize(id);applyGemSizes();});
     toggle.onclick=()=>setEdit(!editing);
     reset.onclick=()=>{if(!window.confirm("Reset panel order and sizes only? Your holdings and strategy settings will remain unchanged."))return;state=normalize(null);apply();save();};
-    window.addEventListener("storage",e=>{if(e.key!==KEY||gesture)return;try{state=normalize(JSON.parse(e.newValue||"null"));apply();announce("Layout synced in this browser");}catch(_){}});
+    window.addEventListener("storage",e=>{if(e.key!==KEY||gesture||gemGesture)return;try{state=normalize(JSON.parse(e.newValue||"null"));apply();announce("Layout synced in this browser");}catch(_){}});
   }
-  if(typeof module!=="undefined"&&module.exports)module.exports={normalize,move,sizeAt};
+  if(typeof module!=="undefined"&&module.exports)module.exports={normalize,move,sizeAt,gemSize,gemResizeAt};
   else document.addEventListener("DOMContentLoaded",mount);
 })();
