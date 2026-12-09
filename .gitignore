@@ -93,3 +93,6 @@ strategy_g_stock_robustness/
 
 # Standalone EMA10 Riders research outputs
 ema10_riders_research/
+
+# Combined G1 / EMA10 Riders research
+g_riders_combined_research/
