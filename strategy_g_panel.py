@@ -30,6 +30,11 @@ def price_data(cache,d,fresh_names):
               "fresh":bool(s in fresh_names and ok.iloc[-1] and latest.strftime("%Y-%m-%d")==d)}
         if item["fresh"]:
             item.update(close=float(p.iloc[-1]),ema20=float(em.iloc[-1]),below=bool(below.iloc[-1]))
+            # Daily change uses the immediately preceding market session,
+            # not the last nonmissing observation or the purchase price.
+            prior=p.iloc[-2] if len(p)>1 else np.nan
+            change=(float(p.iloc[-1])/float(prior)-1)*100 if np.isfinite(prior) and prior>0 else np.nan
+            item["changePct"]=float(change) if np.isfinite(change) else None
         out[s]=item
     return out
 
@@ -75,6 +80,10 @@ def tests():
     assert prices["A"]["fresh"] and not prices["A"]["below"]
     assert prices["A"]["lastBreak"]==dates[-3].strftime("%Y-%m-%d")
     assert not prices["B"]["fresh"] and "close" not in prices["B"]
+    assert abs(prices["A"]["changePct"]-(111/110-1)*100)<1e-9
+    c.loc[dates[-2],"A"]=np.nan
+    missing=price_data(dict(close=c,high=c+1,low=c-1),d,{"A"})
+    assert missing["A"]["changePct"] is None
     print("PASS: full precision EMA20, remembered historical break, missing freshness handling.",flush=True)
 
 if __name__=="__main__":
