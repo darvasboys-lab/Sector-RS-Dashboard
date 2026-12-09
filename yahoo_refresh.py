@@ -38,7 +38,15 @@ def fetch_batch(symbols, start, end=None):
         except (KeyError,TypeError,ValueError,AttributeError):continue
     return result
 
-def fetch_recent(symbols,start,end,batch_size=80):
+def clip_session(received,target):
+    # Never allow provider-returned newer candles into an EOD refresh.
+    if target is None:return received
+    target=pd.Timestamp(target)
+    clipped={s:f.loc[f.index<=target] for s,f in received.items()}
+    return {s:f for s,f in clipped.items() if not f.empty}
+
+def fetch_recent(symbols,start,end,batch_size=80,target=None):
+    target=pd.Timestamp(target) if target is not None else (pd.Timestamp(end)-pd.Timedelta(days=1)) if end else None
     received={}
     total=len(symbols)
     # First pass then one bounded retry in smaller batches; no runaway retries.
@@ -46,11 +54,10 @@ def fetch_recent(symbols,start,end,batch_size=80):
         batch=symbols[i:i+batch_size]
         print(f"Yahoo recent bars: {i+1}-{i+len(batch)} / {total}",flush=True)
         try:
-            r=fetch_batch(batch,start,end)
+            r=clip_session(fetch_batch(batch,start,end),target)
             received.update(r)
             print(f"  usable HLC: {len(r)}/{len(batch)}",flush=True)
         except Exception as exc:print("  Batch failed:",exc,flush=True)
-    target=(pd.Timestamp(end)-pd.Timedelta(days=1)) if end else None
     missing=[s for s in symbols if s not in received or (target is not None and received[s].index.max()<target)]
     # If the provider already delivered broad coverage, don't hammer it for
     # non-trading/delisted symbols. Otherwise try up to 12 smaller batches.
@@ -60,7 +67,9 @@ def fetch_recent(symbols,start,end,batch_size=80):
         for i in range(0,len(missing),25):
             batch=missing[i:i+25]
             try:
-                r=fetch_batch(batch,start,end)
+                # Alternate query if the explicit exclusive end omitted bars.
+                # Clip locally BEFORE accepting any history.
+                r=clip_session(fetch_batch(batch,start,None if target is not None else end),target)
                 for s,f in r.items():
                     if s not in received or f.index.max()>=received[s].index.max():received[s]=f
                 usable=sum(target is None or f.index.max()>=target for f in r.values())
@@ -100,7 +109,10 @@ def refresh_cache(path, symbols, start_date, batch_size=80, target_session=None)
     start=start.strftime("%Y-%m-%d")
     accepted, retry = {}, []
     symbols = sorted(set(symbols))
-    received=fetch_recent(symbols,start,end,batch_size)
+    received=fetch_recent(symbols,start,end,batch_size,target_session)
+    if target_session:
+        count=sum(f.index.max()==pd.Timestamp(target_session) for f in received.values())
+        print(f"Yahoo target-session bars before overlap checks: {count}/{len(symbols)}",flush=True)
     print(f"Yahoo usable recent histories: {len(received)}/{len(symbols)}",flush=True)
     for s,frame in received.items():
         old_close=frames["close"][s] if s in frames["close"] else pd.Series(dtype=float)
@@ -113,7 +125,7 @@ def refresh_cache(path, symbols, start_date, batch_size=80, target_session=None)
         batch = retry[i:i+batch_size]
         print(f"Yahoo full-history recheck: {i+1}-{i+len(batch)} / {len(retry)}", flush=True)
         try:
-            received = fetch_batch(batch, start_date,end)
+            received = clip_session(fetch_batch(batch, start_date,end),target_session)
         except Exception as exc:
             print(f"  Recheck failed: {exc}", flush=True)
             continue
@@ -160,6 +172,17 @@ def refresh_cache(path, symbols, start_date, batch_size=80, target_session=None)
     if fresh < .8*len(symbols):
         print("WARNING: incomplete latest-session coverage; smart shortlist and new journal capture blocked.",flush=True)
     frames["refresh_meta"] = meta
+    # Keep one recoverable snapshot per verified completed session before
+    # replacing it. Never certify a provisional backup as completed.
+    try:
+        from smart_shortlist import freshness,IST
+        previous_date=old["close"].index.max().strftime("%Y-%m-%d")
+        quality,_=freshness(old.get("refresh_meta"),previous_date,datetime.now(IST))
+        if quality["verified"] and previous_date!=meta["latest_received_date"]:
+            import shutil
+            saved=str(path)+".backup_verified_"+previous_date
+            if not os.path.exists(saved):shutil.copy2(path,saved)
+    except Exception as exc:print("Verified-cache backup unavailable:",exc,flush=True)
     tmp = str(path) + ".tmp"
     pd.to_pickle(frames, tmp)
     os.replace(tmp, path)

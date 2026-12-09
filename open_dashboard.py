@@ -41,6 +41,35 @@ def load_cache():
     cache=pd.read_pickle("prices_hlc.pkl")
     return cache,cache["close"].index.max().strftime("%Y-%m-%d")
 
+def recover_verified_backup(target,eligible,now):
+    # Only restore a backup with its original post-close coverage manifest
+    # and an exact target date. Never promote an intraday cache by trimming it.
+    import shutil
+    import numpy as np
+    candidates=sorted(ROOT.glob("prices_hlc.pkl.backup_*"),key=lambda p:p.stat().st_mtime,reverse=True)
+    exact=ROOT/("prices_hlc.pkl.backup_verified_"+target)
+    if exact in candidates:candidates.remove(exact);candidates.insert(0,exact)
+    for path in candidates:
+        try:
+            old=pd.read_pickle(path)
+            c=old["close"]
+            if c.index.max().strftime("%Y-%m-%d")!=target:continue
+            quality,names=freshness(old.get("refresh_meta"),target,now,eligible)
+            if not quality["verified"]:continue
+            h=old["high"].reindex_like(c);low=old["low"].reindex_like(c)
+            p=c.iloc[-1];hi=h.iloc[-1];lo=low.iloc[-1]
+            valid=set(p.index[np.isfinite(p)&np.isfinite(hi)&np.isfinite(lo)&(p>0)&(lo>0)&(hi>=p)&(lo<=p)])
+            if not names.issubset(valid):continue
+            current=ROOT/"prices_hlc.pkl"
+            backup=ROOT/("prices_hlc.pkl.backup_recovery_"+now.strftime("%Y%m%dT%H%M%S%f"))
+            shutil.copy2(current,backup)
+            tmp=ROOT/"prices_hlc.pkl.recovery.tmp"
+            shutil.copy2(path,tmp);os.replace(tmp,current)
+            print("Restored verified completed-session backup:",path.name,"| original preserved:",backup.name,flush=True)
+            return old
+        except Exception as exc:print("Backup skipped:",path.name,str(exc),flush=True)
+    return None
+
 def artifacts_ready(target):
     # Restored V27.3 does not have discovery shortlists. Check generated
     # dashboard/radar/journal session alignment rather than shortlist capture.
@@ -80,7 +109,12 @@ def run(args):
             status("REFRESHING","Fetching recent adjusted daily bars; incomplete updates will not replace the cache.",target)
             from yahoo_refresh import refresh_cache
             symbols=sorted(set(pd.read_csv("sectors.csv")["Symbol"].str.strip().str.upper()))
-            cache=refresh_cache("prices_hlc.pkl",symbols,"2017-01-01",target_session=target)
+            try:
+                cache=refresh_cache("prices_hlc.pkl",symbols,"2017-01-01",target_session=target)
+            except Exception:
+                recovered=recover_verified_backup(target,eligible,datetime.now(IST))
+                if recovered is None:raise
+                cache=recovered
             d=cache["close"].index.max().strftime("%Y-%m-%d")
             quality,_=freshness(cache.get("refresh_meta"),d,datetime.now(IST),eligible)
             if d!=target or not quality["verified"]:raise RuntimeError(quality["reason"])
