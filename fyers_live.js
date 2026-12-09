@@ -84,15 +84,15 @@
     if(!q){
       if(card&&FOCUS){
         if(!n){n=el("div",undefined,"fy-live-label fy-card-quote");host.append(n);}
-        n.replaceChildren(el("span",!LOCAL?"FYERS · local bridge required":!enabled?"FYERS · paused":"FYERS quote unavailable"),el("strong","—"));
+        n.replaceChildren(el("span","FYERS CMP —"),el("small",!LOCAL?"Local bridge required":!enabled?"Paused":"Quote unavailable","fy-received"));
         n.title="Verified daily close above is unchanged. No fresh FYERS quote available.";
       }else n?.remove();
       return;
     }
     if(!n){n=el("div",undefined,"fy-live-label");host.append(n);}
-    const label=indexOpen===false?"FYERS last available":"FYERS CMP";
+    const label="FYERS CMP";
     n.replaceChildren(el("span",label+" "+money(q.price)),el("strong",pct(q.changePct),q.changePct>0?"fy-up":q.changePct<0?"fy-down":""));
-    if(card&&FOCUS)n.append(el("small","Received "+new Date(q.receivedAt).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour12:false})+" IST · "+(indexOpen===false?"market closed":"broker snapshot; not exchange tick time"),"fy-received"));
+    if(card&&FOCUS)n.append(el("small",new Date(q.receivedAt).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour12:false})+" IST · "+(indexOpen===false?"Market closed":"Received"),"fy-received"));
     n.title="Read-only FYERS quote received "+new Date(q.receivedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" IST; "+(indexOpen===false?"market closed; last available quote":"not a confirmed daily close")+". Percentage versus broker previous close.";
     if(card)n.classList.add("fy-card-quote");
   }
@@ -247,7 +247,7 @@
         const keep=Object.fromEntries(Object.keys(quotes).filter(s=>!wanted.includes(s)&&cardQuote(s)).map(s=>[s,quotes[s]]));
         quotes=result.connected?{...keep,...next}:{};session.connected=result.connected;
         const count=topSymbols().filter(s=>!!cardQuote(s)).length;
-        status.textContent=FOCUS?(result.connected&&count>0?"FYERS · "+(result.marketOpen?"quotes received":"last available")+" · "+count+"/"+topSymbols().length:result.connected?"FYERS · no fresh quote":"FYERS · connect"):(result.status||"FYERS · unavailable");
+        status.textContent=FOCUS?(result.connected&&count>0?"FYERS · "+(result.marketOpen?"quotes received":"market closed")+" · "+count+"/"+topSymbols().length:result.connected?"FYERS · no fresh quote":"FYERS · connect"):(result.status||"FYERS · unavailable");
         status.title=result.status||"Read-only quotes";
         status.dataset.tone=result.connected&&count>0?"ok":"muted";
         draw();
