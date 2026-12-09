@@ -112,7 +112,7 @@
 #stockBody td:nth-child(8),#stockBody ~ *[data-key="fb"],.grid th[data-key="fb"],#actionBar,.b-infer,#eligibilityBox,#top4TpBtn,#randomBtn,#emaToggleBtn,#secFbToggleBtn,#fbFilterBtn,#pbFilterBtn,#swFilterBtn,#tpFilterBtn,#r50FilterBtn,#dbFilterBtn,#dbDaysInput,#dbDaysInput+span,.dual-boxes>.mini-card:nth-child(2){display:none!important}
 .dual-boxes{grid-template-columns:minmax(0,1fr)!important}
 </style>
-<link rel="stylesheet" href="strategy_g_glass.css?v=trinity-gold-a11">
+<link rel="stylesheet" href="strategy_g_glass.css?v=trinity-market-a12">
 </head>
 <body data-strategy-g-focus="true">
 <div class="top-bar">
@@ -121,6 +121,16 @@
     <span class="tm-cagr-main"><span class="tm-cagr-label">Backtest CAGR</span><strong>70.02%</strong><span class="tm-cagr-dd">DD −27.82%</span></span>
     <small>Through 07 Dec 2026 · 0.5% costs</small>
   </a>
+  <div id="tmNifty" class="tm-header-card tm-nifty" aria-label="Nifty 50 market price">
+    <div class="tm-header-label">NIFTY 50 <span id="tmNiftyMode">CMP</span></div>
+    <div class="tm-nifty-values"><strong id="tmNiftyPrice">—</strong><span id="tmNiftyChange">—</span></div>
+    <small id="tmNiftyDate">Checking quote…</small>
+  </div>
+  <div id="tmEmerging" class="tm-header-card tm-emerging" title="Three trading sessions: top positive average stock RS change using matching currently eligible members with finite close and RS at both dates. Minimum 3 matches and 60% overlap. Informational only, not the Trinity Emerging candidate tier.">
+    <div class="tm-header-label">EMERGING SECTORS <span>3D</span></div>
+    <div id="tmEmergingRows" class="tm-emerging-rows">—</div>
+    <small id="tmEmergingDate">Completed daily sessions</small>
+  </div>
   <button id="modeBtn" class="mode-daily">Mode: DAILY</button>
   <button id="prevBtn">◀ 1D</button>
   <select id="dateSelect"></select>
@@ -252,7 +262,8 @@
 <script src="dashboard_update_status.js"></script>
 <script src="strategy_g_panel_data.js"></script>
 <script src="strategy_g_panel.js?v=trinity-gold-a11"></script>
-<script src="fyers_live.js?v=trinity-compact-a6"></script>
+<script src="trinity_market_header.js?v=a12"></script>
+<script src="fyers_live.js?v=trinity-market-a12"></script>
 <script src="strategy_g_layout.js?v=three-gems-a4"></script>
 <script>
   const data = window.RS_DATA;
@@ -445,6 +456,10 @@
       });
     }
     currentSectors = sectors;
+    trinityMarketHeader.displayEmerging(data,dateId,s=>stockEligibility.allowed(s),name=>{
+      const row=[...document.querySelectorAll(".sec-row")].find(r=>r.querySelector(".sec-name")?.getAttribute("title")===name);
+      if(row){row.click();document.getElementById("stockTitle")?.scrollIntoView({behavior:"smooth",block:"start"});}
+    });
     hint.textContent = `Bar Replay: ${fmtDate(dateId)}`;
     const pm=data.price_meta;
     if(pm){const r=pm.refresh;hint.textContent+=` | Yahoo cache: ${pm.latest_cache_date}`;if(r?.fetched_at)hint.title=`Yahoo fetch: ${new Date(r.fetched_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST | Updated ${r.updated}/${r.requested}${r.latest_date_count==null?"":` | ${r.latest_date_count} on latest received date`}. Daily bars may be provisional or cached; not streaming quotes.`;else hint.title="Cached daily prices; fetch timestamp unknown.";}
