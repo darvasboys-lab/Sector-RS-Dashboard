@@ -82,8 +82,8 @@
       ["5-session returns","Stock "+pct(q.stock5)+" · sector "+pct(q.sector5)],
       ["EMA respect",n(q.held20,0)+"/20 closes above or at EMA20 · "+n(q.held10,0)+"/20 at or above EMA10"],
       ["Distance from EMA20",pct(q.distance)],
-      ["Historical EMA20 trend",Number.isFinite(cr.days)&&Number.isFinite(cr.held)?n(cr.held,0)+"/"+n(cr.days,0)+" closes above EMA20":"Unavailable"],
-      ["Historical exit frequency",Number.isFinite(cr.rate)?n(cr.rate)+" annualized exits per 252 held sessions":"Unavailable"],
+      ["Historical EMA20 trend",Number.isFinite(cr.days)&&Number.isFinite(cr.held)?n(cr.held,0)+"/"+n(cr.days,0)+" closes at/above EMA20":"Unavailable"],
+      ["Historical exit frequency",Number.isFinite(cr.rate)?n(cr.rate)+" EMA20 breaks per 100 eligible transition opportunities":"Unavailable"],
       ["52-week high",n(q.offHigh,2)+"% below high"],
       ["Pivot strength","Monthly R1 "+pct(q.vsMonth)+" · yearly R1 "+pct(q.vsYear)],
       ["Scanner setup",q.entryType||"Unavailable"]
