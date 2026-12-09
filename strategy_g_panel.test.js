@@ -35,3 +35,12 @@ assert.equal(riskFor(legacy,dates,dates[4]).streak,0);
 legacy.sold.push({symbol:"C",date:dates[5],netPnl:-1});
 assert.equal(riskFor(legacy,dates,dates[5]).streak,1);
 console.log("PASS: dynamic 5-loss / 10-session sizing, trigger inclusion, expiry, non-loss reset, legacy history and unverified session guard.");
+
+const {explanation}=require("./strategy_g_panel.js");
+assert.equal(explanation({}),null);
+const exp=explanation({state:"independent",rs:95,rank:3,priority:78.4,reason:{sectorConfirmed:false,moved:0,peers:4,parts:{peers:20,rs:23.75,respect:20,stability:14,macro:.65},blockers:["Not confirmed"]}});
+assert.equal(exp.parts[0][2],30);
+assert.equal(exp.parts[1][1],23.75);
+assert.equal(exp.lines[2][1],"Not fully confirmed");
+assert.deepEqual(exp.blockers,["Not confirmed"]);
+console.log("PASS: evidence display preserves negative sector confirmation, component scores and absent evidence.");
