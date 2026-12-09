@@ -462,6 +462,7 @@ const cleanRsiScanner = (() => {
     return rows;
   }
   function mount(){
+    if(document.body?.dataset.strategyGFocus==='true')return;
     const hint=document.getElementById('hint');
     if(!hint)return;
     const toggle=document.createElement('button');
