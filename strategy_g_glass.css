@@ -522,3 +522,11 @@ body[data-strategy-g-focus="true"] .sg-workspace:not(.sg-edit-layout) #strategyG
 body[data-strategy-g-focus="true"] .sg-workspace:not(.sg-edit-layout) .sg-layout-panel[data-sg-layout-panel="gems"].sg-fixed-height{height:auto;min-height:var(--sg-panel-height);max-height:none}
 body[data-strategy-g-focus="true"] .sg-workspace:not(.sg-edit-layout) .sg-layout-panel[data-sg-layout-panel="gems"].sg-fixed-height>.sg-layout-content{flex:0 0 auto;min-height:auto;overflow:visible}
 @media(max-width:650px){body[data-strategy-g-focus="true"] #strategyGPanel .sg-name{font-size:22px}body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-metric strong{font-size:20px}body[data-strategy-g-focus="true"] #strategyGPanel .sg-card .sg-action{min-height:32px}}
+
+/* One-click research archive controls */
+body[data-strategy-g-focus="true"] #fyToolbar .tm-vault-button{background:#edf5f0;border-color:#d0e3d8;color:#27664b;font-weight:700;white-space:nowrap}
+body[data-strategy-g-focus="true"] #fyToolbar .tm-vault-button:disabled{opacity:.65;cursor:wait}
+body[data-strategy-g-focus="true"] #fyToolbar .tm-vault-note{font-size:10px;line-height:1.2;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+body[data-strategy-g-focus="true"] #fyToolbar .tm-vault-note[data-tone="ok"]{color:#27664b}
+body[data-strategy-g-focus="true"] #fyToolbar .tm-vault-note[data-tone="error"]{color:#a72336}
+body[data-strategy-g-focus="true"] #fyToolbar .tm-vault-note[data-tone="busy"]{color:#836415}
