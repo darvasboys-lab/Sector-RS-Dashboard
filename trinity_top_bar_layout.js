@@ -9,7 +9,7 @@
     ["mode","#modeBtn","Daily / weekly"],["previous","#prevBtn","Previous date"],
     ["date","#dateSelect","Date selector"],["next","#nextBtn","Next date"],
     ["latest","#latestBtn","Latest"],["hint","#hint","Data date / status"],
-    ["fyers","#fyToolbar","FYERS controls"]
+    ["fyers","#fyToolbar","Free quote controls"]
   ];
   const IDS=ITEMS.map(r=>r[0]),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const bounded=(x,a,b)=>Number.isFinite(x)?clamp(Math.round(x),a,b):null;
