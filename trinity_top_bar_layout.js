@@ -11,13 +11,15 @@
     ["latest","#latestBtn","Latest"],["hint","#hint","Data date / status"],
     ["fyers","#fyToolbar","Free quote controls"]
   ];
+  const group=id=>id==="brand"?0:["nifty","cagr","emerging"].includes(id)?1:2;
   const IDS=ITEMS.map(r=>r[0]),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const bounded=(x,a,b)=>Number.isFinite(x)?clamp(Math.round(x),a,b):null;
   function dims(v){return {w:bounded(v?.w,74,1800),h:bounded(v?.h,24,500),z:bounded(v?.z,70,150)??100};}
   function normalize(raw){
-    const order=[...new Set([...(Array.isArray(raw?.order)?raw.order:[]),...IDS].filter(x=>IDS.includes(x)))];
+    const defaults=["brand","nifty","cagr","emerging","fyers","hint","mode","previous","date","next","latest"];
+    const order=[...new Set([...(Array.isArray(raw?.order)?raw.order:defaults),...IDS].filter(x=>IDS.includes(x)))];
     const sizes=Object.fromEntries(IDS.map(id=>[id,{desktop:dims(raw?.sizes?.[id]?.desktop),mobile:dims(raw?.sizes?.[id]?.mobile)}]));
-    return {version:1,order,sizes};
+    return {version:1,order,sizes,style:raw?.style==="freeform"?"freeform":"apple"};
   }
   function move(order,id,target){
     if(id===target||!order.includes(id)||!order.includes(target))return [...order];
@@ -40,6 +42,18 @@
     const tools=el("div","tm-top-customizer"),toggle=btn("Customize top bar","Customize top bar order, size and text"),reset=btn("Reset top bar","Reset only top bar customization"),notice=el("span","tm-top-notice",stored?"":"Browser storage unavailable");
     toggle.setAttribute("aria-pressed","false");reset.hidden=true;notice.setAttribute("role","status");
     tools.append(toggle,reset,notice);
+    const menu=el("details","tm-apple-menu"),summary=el("summary","","•••");
+    summary.title="Dashboard settings and actions";summary.setAttribute("aria-label","Dashboard settings and actions");
+    const menuBody=el("div","tm-apple-menu-body"),menuTitle=el("strong","","Dashboard controls");
+    const styleButton=btn("Freeform layout","Switch between Apple Glass rows and unrestricted layout");
+    const done=btn("Done · save top bar","Finish top bar customization");
+    done.className="tm-apple-done";done.hidden=true;
+    const breaks=[el("div","tm-apple-break"),el("div","tm-apple-break")];
+    breaks.forEach((n,i)=>{n.style.order=i===0?"9":"39";n.setAttribute("aria-hidden","true");});
+    menuBody.append(menuTitle,styleButton);menu.append(summary,menuBody);
+    document.addEventListener("pointerdown",e=>{if(menu.open&&!menu.contains(e.target))menu.open=false;});
+    menu.addEventListener("keydown",e=>{if(e.key==="Escape"){menu.open=false;summary.focus();}});
+
     const profile=()=>mobile.matches?"mobile":"desktop";
     const size=id=>state.sizes[id][profile()];
     function save(){
@@ -58,14 +72,18 @@
       dim.textContent=(v.w===null?"Auto W":v.w+"px")+" · "+(v.h===null?"Auto H":v.h+"px")+" · "+v.z+"%";
     }
     function applyOrder(){
+      const apple=state.style==="apple";
+      bar.classList.toggle("tm-apple-glass",apple);
+      styleButton.textContent=apple?"Switch to freeform layout":"Switch to Apple Glass";
+      menu.style.order=apple?"1":"91";done.style.order=apple?"2":"90";
       for(const [i,id] of state.order.entries()){
         const item=panels.get(id);if(!item)continue;
-        item.wrap.style.order=String(i);
+        item.wrap.style.order=String(apple?(group(id)===0?0:group(id)===1?10+i:40+i):i);
         item.left.disabled=i===0;item.right.disabled=i===state.order.length-1;
       }
     }
     function apply(){applyOrder();for(const id of panels.keys())applySize(id);}
-    function reorder(id,target){state.order=move(state.order,id,target);applyOrder();save();}
+    function reorder(id,target){if(state.style==="apple"&&group(id)!==group(target))state.style="freeform";state.order=move(state.order,id,target);applyOrder();save();}
     function finish(cancel=false){
       if(!gesture)return;
       const g=gesture;gesture=null;
@@ -120,10 +138,18 @@
       node.before(wrap);zoom.append(node);content.append(zoom);wrap.append(content,edit);
       panels.set(id,{wrap,content,zoom,edit,dim,left,right});wire(drag,id,"move");
     }
-    bar.append(tools);bar.classList.add("tm-top-customized");apply();
+    // Move original controls, not copies: listeners and saved settings survive.
+    const quoteTools=bar.querySelector("#fyToolbar");
+    for(const n of quoteTools?.querySelectorAll("[data-tm-menu-action]")||[])menuBody.append(n);
+    const layoutTools=bar.querySelector(".sg-layout-tools");
+    if(layoutTools)menuBody.append(layoutTools);
+    menuBody.append(tools);
+    bar.append(menu,done,...breaks);bar.classList.add("tm-top-customized");apply();
+    styleButton.onclick=()=>{if(gesture)finish(true);state.style=state.style==="apple"?"freeform":"apple";apply();save();menu.open=false;};
+    done.onclick=()=>setEdit(false);
     function setEdit(v){
       if(gesture)finish(true);
-      editing=v;bar.classList.toggle("tm-top-editing",v);
+      editing=v;bar.classList.toggle("tm-top-editing",v);done.hidden=!v;menu.open=false;
       toggle.textContent=v?"Done · save top bar":"Customize top bar";toggle.setAttribute("aria-pressed",String(v));reset.hidden=!v;
       for(const p of panels.values())p.edit.hidden=!v;
       if(v)notice.textContent="Drag ⠿ · resize ↔ ↕ ↘ · A− / A+";else save();
