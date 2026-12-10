@@ -433,3 +433,17 @@ body[data-strategy-g-focus="true"] .tm-top-handle-xy{cursor:nwse-resize}
 body[data-strategy-g-focus="true"] .tm-top-editing .tm-top-item.tm-top-drop{outline:2px solid #5086ca}
 body[data-strategy-g-focus="true"] .tm-top-editing .tm-top-item.tm-top-dragging{outline:2px solid #7896bd}
 @media(max-width:700px){body[data-strategy-g-focus="true"] .tm-top-item:not(.tm-top-width)[data-tm-top-id="brand"],body[data-strategy-g-focus="true"] .tm-top-item:not(.tm-top-width)[data-tm-top-id="emerging"]{flex-basis:100%}body[data-strategy-g-focus="true"] .tm-top-customizer{flex-basis:100%}}
+
+/* A17: informational quote-to-EMA20 monitoring; never changes trade status. */
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-monitor{grid-column:1/-1;display:flex;flex-direction:column;gap:3px;padding:6px 7px;border:1px solid #dce4ed;border-radius:8px;background:#f3f6fa;color:#65758a;line-height:1.2}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-head{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-label{font-weight:800;font-size:10px;letter-spacing:.15px}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-head strong{font-weight:800;font-size:12px;color:inherit}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-track{height:4px;border-radius:9px;background:#8291a42b;overflow:hidden}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-fill{height:100%;background:currentColor;border-radius:9px;transition:width .2s}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-note{font-size:9px;color:inherit;opacity:.85}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-monitor[data-tone="above"]{color:#176c47;background:#edf8ef;border-color:#cde8d6}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-monitor[data-tone="approach"]{color:#866014;background:#fff7df;border-color:#eedca2}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-monitor[data-tone="near"]{color:#a45012;background:#fff0df;border-color:#efc398}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-monitor[data-tone="break"]{color:#a72336;background:#ffeaec;border-color:#e8a0a9}
+body[data-strategy-g-focus="true"] #fyToolbar button[aria-pressed="true"]{color:#176c47;background:#e4f5e9;border-color:#b5d9c0}
