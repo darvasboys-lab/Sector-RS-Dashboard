@@ -13,7 +13,7 @@
   const grid=make("div","tp-grid");
   function tile(label,val,tip){
     const e=make("div","tp-tile");
-    e.append(make("span","tp-muted",label),make("strong",valid(val)?val>0?"tp-up":val<0?"tp-down":"":"",fmt(val)));
+    e.append(make("span","tp-muted",label),make("strong",valid(val)?val>0?"tp-up":val<0?"tp-down":"":"tp-empty",fmt(val)));
     e.title=tip;grid.append(e);
   }
   tile("1D",m["1d"],"Previous completed trading session");
@@ -22,7 +22,7 @@
   tile("1M",m["1m"],"One calendar month");
   tile("6M",m["6m"],"Six calendar months");
   tile("Since 8 Dec",m.since,"Cumulative model return since inception");
-  tile("Inception CAGR",m.inceptionCagr,"Annualized return since 8 Dec 2026; provisional before one year");
+  tile("Incept. CAGR",m.inceptionCagr,"Annualized return since 8 Dec 2026; provisional before one year");
   tile("2027 YTD",m.yearReturn,"From last completed 2026 close; holdings carry forward");
   tile("2027 CAGR",m.yearCagr,"Annualized from 1 Jan 2027; provisional before one year");
   const status=window.DASHBOARD_UPDATE_STATUS;
