@@ -114,3 +114,6 @@ trinity_equity_data.js.tmp
 trinity_performance_signals/
 trinity_performance_data.js
 trinity_performance_data.js.tmp
+
+# Private point-in-time research vault
+trinity_data_vault/
