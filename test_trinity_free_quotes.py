@@ -31,6 +31,8 @@ class FreeQuoteTests(unittest.TestCase):
         self.assertFalse(f.usable({"quoteAt":(now-timedelta(days=8)).isoformat()},now,False))
     def test_private_files(self):
         self.assertIsNotNone(f.static_path("/trinity_free_quotes.js"))
+        self.assertIsNotNone(f.static_path("/trinity_performance.css"))
+        self.assertIsNotNone(f.static_path("/trinity_performance.js"))
         for p in ("/.git/config","/prices_hlc.pkl","/trinity_free_quotes.py","/../secret"):
             self.assertIsNone(f.static_path(p))
 if __name__=="__main__":unittest.main()
