@@ -79,6 +79,33 @@
     for(const action of [pause,exp,imp])action.dataset.tmMenuAction="true";
     refresh.textContent="↻";refresh.title="Refresh quotes";refresh.setAttribute("aria-label","Refresh quotes");
     refresh.className="tm-quote-refresh";soundButton.className="tm-quote-alert";
+    const vault=el("button","Update Data Vault","tm-vault-button"),vaultNote=el("span","Archive · checking","tm-vault-note");
+    vault.type="button";vault.title="Refresh completed-session data and save a verified research archive";
+    vaultNote.setAttribute("role","status");vaultNote.setAttribute("aria-live","polite");
+    let vaultBusy=false,vaultPending=false,reloaded=false;
+    async function vaultPoll(start=false){
+      if(!LOCAL||vaultBusy)return;
+      vaultBusy=true;
+      if(start){vault.disabled=true;vault.textContent="Updating…";vaultNote.textContent="Starting archive update…";vaultPending=true;reloaded=false;}
+      try{
+        const r=await fetch(start?"/api/vault/update":"/api/vault/status",start?{method:"POST",headers:{"X-Trinity-Action":"update-vault"},cache:"no-store"}:{cache:"no-store"});
+        if(!r.ok)throw Error();
+        const v=await r.json(),running=v.state==="running";
+        vault.disabled=running;vault.textContent=running?"Updating…":"Update Data Vault";
+        vaultNote.dataset.tone=v.state==="error"?"error":running?"busy":v.latest?"ok":"muted";
+        const last=v.latest?"Archive · "+v.latest.date:"No archive yet";
+        vaultNote.textContent=running?v.message:v.state==="error"?"Archive update incomplete":last+(v.state==="success"?" · verified":"");
+        vaultNote.title=(v.latest?v.latest.fresh+"/"+v.latest.stocks+" fresh stocks · "+v.latest.date+" · ":"")+v.message;
+        if(v.state==="success"&&vaultPending&&!reloaded){
+          vaultPending=false;
+          // Reload only for new completed-session data; retain browser holdings.
+          if(v.target&&v.target!==window.STRATEGY_G_PANEL_DATA?.date){reloaded=true;location.reload();}
+        }else if(v.state==="error")vaultPending=false;
+      }catch(_){vault.disabled=false;vault.textContent="Update Data Vault";vaultNote.textContent="Archive service unavailable";vaultNote.dataset.tone="error";}
+      finally{vaultBusy=false;}
+    }
+    vault.onclick=()=>vaultPoll(true);
+    if(LOCAL){box.append(vault,vaultNote);vaultPoll();setInterval(()=>vaultPoll(),3000);}
     box.append(status,refresh,pause,soundButton,exp,imp,file);bar.append(box);
     document.addEventListener("sectorrs:strategy-g-rendered",()=>{render();tick();});
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();});
