@@ -50,7 +50,7 @@
       renderMonitor(host,s,q);
     });
     const active=new Set(symbols());for(const s of emaStates.keys())if(!active.has(s))emaStates.delete(s);
-    if(status){const n=symbols().filter(s=>quote(s)).length+(q?1:0);status.textContent=!LOCAL?"Free quotes · local server required":!enabled?"Free quotes · paused":lastError?lastError:"Free quotes · "+n+"/"+(symbols().length+1)+" · "+(configured?"Google → Yahoo":"Yahoo auto · Google optional");status.dataset.tone=n&&!lastError?"ok":"muted";}
+    if(status){const n=symbols().filter(s=>quote(s)).length+(q?1:0);status.textContent=!LOCAL?"Free quotes · local server required":!enabled?"Free quotes · paused":lastError?lastError:"Quotes "+n+"/"+(symbols().length+1)+" · "+(configured?"Google → Yahoo":"Yahoo");status.dataset.tone=n&&!lastError?"ok":"muted";}
   }
   async function tick(){
     if(!LOCAL||!enabled||busy)return;
@@ -75,6 +75,10 @@
     exp.onclick=()=>{try{const values={};for(const k of keys){const v=localStorage.getItem(k);if(v!==null)values[k]=v;}const a=el("a");const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,values},null,2)],{type:"application/json"}));a.href=url;a.download="SectorRS-browser-settings.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(_){alert("Browser settings unavailable.");}};
     imp.onclick=()=>file.click();file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>1000000)return;const d=JSON.parse(await f.text());if(d.version!==1||!d.values)throw Error();if(!confirm("Replace selected browser settings?"))return;for(const k of keys)if(typeof d.values[k]==="string")localStorage.setItem(k,d.values[k]);location.reload();}catch(_){alert("Invalid browser settings file.");}};
     soundButton=el("button","Enable EMA alerts");soundButton.type="button";soundButton.setAttribute("aria-pressed","false");soundButton.onclick=toggleSound;soundButton.title="Enable audio in this tab; a test tone plays. Browser may require enabling again after reload.";
+    // Keep primary quote actions visible; secondary actions move into settings.
+    for(const action of [pause,exp,imp])action.dataset.tmMenuAction="true";
+    refresh.textContent="↻";refresh.title="Refresh quotes";refresh.setAttribute("aria-label","Refresh quotes");
+    refresh.className="tm-quote-refresh";soundButton.className="tm-quote-alert";
     box.append(status,refresh,pause,soundButton,exp,imp,file);bar.append(box);
     document.addEventListener("sectorrs:strategy-g-rendered",()=>{render();tick();});
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();});
