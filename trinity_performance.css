@@ -31,3 +31,8 @@ body[data-strategy-g-focus="true"] #trinityPerformance{margin:0 0 10px;padding:1
 #trinityPerformance .tp-model .tp-note{margin-top:6px}
 @media(max-width:1100px){#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:700px){#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* A18.6.1 — separate today's price movement from held-period return. */
+#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+#trinityPerformance .tp-basket-grid .tp-tile:first-child{border-right:2px solid var(--line,#e0e6ed)}
+@media(max-width:700px){#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
