@@ -232,7 +232,9 @@ const priceChart=(()=>{
     };
     const c=read(end);
     if(c===null||!Number.isFinite(expected.close)||Math.abs(c-expected.close)>Math.max(.005,Math.abs(expected.close)*.000001))return {};
-    const ret=i=>{const p=read(i);return p===null?null:100*(c/p-1);};
+    // Never include returns from before this confirmed purchase close.
+    if(typeof bought!=="string"||bought>date)return {};
+    const ret=i=>{if(i<0||i>end||dates[i]<bought)return null;const p=read(i);return p===null?null:100*(c/p-1);};
     const cutoff=(months,days=0)=>{
       const t=new Date(date+"T00:00:00Z"),day=t.getUTCDate();
       t.setUTCDate(1);t.setUTCMonth(t.getUTCMonth()-months);
@@ -242,7 +244,7 @@ const priceChart=(()=>{
       return dates[i]===d?i:i-1;
     };
     const bi=typeof bought==="string"?lowerBound(dates,bought):-1;
-    return {"3d":ret(end-3),"1w":ret(cutoff(0,7)),"1m":ret(cutoff(1)),"6m":ret(cutoff(6)),
+    return {"1d":ret(end-1),"3d":ret(end-3),"1w":ret(cutoff(0,7)),"1m":ret(cutoff(1)),"6m":ret(cutoff(6)),
       buy:bi>=0&&bi<=end&&dates[bi]===bought?ret(bi):null};
   }
   return {chart,render,calendarStart,mini,miniRender,basketReturns};
