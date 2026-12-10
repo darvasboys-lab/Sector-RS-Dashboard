@@ -29,9 +29,31 @@
       location.reload();
     }catch(_){alert("Unable to import dashboard settings.");}
   }
+  // Only surface known local bridge messages. Never display credentials,
+  // authorization URLs or arbitrary upstream response bodies.
+  const safeMessage=s=>typeof s==="string"&&/^(Local (authorization required|access only|service error; (retry from dashboard\.|no credentials logged\.))|FYERS (session (expired|rejected)\. Reauthorize\.|network unavailable\.|rate limit\. Paused for 5 minutes\.|rate-limit cooldown; cached prices only\.|quote service unavailable\.|quote response unavailable\.|returned invalid quote data\.|returned no TCS quote\.|authorization network failure\.|authorization response unavailable\.|rejected authorization\. Check your app and redirect URL\.)|Authorize FYERS first\.|No saved FYERS app on this Windows user\..*|Enter your existing non-trading App ID ending -100 and App Secret\.|Paste the complete FYERS redirect URL from this login\.|Use the registered FYERS-hosted redirect URL from the current login\.|Invalid FYERS return\. Start login again\.|Expired or already-used FYERS login\.|Token received but read-only quote verification failed\.|Invalid FYERS authorization response\.)$/.test(s)?s:null;
+  async function localJSON(path,options={}){
+    let r;try{r=await fetch(path,{...options,cache:"no-store"});}catch(_){throw Error("Local bridge unreachable · restart Open FYERS SectorRS.cmd");}
+    let b;try{b=await r.json();}catch(_){throw Error("Local bridge returned non-JSON · restart correct server");}
+    if(!r.ok){const e=Error(safeMessage(b?.error)||"Local bridge HTTP "+r.status);e.httpStatus=r.status;throw e;}
+    if(!b||typeof b!=="object")throw Error("Invalid local bridge response");
+    return b;
+  }
+  async function getStatus(){
+    const b=await localJSON("/api/fyers/status");
+    if(typeof b.connected!=="boolean"||typeof b.csrf!=="string"||!b.csrf)throw Error("Invalid local bridge status · restart correct server");
+    return b;
+  }
   async function post(path,data){
-    const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-SectorRS-CSRF":session.csrf},body:JSON.stringify(data),cache:"no-store"});
-    const b=await r.json();if(!r.ok)throw Error(b.error||"FYERS unavailable");return b;
+    const send=()=>localJSON(path,{method:"POST",headers:{"Content-Type":"application/json","X-SectorRS-CSRF":session.csrf},body:JSON.stringify(data)});
+    try{return await send();}catch(e){
+      // A server restart can invalidate the browser's cached CSRF.
+      // Retry only read-only quotes, never login/authorization actions.
+      if(path!=="/api/fyers/quotes"||e.httpStatus!==403)throw e;
+      session=await getStatus();
+      if(!session.connected)throw Error("FYERS session unavailable · Connect FYERS");
+      return await send();
+    }
   }
   function topSymbols(){return [...new Set([...document.querySelectorAll("#strategyGPanel .sg-link")].map(n=>n.textContent.trim()).filter(symbol))].slice(0,3);}
   function automaticSymbols(){
@@ -203,18 +225,18 @@
       msg.textContent="Checking saved CCS login…";app.value="";secret.value="";returned.value="";showReturn(false);
       fields.hidden=true;login.disabled=true;test.disabled=true;dialog.showModal();
       try{
-        session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        session=await getStatus();
         fields.hidden=!!session.savedApp||!!session.connected;
         login.hidden=!!session.connected;
         test.disabled=!session.connected;
         msg.textContent=session.connected?"Existing FYERS session found. Test connection to verify market-data access.":session.savedApp?"Saved CCS app found. Authorize using your existing FYERS login.":"No saved app found on this Windows account. Enter the existing app credentials locally once.";
-      }catch(_){msg.textContent="Unable to check local session.";}
+      }catch(e){msg.textContent=e.message;}
       finally{login.disabled=false;}
     };
     login.onclick=async()=>{
       login.disabled=true;msg.textContent="Preparing authorization…";showReturn(false);
       try{
-        session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        session=await getStatus();
         const result=await post("/api/fyers/authorize",{app:app.value,secret:secret.value});
         secret.value="";link.href=result.url;showReturn(true);
         msg.textContent="Open FYERS login, complete authorization, then copy the full redirected address and paste it here.";
@@ -226,7 +248,7 @@
       try{
         await post("/api/fyers/finish",{url:returned.value});
         returned.value="";showReturn(false);
-        session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        session=await getStatus();
         fields.hidden=true;login.hidden=true;test.disabled=false;
         msg.textContent="FYERS connected · read-only quote verified. Close this window.";
         tick();
@@ -236,7 +258,7 @@
     test.onclick=async()=>{
       test.disabled=true;msg.textContent="Testing a single TCS quote…";
       try{
-        session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        session=await getStatus();
         const r=await post("/api/fyers/test",{});
         msg.textContent="FYERS verified · TCS "+money(r.quote.price)+(r.marketOpen?" · regular session":" · last available quote (market closed)");
       }catch(e){msg.textContent=e.message;session=null;login.hidden=false;}
@@ -247,7 +269,7 @@
       const manual=[...requested].slice(0,50);
       manual.forEach(s=>requested.delete(s));
       try{
-        if(!session||!session.connected)session=await (await fetch("/api/fyers/status",{cache:"no-store"})).json();
+        if(!session||!session.connected)session=await getStatus();
         if(!enabled)return;
         if(!session.connected){quotes={};indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · Connect / sign in to CCS";status.dataset.tone="muted";connect.textContent="Connect FYERS";draw();return;}
         connect.textContent="FYERS settings";
@@ -262,11 +284,11 @@
         const keep=Object.fromEntries(Object.keys(quotes).filter(s=>!wanted.includes(s)&&cardQuote(s)).map(s=>[s,quotes[s]]));
         quotes=result.connected?{...keep,...next}:{};session.connected=result.connected;
         const count=topSymbols().filter(s=>!!cardQuote(s)).length;
-        status.textContent=FOCUS?(result.connected&&count>0?"FYERS · "+(result.marketOpen?"quotes received":"market closed")+" · "+count+"/"+topSymbols().length:result.connected?"FYERS · no fresh quote":"FYERS · connect"):(result.status||"FYERS · unavailable");
-        status.title=result.status||"Read-only quotes";
+        status.textContent=FOCUS?(result.connected&&(count>0||indexQuotes["INDEX:NIFTY50"])?"FYERS · "+(result.marketOpen?"quotes received":"market closed")+" · "+count+"/"+topSymbols().length:result.connected?"FYERS · "+(safeMessage(result.status)||"no fresh quote"):"FYERS · "+(safeMessage(result.status)||"Connect / sign in to CCS")):(safeMessage(result.status)||"FYERS · unavailable");
+        status.title=safeMessage(result.status)||"Read-only quotes";
         status.dataset.tone=result.connected&&count>0?"ok":"muted";
         draw();
-      }catch(_){quotes={};session=null;indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · local connection unavailable";status.dataset.tone="muted";draw();}
+      }catch(e){quotes={};session=null;indexQuotes={};indexConnected=false;renderTicker();status.textContent="FYERS · "+(e instanceof Error&&/^(Local bridge|Local authorization|Local service|Local access|Invalid local bridge|FYERS session unavailable)/.test(e.message)?e.message:"Display / connection error · restart bridge");status.title=status.textContent;status.dataset.tone="muted";draw();}
       finally{busy=false;decorateManual();}
     }
     // No calls when hidden; cached quotes expire independently of polling.
