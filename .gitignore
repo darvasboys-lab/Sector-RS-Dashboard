@@ -109,3 +109,8 @@ strategy_g_pause_robustness/
 # Local verified Trinity research equity export
 trinity_equity_data.js
 trinity_equity_data.js.tmp
+
+# Local Trinity forward model signals and performance feed
+trinity_performance_signals/
+trinity_performance_data.js
+trinity_performance_data.js.tmp
