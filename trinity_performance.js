@@ -30,6 +30,7 @@
   const details=make("div","tp-muted tp-note",
     (!data?.date?"Awaiting verified inception history":(stale?"Last complete model mark: ":"As of ")+data.date)+
     (data?.reason?" · "+data.reason:"")+
+    (data?.inceptionSource?.startsWith("Reconstructed")?" · 8 Dec ranking reconstructed from archived inputs":"")+
     " · 0.5% round-trip costs · assumed 6% cash yield · CAGR provisional before one year · Not actual account P&L");
   root.replaceChildren(header,grid,details);
 })();
