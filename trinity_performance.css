@@ -36,3 +36,16 @@ body[data-strategy-g-focus="true"] #trinityPerformance{margin:0 0 10px;padding:1
 #trinityPerformance .tp-basket-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
 #trinityPerformance .tp-basket-grid .tp-tile:first-child{border-right:2px solid var(--line,#e0e6ed)}
 @media(max-width:700px){#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* A18.7 — private actual account valuation strip */
+#trinityPerformance .tp-actual{grid-column:1/-1;border-top:1px solid var(--line,#e0e6ed);padding:7px 0 3px;display:grid;gap:6px;min-width:0}
+#trinityPerformance .tp-actual-head,#trinityPerformance .tp-actual-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#trinityPerformance .tp-actual-head{justify-content:space-between;font-size:12px}
+#trinityPerformance .tp-actual-button{border:1px solid var(--line,#d5dee6);background:var(--card,#fff);color:var(--ink,#202737);font-size:11px;padding:5px 8px;border-radius:6px;cursor:pointer;white-space:nowrap}
+#trinityPerformance .tp-actual-button:hover{border-color:#7895b1}
+#trinityPerformance .tp-actual-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:start}
+#trinityPerformance .tp-actual-grid .tp-tile{gap:3px}
+#trinityPerformance .tp-actual-grid .tp-tile strong{font-size:clamp(12px,1.25vw,19px);white-space:normal;overflow-wrap:anywhere}
+#trinityPerformance .tp-actual-history summary{cursor:pointer}
+#trinityPerformance .tp-actual-history-row{display:flex;justify-content:space-between;gap:10px;padding:5px 2px;font-size:11px;border-bottom:1px solid var(--line,#e0e6ed)}
+@media(max-width:700px){#trinityPerformance .tp-actual-grid{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:9px}}
