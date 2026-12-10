@@ -1,5 +1,5 @@
 """Local personal-use quote display, no broker credentials or orders."""
-import csv, io, json, math, os, re, threading, time, webbrowser
+import csv, io, json, math, os, re, threading, time, webbrowser, subprocess, sys, zipfile
 from datetime import datetime, timedelta, timezone, time as clocktime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -99,6 +99,52 @@ def quotes(wanted):
                 old=CACHE.get(s)
                 if not old or not usable(old,now,opened) or stamp(q["quoteAt"])>=stamp(old["quoteAt"]):CACHE[s]=q
         return {"quotes":{s:CACHE[s] for s in wanted if usable(CACHE.get(s),datetime.now(IST),opened)},"marketOpen":opened,"googleConfigured":bool(os.environ.get("TRINITY_GOOGLE_QUOTES_CSV","").strip())}
+# The UI can launch only the fixed local headless refresh, never arbitrary commands.
+VAULT_LOCK=threading.Lock()
+VAULT_JOB=None
+VAULT_LOG=ROOT/"trinity_data_vault"/"logs"/"manual_refresh.log"
+def vault_status():
+    with VAULT_LOCK:
+        return _vault_status()
+def _vault_status():
+    job=VAULT_JOB
+    latest=None
+    paths=sorted((ROOT/"trinity_data_vault").glob("*/*/????-??-??.zip"))
+    if paths:
+        try:
+            with zipfile.ZipFile(paths[-1]) as z:
+                m=json.loads(z.read("manifest.json"))
+            if m["date"]==paths[-1].stem:
+                latest={"date":m["date"],"stocks":m["stockCount"],"fresh":m["freshCount"]}
+        except (OSError,ValueError,KeyError,zipfile.BadZipFile):pass
+    progress=None
+    try:
+        raw=(ROOT/"dashboard_update_status.js").read_text(encoding="utf-8")
+        progress=json.loads(raw.split("=",1)[1].strip().rstrip(";"))
+    except (OSError,ValueError,IndexError):pass
+    code=job.poll() if job is not None else None
+    state="idle" if job is None else "running" if code is None else "success" if code==0 else "error"
+    msg="Ready to check latest completed session"
+    if state=="running":msg="Checking and updating market data…"
+    if state=="success":msg="Archive verified"
+    if state=="error":msg="Refresh incomplete; see manual_refresh.log (another refresh may be running)"
+    if state in ("running","success","error"):
+        try:
+            with VAULT_LOG.open("rb") as f:
+                f.seek(max(0,VAULT_LOG.stat().st_size-8192))
+                lines=f.read().decode("utf-8",errors="replace").splitlines()
+            if lines:msg=lines[-1][:240] if state=="running" else msg
+        except OSError:pass
+    return {"state":state,"message":msg,"latest":latest,"target":(progress or {}).get("target"),"dashboardState":(progress or {}).get("state")}
+def start_vault():
+    global VAULT_JOB
+    with VAULT_LOCK:
+        if VAULT_JOB is not None and VAULT_JOB.poll() is None:return _vault_status()
+        VAULT_LOG.parent.mkdir(parents=True,exist_ok=True)
+        with VAULT_LOG.open("wb") as log:
+            VAULT_JOB=subprocess.Popen([sys.executable,"-u",str(ROOT/"open_dashboard.py"),"--headless"],cwd=ROOT,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
+        return _vault_status()
+
 def static_path(path):
     name=unquote(path).lstrip("/") or "rs_leadership.html"
     if name not in STATIC and not re.fullmatch(r"price_chart_cache/g[0-9a-f]{32}/[0-9]+\.js",name):return None
@@ -115,9 +161,20 @@ class Handler(BaseHTTPRequestHandler):
             # Do not try to write a second response to a disconnected socket.
             self.close_connection=True
     def js(self,status,data):self.send(status,json.dumps(data,allow_nan=False).encode(),"application/json; charset=utf-8")
+    def do_POST(self):
+        # A same-origin browser gesture is required; reject cross-site forms,
+        # arbitrary bodies, query parameters and commands.
+        if (self.headers.get("Host")!=f"{HOST}:{PORT}" or self.headers.get("Origin")!=f"http://{HOST}:{PORT}" or
+            self.headers.get("Sec-Fetch-Site")!="same-origin" or self.headers.get("X-Trinity-Action")!="update-vault"):
+            return self.js(403,{"error":"Same-origin dashboard action required"})
+        if self.path!="/api/vault/update" or self.headers.get("Content-Length","0")!="0" or self.headers.get("Transfer-Encoding"):
+            return self.js(400,{"error":"Invalid archive request"})
+        try:return self.js(202,start_vault())
+        except (OSError,ValueError):return self.js(503,{"error":"Could not start local archive update"})
     def do_GET(self):
         if self.headers.get("Host")!=f"{HOST}:{PORT}" or self.headers.get("Sec-Fetch-Site") not in (None,"same-origin","none"):return self.js(403,{"error":"Local access only"})
         u=urlsplit(self.path)
+        if u.path=="/api/vault/status":return self.js(200,vault_status())
         if u.path=="/api/free-quotes":
             try:
                 wanted=list(dict.fromkeys(parse_qs(u.query,max_num_fields=4).get("symbols",[""])[0].split(",")))
