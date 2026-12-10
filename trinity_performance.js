@@ -17,7 +17,7 @@
   const header=make("div","tp-header"),caption=make("span","tp-muted","Waiting for confirmed holdings");
   header.append(make("strong","","My Three Gems"),caption);
   const grid=make("div","tp-grid tp-basket-grid"),note=make("div","tp-muted tp-note");
-  const periods=[["1D","1d"],["3D","3d"],["1W","1w"],["1M","1m"],["6M","6m"],["Since buy close","buy"]];
+  const periods=[["1D price move","move"],["1D held","1d"],["3D held","3d"],["1W held","1w"],["1M held","1m"],["6M held","6m"],["Since buy close","buy"]];
   const tiles=new Map();
   for(const [label,key] of periods){
     const e=make("div","tp-tile"),value=make("strong","tp-empty","—"),formula=make("small","tp-formula","—");
@@ -27,27 +27,27 @@
     const t=tiles.get(key),v=mean(values);
     t.value.textContent=fmt(v);t.value.className=tone(v);
     t.formula.textContent=expression(values);
-    t.e.title=valid(v)?holdings.map((h,i)=>h.symbol+" "+fmt(values[i])).join(" · ")+" · Sum ÷ "+values.length:"All confirmed holdings need valid prices";
+    t.e.title=valid(v)?holdings.map((h,i)=>h.symbol+" "+fmt(values[i])).join(" · ")+" · Sum ÷ "+values.length:"Not enough verified history since purchase for every current holding";
   }
   let serial=0;
   async function update(event){
     const run=++serial,{holdings=[],date,usable}=event.detail||{},panel=window.STRATEGY_G_PANEL_DATA||{};
     caption.textContent=holdings.length?holdings.map(h=>h.symbol).join(" · "):"No confirmed holdings";
-    note.textContent=usable&&holdings.length?"As of "+date+" · Equal-weight average of "+holdings.length+" current holdings · Lookbacks describe today's basket, not past portfolio holdings · Since buy close uses closing prices, not actual fills · Before costs":"Awaiting verified completed-session data and confirmed holdings";
+    note.textContent=usable&&holdings.length?"As of "+date+" · 1D price move is market movement, not earned P&L. Held-period returns only after every current holding was purchased. Since buy close is the equal-weight average from each purchase close, before costs; not account P&L or a continuous portfolio record.":"Awaiting verified completed-session data and confirmed holdings";
     for(const [,key] of periods)show(key,[],holdings);
     if(!usable||!holdings.length||panel.date!==date)return;
-    show("1d",holdings.map(h=>panel.prices?.[h.symbol]?.fresh?panel.prices[h.symbol].changePct:null),holdings);
+    show("move",holdings.map(h=>panel.prices?.[h.symbol]?.fresh?panel.prices[h.symbol].changePct:null),holdings);
     const rows=await Promise.all(holdings.map(async h=>{
       try{return await priceChart.basketReturns(h.symbol,date,panel.prices?.[h.symbol],h.bought);}
       catch(_){return {};}
     }));
     if(run!==serial)return;
-    for(const [,key] of periods)if(key!=="1d")show(key,rows.map(r=>r[key]),holdings);
+    for(const [,key] of periods)if(key!=="move")show(key,rows.map(r=>r[key]),holdings);
   }
   const data=window.TRINITY_PERFORMANCE_DATA,m=data?.metrics||{},status=window.DASHBOARD_UPDATE_STATUS;
   const model=make("details","tp-model"),summary=make("summary","tp-model-summary");
   const latest=data?.rows?.at(-1);
-  summary.append(make("strong","","Trinity Strategy Model"),make("span","tp-muted",latest?.[2]?.join(" · ")||"No model holdings"),make("span",tone(m["1d"]),"1D "+fmt(m["1d"])),make("span",tone(m.since),"Since 8 Dec "+fmt(m.since)));
+  summary.append(make("strong","","Research model · separate portfolio"),make("span","tp-muted","Expand to view theoretical model only"));
   const modelGrid=make("div","tp-grid");
   for(const [label,key] of [["1D","1d"],["3D","3d"],["1W","1w"],["1M","1m"],["6M","6m"],["Since 8 Dec","since"],["Incept. CAGR","inceptionCagr"],["2027 YTD","yearReturn"],["2027 CAGR","yearCagr"]]){
     const tile=make("div","tp-tile");tile.append(make("span","tp-muted",label),make("strong",tone(m[key]),fmt(m[key])));modelGrid.append(tile);
