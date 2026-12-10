@@ -16,6 +16,7 @@ COST=.005
 CASH_RATE=.06
 OUT=Path("trinity_performance_data.js")
 ARCHIVE=Path("trinity_performance_signals")
+JOURNAL=Path("recommendation_journal")
 
 def good(x):
     return math.isfinite(x) and x>0
@@ -27,19 +28,52 @@ def archived_rank(d):
         if data.get("date")!=d or data.get("version")!=1:
             raise ValueError("Invalid Trinity signal archive "+d)
         return data["ranked"]
-    # The existing immutable Rotation journal records the same eligible tiers
-    # and full input row. Recompute the original unrounded ordering.
-    path=Path("recommendation_journal")/d/"rotation_v9_rank2.json"
+    # V9 rank1 and rank2 used identical candidate eligibility gates.
+    # The 8 Dec journal predates the rank2 filename; recover from the
+    # original saved input rows, not from a later eligibility universe.
+    path=JOURNAL/d/"rotation_v9_rank2.json"
+    legacy=False
+    if not path.exists() and d==START:
+        path=JOURNAL/d/"rotation_v9.json"
+        legacy=True
     if not path.exists():return None
     data=json.loads(path.read_text(encoding="utf8"))
     ctx=data.get("context",{})
     if (data.get("date")!=d or data.get("source")!="Rotation" or
-        ctx.get("scannerVersion")!=9 or ctx.get("rankingVersion")!=2 or
+        ctx.get("scannerVersion")!=9 or
+        ctx.get("rankingVersion") not in ((None,1) if legacy else (2,)) or
         not ctx.get("eligibilityAsOf") or ctx["eligibilityAsOf"]>d or
         not isinstance(ctx.get("macro"),dict)):return None
-    rows=[r["detail"] for r in data["rows"]]
-    return [{"symbol":r["symbol"],"sector":r["sector"]} for r in
-            dashboard_rank(rows,ctx["macro"],{r["symbol"] for r in rows})]
+    if any(not isinstance(v,list) or not v or v[0]>=d for v in ctx["macro"].values()):
+        return None
+    records=data.get("rows")
+    if not isinstance(records,list):return None
+    rows=[]
+    required={"symbol","sector","state","rs","score","sectorConfirmed",
+              "moved","peers","health","sectorRS","stock5","sector5",
+              "held20","cleanRunner","sectorChecks"}
+    for record in records:
+        detail=record.get("detail")
+        if not isinstance(detail,dict) or not required.issubset(detail):
+            return None
+        if detail["symbol"]!=record.get("symbol") or detail["sector"]!=record.get("sector"):
+            return None
+        if detail["state"]=="emerging" and "earlyPlan" not in detail:return None
+        rows.append(detail)
+    if len({r["symbol"] for r in rows})!=len(rows):return None
+    ranked=dashboard_rank(rows,ctx["macro"],{r["symbol"] for r in rows})
+    if len(ranked)!=len(rows):return None
+    result=[{"symbol":r["symbol"],"sector":r["sector"]} for r in ranked]
+    if legacy:
+        # Keep provenance explicit; no mutation of the original journal.
+        print("Reconstructed 8 Dec ranking from archived V9 input rows:",len(result),flush=True)
+    return result
+
+def inception_source():
+    if (ARCHIVE/(START+".json")).exists():return "Recorded verified Trinity snapshot"
+    if (JOURNAL/START/"rotation_v9_rank2.json").exists():return "Archived V9 rank2 inputs"
+    if (JOURNAL/START/"rotation_v9.json").exists():return "Reconstructed from original 8 Dec V9 journal"
+    return "Unavailable"
 
 def capture(panel):
     if panel.get("verified") is not True or panel.get("preview"):return
@@ -172,7 +206,7 @@ def update(cache,panel):
     data={"version":1,"start":START,"yearStart":YEAR_START,"date":latest,
           "target":target,"complete":latest==target and not reason and not panel.get("retained"),
           "reason":reason or (panel.get("refreshIssue","Latest refresh incomplete") if panel.get("retained") else ""),"costPct":COST*100,"cashRatePct":CASH_RATE*100,
-          "rows":curve,"metrics":metrics(curve)}
+          "rows":curve,"metrics":metrics(curve),"inceptionSource":inception_source() if curve else "Unavailable"}
     atomic(OUT,data,"window.TRINITY_PERFORMANCE_DATA=")
     print("Trinity performance:",latest or "unavailable",reason,flush=True)
 
@@ -193,16 +227,31 @@ def self_test():
     # Retained completed close is eligible for capture and never advances to
     # the attempted (unverified) date. Test actual file generation in isolation.
     import tempfile
-    global ARCHIVE, OUT
-    old_archive,old_out=ARCHIVE,OUT
+    global ARCHIVE, OUT, JOURNAL
+    old_archive,old_out,old_journal=ARCHIVE,OUT,JOURNAL
     try:
         with tempfile.TemporaryDirectory() as folder:
-            ARCHIVE=Path(folder)/"signals";OUT=Path(folder)/"perf.js"
+            ARCHIVE=Path(folder)/"signals";OUT=Path(folder)/"perf.js";JOURNAL=Path(folder)/"journal"
             dates=pd.bdate_range("2026-10-01","2026-12-10")
             prices=pd.DataFrame({s:100. for s in "ABC"},index=dates)
             panel={"verified":True,"date":"2026-12-08","ranked":ranks,
                    "prices":{s:{"fresh":True,"close":100.} for s in "ABC"}}
-            capture(panel)
+            # Legacy immutable V9 journal with full candidate inputs.
+            folder8=JOURNAL/START;folder8.mkdir(parents=True)
+            legacy=folder8/"rotation_v9.json"
+            details=[dict(symbol=s,sector=s,state="ready",rs=95,score=90,
+                sectorConfirmed=True,moved=3,peers=10,health=70,sectorRS=80,
+                stock5=5,sector5=2,held20=20,cleanRunner={},sectorChecks={}) for s in "ABC"]
+            original={"date":START,"source":"Rotation",
+                "context":{"scannerVersion":9,"eligibilityAsOf":START,"macro":{}},
+                "rows":[{"symbol":r["symbol"],"sector":r["sector"],"detail":r} for r in details]}
+            atomic(legacy,original)
+            assert archived_rank(START)==ranks
+            assert inception_source().startswith("Reconstructed")
+            original["context"]["eligibilityAsOf"]="2026-12-09"
+            atomic(legacy,original);assert archived_rank(START) is None
+            original["context"]["eligibilityAsOf"]=START
+            atomic(legacy,original)
             retained={**panel,"date":"2026-12-09","attemptedDate":"2026-12-10",
                       "retained":True,"refreshIssue":"Incomplete refresh"}
             update({"close":prices,"high":prices+1,"low":prices-1},retained)
@@ -211,7 +260,7 @@ def self_test():
             assert not output["complete"] and len(output["rows"])==2
             assert not (ARCHIVE/"2026-12-10.json").exists()
     finally:
-        ARCHIVE,OUT=old_archive,old_out
+        ARCHIVE,OUT,JOURNAL=old_archive,old_out,old_journal
     print("PASS: inception, next-close fills, portfolio netting, missing archive, reporting reset, retained close.")
 
 if __name__=="__main__":
