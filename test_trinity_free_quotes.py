@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime,timedelta
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 import trinity_free_quotes as f
 
 class FreeQuoteTests(unittest.TestCase):
@@ -29,6 +29,30 @@ class FreeQuoteTests(unittest.TestCase):
         self.assertFalse(f.usable({"quoteAt":(now-timedelta(minutes=21)).isoformat()},now,True))
         self.assertFalse(f.usable({"quoteAt":(now+timedelta(minutes=2)).isoformat()},now,True))
         self.assertFalse(f.usable({"quoteAt":(now-timedelta(days=8)).isoformat()},now,False))
+    def test_vault_single_job(self):
+        job=Mock()
+        job.poll.return_value=None
+        with patch.object(f,"VAULT_JOB",job),patch.object(f.subprocess,"Popen") as spawn:
+            self.assertEqual(f.start_vault()["state"],"running")
+            spawn.assert_not_called()
+    def test_vault_rejects_cross_origin(self):
+        h=object.__new__(f.Handler)
+        h.headers={"Host":"127.0.0.1:8765","Origin":"https://example.com","Sec-Fetch-Site":"cross-site","X-Trinity-Action":"update-vault"}
+        h.path="/api/vault/update"
+        h.js=Mock()
+        with patch.object(f,"start_vault") as start:
+            h.do_POST()
+            h.js.assert_called_once_with(403,{"error":"Same-origin dashboard action required"})
+            start.assert_not_called()
+    def test_vault_local_post(self):
+        h=object.__new__(f.Handler)
+        h.headers={"Host":"127.0.0.1:8765","Origin":"http://127.0.0.1:8765","Sec-Fetch-Site":"same-origin","X-Trinity-Action":"update-vault","Content-Length":"0"}
+        h.path="/api/vault/update"
+        h.js=Mock()
+        with patch.object(f,"start_vault",return_value={"state":"running"}) as start:
+            h.do_POST()
+            start.assert_called_once()
+            h.js.assert_called_once_with(202,{"state":"running"})
     def test_private_files(self):
         self.assertIsNotNone(f.static_path("/trinity_free_quotes.js"))
         self.assertIsNotNone(f.static_path("/trinity_performance.css"))
