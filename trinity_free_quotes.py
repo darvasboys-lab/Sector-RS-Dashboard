@@ -14,7 +14,7 @@ INDEX="INDEX:NIFTY50"
 LOCK=threading.Lock()
 CACHE={}; ATTEMPT={}; DAILY={}
 STATIC={urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',(ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
-STATIC.update({"rs_leadership.html","strategy_g_glass.css"})
+STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css"})
 def num(v):
     try:
         n=float(str(v).replace(",","").strip().rstrip("%"))
