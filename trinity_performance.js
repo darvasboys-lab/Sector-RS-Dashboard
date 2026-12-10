@@ -1,36 +1,60 @@
-/* A18: independent completed-session model performance, not user account P&L. */
+/* A18.6: current confirmed basket price returns, separate from model NAV. */
 (function(){
   "use strict";
-  const root=document.getElementById("trinityPerformance");
-  if(!root)return;
-  const data=window.TRINITY_PERFORMANCE_DATA;
-  const m=data?.metrics||{};
   const valid=x=>typeof x==="number"&&Number.isFinite(x);
   const fmt=x=>valid(x)?(x>0?"+":"")+x.toFixed(2)+"%":"—";
-  const make=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
-  const header=make("div","tp-header");
-  header.append(make("strong","","Trinity Performance"),make("span","tp-muted","Model portfolio · inception 8 Dec 2026"));
-  const grid=make("div","tp-grid");
-  function tile(label,val,tip){
-    const e=make("div","tp-tile");
-    e.append(make("span","tp-muted",label),make("strong",valid(val)?val>0?"tp-up":val<0?"tp-down":"":"tp-empty",fmt(val)));
-    e.title=tip;grid.append(e);
+  const tone=x=>valid(x)?x>0?"tp-up":x<0?"tp-down":"":"tp-empty";
+  function mean(values){
+    return values.length>0&&values.every(valid)?values.reduce((a,b)=>a+b,0)/values.length:null;
   }
-  tile("1D",m["1d"],"Previous completed trading session");
-  tile("3D",m["3d"],"Three completed trading sessions");
-  tile("1W",m["1w"],"Seven calendar days; last available close at or before cutoff");
-  tile("1M",m["1m"],"One calendar month");
-  tile("6M",m["6m"],"Six calendar months");
-  tile("Since 8 Dec",m.since,"Cumulative model return since inception");
-  tile("Incept. CAGR",m.inceptionCagr,"Annualized return since 8 Dec 2026; provisional before one year");
-  tile("2027 YTD",m.yearReturn,"From last completed 2026 close; holdings carry forward");
-  tile("2027 CAGR",m.yearCagr,"Annualized from 1 Jan 2027; provisional before one year");
-  const status=window.DASHBOARD_UPDATE_STATUS;
+  function expression(values){
+    return values.length&&values.every(valid)?values.map((x,i)=>(i===0?fmt(x):x<0?" − "+Math.abs(x).toFixed(2)+"%":" + "+x.toFixed(2)+"%")).join(""):"—";
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={mean,expression};return;}
+  const root=document.getElementById("trinityPerformance");
+  if(!root)return;
+  const make=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
+  const header=make("div","tp-header"),caption=make("span","tp-muted","Waiting for confirmed holdings");
+  header.append(make("strong","","My Three Gems"),caption);
+  const grid=make("div","tp-grid tp-basket-grid"),note=make("div","tp-muted tp-note");
+  const periods=[["1D","1d"],["3D","3d"],["1W","1w"],["1M","1m"],["6M","6m"],["Since buy close","buy"]];
+  const tiles=new Map();
+  for(const [label,key] of periods){
+    const e=make("div","tp-tile"),value=make("strong","tp-empty","—"),formula=make("small","tp-formula","—");
+    e.append(make("span","tp-muted",label),value,formula);grid.append(e);tiles.set(key,{e,value,formula});
+  }
+  function show(key,values,holdings){
+    const t=tiles.get(key),v=mean(values);
+    t.value.textContent=fmt(v);t.value.className=tone(v);
+    t.formula.textContent=expression(values);
+    t.e.title=valid(v)?holdings.map((h,i)=>h.symbol+" "+fmt(values[i])).join(" · ")+" · Sum ÷ "+values.length:"All confirmed holdings need valid prices";
+  }
+  let serial=0;
+  async function update(event){
+    const run=++serial,{holdings=[],date,usable}=event.detail||{},panel=window.STRATEGY_G_PANEL_DATA||{};
+    caption.textContent=holdings.length?holdings.map(h=>h.symbol).join(" · "):"No confirmed holdings";
+    note.textContent=usable&&holdings.length?"As of "+date+" · Equal-weight average of "+holdings.length+" current holdings · Lookbacks describe today's basket, not past portfolio holdings · Since buy close uses closing prices, not actual fills · Before costs":"Awaiting verified completed-session data and confirmed holdings";
+    for(const [,key] of periods)show(key,[],holdings);
+    if(!usable||!holdings.length||panel.date!==date)return;
+    show("1d",holdings.map(h=>panel.prices?.[h.symbol]?.fresh?panel.prices[h.symbol].changePct:null),holdings);
+    const rows=await Promise.all(holdings.map(async h=>{
+      try{return await priceChart.basketReturns(h.symbol,date,panel.prices?.[h.symbol],h.bought);}
+      catch(_){return {};}
+    }));
+    if(run!==serial)return;
+    for(const [,key] of periods)if(key!=="1d")show(key,rows.map(r=>r[key]),holdings);
+  }
+  const data=window.TRINITY_PERFORMANCE_DATA,m=data?.metrics||{},status=window.DASHBOARD_UPDATE_STATUS;
+  const model=make("details","tp-model"),summary=make("summary","tp-model-summary");
+  const latest=data?.rows?.at(-1);
+  summary.append(make("strong","","Trinity Strategy Model"),make("span","tp-muted",latest?.[2]?.join(" · ")||"No model holdings"),make("span",tone(m["1d"]),"1D "+fmt(m["1d"])),make("span",tone(m.since),"Since 8 Dec "+fmt(m.since)));
+  const modelGrid=make("div","tp-grid");
+  for(const [label,key] of [["1D","1d"],["3D","3d"],["1W","1w"],["1M","1m"],["6M","6m"],["Since 8 Dec","since"],["Incept. CAGR","inceptionCagr"],["2027 YTD","yearReturn"],["2027 CAGR","yearCagr"]]){
+    const tile=make("div","tp-tile");tile.append(make("span","tp-muted",label),make("strong",tone(m[key]),fmt(m[key])));modelGrid.append(tile);
+  }
   const stale=!!data&&(!data.complete||(status?.target&&data.date!==status.target)||status?.state&&status.state!=="CURRENT");
-  const details=make("div","tp-muted tp-note",
-    (!data?.date?"Awaiting verified inception history":(stale?"Last complete model mark: ":"As of ")+data.date)+
-    (data?.reason?" · "+data.reason:"")+
-    (data?.inceptionSource?.startsWith("Reconstructed")?" · 8 Dec ranking reconstructed from archived inputs":"")+
-    " · 0.5% round-trip costs · assumed 6% cash yield · CAGR provisional before one year · Not actual account P&L");
-  root.replaceChildren(header,grid,details);
+  const details=make("div","tp-muted tp-note",(!data?.date?"Awaiting verified inception history":(stale?"Last model mark: ":"As of ")+data.date)+(data?.reason?" · "+data.reason:"")+(data?.inceptionSource?.startsWith("Reconstructed")?" · 8 Dec ranking reconstructed from archived inputs":"")+" · 0.5% round-trip costs · assumed 6% cash yield · CAGR provisional before one year · Not actual account P&L");
+  model.append(summary,modelGrid,details);
+  root.replaceChildren(header,grid,note,model);
+  document.addEventListener("sectorrs:strategy-g-rendered",update);
 })();
