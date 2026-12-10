@@ -500,3 +500,25 @@ body[data-strategy-g-focus="true"] .tm-top-editing.tm-apple-glass>.tm-top-item{f
  body[data-strategy-g-focus="true"] .tm-apple-glass .tm-cagr-dd{font-size:10px}
  body[data-strategy-g-focus="true"] .tm-apple-glass>.tm-top-item[data-tm-top-id="hint"]:not(.tm-top-width){flex-basis:100%}
 }
+
+/* PC A18.4.2 — slightly denser Gems; normal view never scrolls inside a Gem.
+   Saved heights remain preferred minimums. Editing retains exact resize handles. */
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-card{padding:8px 9px;gap:3px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-body{gap:3px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-name{font-size:clamp(18px,1.52vw,24px)}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-metrics{gap:2px 8px;padding:2px 0 1px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-metric strong{font-size:clamp(16px,1.45vw,22px)}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-price{padding:5px 6px;gap:3px 7px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-chart.sg-mini-ready{padding:2px 4px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-mini-chart svg{height:54px;max-height:54px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-price .fy-card-quote{padding-top:3px;gap:1px 5px}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-monitor{padding:4px 6px;gap:2px}
+body[data-strategy-g-focus="true"] #strategyGPanel .tm-ema-track{height:3px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-status{padding:4px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-card .sg-why{padding:4px 6px}
+body[data-strategy-g-focus="true"] #strategyGPanel .sg-card .sg-action{min-height:26px;padding:3px 4px}
+body[data-strategy-g-focus="true"] .sg-workspace:not(.sg-edit-layout) #strategyGPanel .sg-gem-custom-grid>.sg-gem-fixed{height:auto;min-height:var(--sg-gem-height);align-self:stretch;overflow:visible}
+body[data-strategy-g-focus="true"] .sg-workspace:not(.sg-edit-layout) #strategyGPanel .sg-gem-fixed>.sg-gem-body{min-height:auto;overflow:visible}
+body[data-strategy-g-focus="true"] .sg-workspace:not(.sg-edit-layout) .sg-layout-panel[data-sg-layout-panel="gems"].sg-fixed-height{height:auto;min-height:var(--sg-panel-height);max-height:none}
+body[data-strategy-g-focus="true"] .sg-workspace:not(.sg-edit-layout) .sg-layout-panel[data-sg-layout-panel="gems"].sg-fixed-height>.sg-layout-content{flex:0 0 auto;min-height:auto;overflow:visible}
+@media(max-width:650px){body[data-strategy-g-focus="true"] #strategyGPanel .sg-name{font-size:22px}body[data-strategy-g-focus="true"] #strategyGPanel .sg-gem-metric strong{font-size:20px}body[data-strategy-g-focus="true"] #strategyGPanel .sg-card .sg-action{min-height:32px}}
