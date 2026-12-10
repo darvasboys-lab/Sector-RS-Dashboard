@@ -19,7 +19,7 @@ class LiveTests(unittest.TestCase):
         self.assertIsNotNone(f.static_path("/rs_leadership.html"))
         self.assertIsNotNone(f.static_path("/strategy_g_glass.css"))
         self.assertIsNotNone(f.static_path("/strategy_g_panel.js"))
-        self.assertIsNotNone(f.static_path("/fyers_live.js"))
+        self.assertIsNotNone(f.static_path("/trinity_free_quotes.js"))
         self.assertIsNotNone(f.static_path("/strategy_g_layout.js"))
         self.assertIsNotNone(f.static_path("/price_chart.js"))
         self.assertIsNotNone(f.static_path("/trinity_top_bar_layout.js"))
