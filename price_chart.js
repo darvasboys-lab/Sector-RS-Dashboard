@@ -218,5 +218,32 @@ const priceChart=(()=>{
     if(cacheDate&&m.latest_cache_date!==cacheDate)return "";
     return miniRender(await load(symbol,m),m.dates,date,expected,m.version);
   }
-  return {chart,render,calendarStart,mini,miniRender};
+  // Same aligned adjusted-close cache used by Gem charts. No live quotes
+  // or nearest-stock-day substitution for missing calendar endpoints.
+  async function basketReturns(symbol,date,expected,bought){
+    const m=index();
+    if(!m||!expected?.fresh||m.latest_cache_date!==date)return {};
+    const v=await load(symbol,m),dates=m.dates,end=lowerBound(dates,date);
+    if(dates[end]!==date)return {};
+    const read=i=>{
+      if(i<0||i>=dates.length)return null;
+      const c=v.getFloat32(i*28,true),h=v.getFloat32(i*28+4,true),l=v.getFloat32(i*28+8,true);
+      return Number.isFinite(c)&&Number.isFinite(h)&&Number.isFinite(l)&&l>0&&l<=c&&c<=h?c:null;
+    };
+    const c=read(end);
+    if(c===null||!Number.isFinite(expected.close)||Math.abs(c-expected.close)>Math.max(.005,Math.abs(expected.close)*.000001))return {};
+    const ret=i=>{const p=read(i);return p===null?null:100*(c/p-1);};
+    const cutoff=(months,days=0)=>{
+      const t=new Date(date+"T00:00:00Z"),day=t.getUTCDate();
+      t.setUTCDate(1);t.setUTCMonth(t.getUTCMonth()-months);
+      t.setUTCDate(Math.min(day,new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate()));
+      t.setUTCDate(t.getUTCDate()-days);
+      const d=t.toISOString().slice(0,10),i=lowerBound(dates,d);
+      return dates[i]===d?i:i-1;
+    };
+    const bi=typeof bought==="string"?lowerBound(dates,bought):-1;
+    return {"3d":ret(end-3),"1w":ret(cutoff(0,7)),"1m":ret(cutoff(1)),"6m":ret(cutoff(6)),
+      buy:bi>=0&&bi<=end&&dates[bi]===bought?ret(bi):null};
+  }
+  return {chart,render,calendarStart,mini,miniRender,basketReturns};
 })();
