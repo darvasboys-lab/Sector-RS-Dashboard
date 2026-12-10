@@ -126,6 +126,12 @@ def update(cache=None):
     if not result["verified"]:
         result=historical_preview(result,cache,raw,macro,set(allowed),asof)
     atomic(OUTPUT,result,"window.STRATEGY_G_PANEL_DATA=")
+    # Independent analytics; never interrupt existing Three Gems signals.
+    try:
+        from trinity_performance import update as update_performance
+        update_performance(cache,result)
+    except Exception as exc:
+        print("Trinity performance unavailable:",exc,flush=True)
     print("Strategy G panel:",result["date"],result["reason"],"| ranked",len(result["ranked"]),flush=True)
     return result
 
