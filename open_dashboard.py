@@ -84,6 +84,15 @@ def artifacts_ready(target):
         return data.get("price_meta",{}).get("latest_cache_date")==target
     except (ValueError,IndexError,OSError):return False
 
+def archive_session(cache,panel,target):
+    try:
+        from trinity_data_vault import capture
+        capture(cache,panel,target)
+        return "VERIFIED"
+    except Exception as exc:
+        print("VAULT ERROR:",str(exc),flush=True)
+        return "ERROR: "+str(exc)
+
 def run(args):
     os.chdir(ROOT)
     now=datetime.now(IST)
@@ -102,8 +111,9 @@ def run(args):
             panel=update_strategy_g(cache)
             if not panel.get("verified") or panel.get("retained") or panel.get("date")!=target:
                 raise RuntimeError("Strategy G feed is not verified for the target session: "+str(panel.get("reason")))
-            status("CURRENT","Latest completed-session cache already available; no stock download needed.",target,coverage=quality.get("coveragePct"))
-            return
+            archive=archive_session(cache,panel,target)
+            status("CURRENT","Latest completed-session cache already available; no stock download needed.",target,coverage=quality.get("coveragePct"),vault=archive)
+            return 0 if archive=="VERIFIED" else 1
         if not ready or args.force:
             status("REFRESHING","Fetching recent adjusted daily bars; incomplete updates will not replace the cache.",target)
             from yahoo_refresh import refresh_cache
@@ -128,7 +138,10 @@ def run(args):
         panel=read_js("strategy_g_panel_data.js","STRATEGY_G_PANEL_DATA") or {}
         if not panel.get("verified") or panel.get("retained") or panel.get("date")!=target:
             raise RuntimeError("Strategy G feed is not verified for the target session: "+str(panel.get("reason")))
-        status("CURRENT","Latest completed-session dashboard and Strategy G feed rebuilt.",target,coverage=quality.get("coveragePct"))
+        cache,_=load_cache()
+        archive=archive_session(cache,panel,target)
+        status("CURRENT","Latest completed-session dashboard and Strategy G feed rebuilt.",target,coverage=quality.get("coveragePct"),vault=archive)
+        return 0 if archive=="VERIFIED" else 1
     except Exception as exc:
         status("STALE","Refresh/check incomplete: "+str(exc)+". Opening saved dashboard; do not treat it as a fresh recommendation.",target)
         try:
@@ -136,9 +149,10 @@ def run(args):
             update_strategy_g()
         except Exception as panel_exc:
             print("Strategy G fallback unavailable:",panel_exc,flush=True)
+        return 1
     finally:
         page=ROOT/"rs_leadership.html"
-        if page.exists():
+        if not args.headless and page.exists():
             if os.name=="nt":os.startfile(str(page))
             else:
                 import webbrowser
@@ -147,6 +161,7 @@ def run(args):
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--force",action="store_true",help="Refresh even if the same completed session is already cached")
+    ap.add_argument("--headless",action="store_true",help="Scheduled refresh and archive without opening a browser")
     args=ap.parse_args()
     # Windows byte-range lock prevents two desktop launchers from rebuilding
     # the same files simultaneously; OS releases lock on process exit.
@@ -159,9 +174,9 @@ def main():
             try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
             except OSError:
                 print("Dashboard update already running in another launcher.",flush=True)
-                return
-            try:run(args)
+                return 1
+            try:return run(args)
             finally:lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
-    else:run(args)
+    else:return run(args)
 
-if __name__=="__main__":main()
+if __name__=="__main__":sys.exit(main())
