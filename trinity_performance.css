@@ -1,0 +1,13 @@
+/* Compact A18 performance strip; independent of draggable top-bar layout. */
+body[data-strategy-g-focus="true"] #trinityPerformance{margin:0 0 12px;padding:10px 13px}
+#trinityPerformance .tp-header{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:7px}
+#trinityPerformance .tp-header strong{font-size:14px;color:var(--ink,#202737)}
+#trinityPerformance .tp-muted{font-size:10px;color:var(--muted,#606b7d)}
+#trinityPerformance .tp-grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+#trinityPerformance .tp-tile{border-right:1px solid var(--line,rgba(67,82,107,.12));padding:1px 6px;display:flex;flex-direction:column;min-width:0;gap:2px}
+#trinityPerformance .tp-tile:last-child{border-right:0}
+#trinityPerformance .tp-tile strong{font-size:clamp(12px,1.35vw,18px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.2}
+#trinityPerformance .tp-up{color:var(--green,#14804a)}
+#trinityPerformance .tp-down{color:var(--red,#cc3940)}
+#trinityPerformance .tp-note{margin-top:7px;line-height:1.3}
+@media(max-width:850px){#trinityPerformance .tp-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#trinityPerformance .tp-tile strong{font-size:15px}#trinityPerformance .tp-tile:nth-child(3n){border-right:0}}
