@@ -20,7 +20,7 @@
     for(const e of entries)merged.set(e.date,(merged.get(e.date)||0)+e.amount);
     const rows=[...merged].sort((a,b)=>a[0].localeCompare(b[0])).filter(r=>r[1]!==0);
     if(rows.length<2||rows[0][1]>=0||rows.at(-1)[1]<=0||rows.slice(1).filter((r,i)=>Math.sign(r[1])!==Math.sign(rows[i][1])).length!==1)return null;
-    const f=z=>rows.reduce((sum,[d,v])=>sum+v*Math.exp(-z*day(rows[0][0],d)/365.2425),0);
+    const f=z=>rows.reduce((sum,[d,v])=>sum+v*Math.exp(-z*day(rows[0][0],d)/365),0);
     let lo=-30,hi=30,fl=f(lo),fh=f(hi);
     if(!(fl>0&&fh<0))return null;
     for(let i=0;i<100;i++){const mid=(lo+hi)/2;if(f(mid)>0)lo=mid;else hi=mid;}
@@ -29,7 +29,7 @@
   function metrics(s){
     validate(s);
     const mark=s.marks.at(-1)||{date:s.startDate,value:s.startAmount};
-    const pending=s.flows.some(f=>f.date>mark.date);
+    const pending=s.flows.some(f=>f.date>mark.date)||(mark.flowCount||0)!==s.flows.length;
     const flows=s.flows.filter(f=>f.date<=mark.date);
     const deposits=flows.reduce((v,f)=>v+Math.max(0,f.amount),0),withdrawals=flows.reduce((v,f)=>v+Math.max(0,-f.amount),0);
     const netCapital=s.startAmount+deposits-withdrawals,pnl=mark.value-netCapital,days=day(s.startDate,mark.date);
@@ -66,7 +66,7 @@
     const date=askDate("Valuation date (YYYY-MM-DD)",todayISO(),s.startDate);if(date===null)return;
     const value=askNumber("Actual total net portfolio valuation in rupees, including cash and realized proceeds; subtract liabilities",String(last.value));if(value===null)return;
     if(s.marks.some(m=>m.date===date)&&!confirm("Replace the saved valuation for "+date+"?"))return;
-    s.marks=s.marks.filter(m=>m.date!==date);s.marks.push({date,value});s.marks.sort((a,b)=>a.date.localeCompare(b.date));write(s);
+    s.marks=s.marks.filter(m=>m.date!==date);s.marks.push({date,value,flowCount:s.flows.length});s.marks.sort((a,b)=>a.date.localeCompare(b.date));write(s);
   }
   function flow(sign){
     const s=read();if(!s)return;
@@ -85,12 +85,12 @@
     const grid=el("div","tp-actual-grid");
     function tile(label,value,cls="",sub=""){const t=el("div","tp-tile");t.append(el("span","tp-muted",label),el("strong",cls,value));if(sub)t.append(el("small","tp-formula",sub));grid.append(t);}
     tile("Starting capital",rupee(s.startAmount),"",s.startDate);
-    tile("Net invested",rupee(m.netCapital),"","Deposits less withdrawals");
+    tile("Net invested",rupee(m.pending?null:m.netCapital),"","Deposits less withdrawals");
     tile("Current net value",rupee(m.mark.value),"",m.mark.date);
     tile("Earned P&L",rupee(m.pnl),tone(m.pnl));
     tile("Total return",pct(m.returnPct),tone(m.returnPct),s.flows.length?"See cash-flow-adjusted XIRR":"Since start");
     tile("Earned "+m.method,pct(m.annual),tone(m.annual),m.days<365?"Annualized · provisional":"Annualized");
-    section.append(grid,el("div","tp-muted",m.pending?"New cash flow after latest valuation: update net value before calculating returns.":"Manual account marks · Include cash, stocks and liabilities · Trades within portfolio do not reset returns · "+(s.flows.length?"XIRR uses dated external cash flows; unavailable if no unique conventional solution.":"CAGR uses starting and latest net values; unavailable on start day.")));
+    section.append(grid,el("div","tp-muted",m.pending?"Cash flow recorded since last valuation: update net value before calculating returns.":"Manual account marks · Include cash, stocks and liabilities · Trades within portfolio do not reset returns · "+(s.flows.length?"XIRR uses dated external cash flows; unavailable if no unique conventional solution.":"CAGR uses starting and latest net values; unavailable on start day.")));
     const history=el("details","tp-actual-history"),summary=el("summary","tp-muted","Valuation & cash-flow history");history.append(summary);
     const rows=[{date:s.startDate,label:"Starting capital",value:s.startAmount},...s.marks.map(v=>({date:v.date,label:"Valuation",value:v.value})),...s.flows.map(f=>({date:f.date,label:f.amount>0?"Deposit":"Withdrawal",value:f.amount}))].sort((a,b)=>b.date.localeCompare(a.date));
     for(const row of rows){const line=el("div","tp-actual-history-row");line.append(el("span","",row.date+" · "+row.label),el("strong","",rupee(row.value)));history.append(line);}
