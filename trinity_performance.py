@@ -42,7 +42,7 @@ def archived_rank(d):
             dashboard_rank(rows,ctx["macro"],{r["symbol"] for r in rows})]
 
 def capture(panel):
-    if not panel.get("verified") or panel.get("retained") or panel.get("preview"):return
+    if panel.get("verified") is not True or panel.get("preview"):return
     d=panel["date"]
     if d<START:return
     ARCHIVE.mkdir(exist_ok=True)
@@ -143,19 +143,35 @@ def metrics(curve):
 
 def update(cache,panel):
     capture(panel)
-    if not panel.get("verified") or panel.get("retained") or panel.get("preview"):
+    if panel.get("verified") is not True or panel.get("preview"):
+        if not OUT.exists():
+            atomic(OUT,{"version":1,"start":START,"yearStart":YEAR_START,
+                        "date":None,"target":panel.get("attemptedDate",panel.get("date")),
+                        "complete":False,"reason":panel.get("reason","Verified session unavailable"),
+                        "rows":[],"metrics":metrics([])},"window.TRINITY_PERFORMANCE_DATA=")
+        print("Trinity performance: waiting for verified close",flush=True)
         return
     end=panel["date"]
+    target=panel.get("attemptedDate",end) if panel.get("retained") else end
     c=cache["close"].sort_index().loc[:end]
     h=cache["high"].reindex_like(c);l=cache["low"].reindex_like(c)
     c=c.where(np.isfinite(c)&(c>0)&np.isfinite(h)&np.isfinite(l)&(h>=c)&(l<=c)&(l>0))
     e=c.ewm(span=20,adjust=False,min_periods=20).mean()
+    # The retained snapshot is verified only for its own date, never for the
+    # attempted refresh. Require its original fresh closing marks to match.
+    t=pd.Timestamp(end)
+    if t in c.index:
+        for symbol in c.columns:
+            mark=panel.get("prices",{}).get(symbol,{})
+            if (not mark.get("fresh") or not good(float(c.at[t,symbol])) or
+                not math.isclose(float(c.at[t,symbol]),float(mark.get("close") or 0),rel_tol=1e-8,abs_tol=1e-8)):
+                c.at[t,symbol]=np.nan
     curve,reason=replay(c,e,archived_rank)
     if not curve and not reason:reason="Inception history unavailable"
     latest=curve[-1][0] if curve else None
     data={"version":1,"start":START,"yearStart":YEAR_START,"date":latest,
-          "target":end,"complete":latest==end and not reason,
-          "reason":reason,"costPct":COST*100,"cashRatePct":CASH_RATE*100,
+          "target":target,"complete":latest==target and not reason and not panel.get("retained"),
+          "reason":reason or (panel.get("refreshIssue","Latest refresh incomplete") if panel.get("retained") else ""),"costPct":COST*100,"cashRatePct":CASH_RATE*100,
           "rows":curve,"metrics":metrics(curve)}
     atomic(OUT,data,"window.TRINITY_PERFORMANCE_DATA=")
     print("Trinity performance:",latest or "unavailable",reason,flush=True)
@@ -174,7 +190,29 @@ def self_test():
     assert len(gap)==2 and "2026-12-10" in reason
     m=metrics([["2026-12-08",100],["2026-12-31",110],["2027-01-04",121]])
     assert abs(m["yearReturn"]-10)<1e-9 and abs(m["since"]-21)<1e-9
-    print("PASS: inception, next-close fills, portfolio netting, missing archive, reporting reset.")
+    # Retained completed close is eligible for capture and never advances to
+    # the attempted (unverified) date. Test actual file generation in isolation.
+    import tempfile
+    global ARCHIVE, OUT
+    old_archive,old_out=ARCHIVE,OUT
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            ARCHIVE=Path(folder)/"signals";OUT=Path(folder)/"perf.js"
+            dates=pd.bdate_range("2026-10-01","2026-12-10")
+            prices=pd.DataFrame({s:100. for s in "ABC"},index=dates)
+            panel={"verified":True,"date":"2026-12-08","ranked":ranks,
+                   "prices":{s:{"fresh":True,"close":100.} for s in "ABC"}}
+            capture(panel)
+            retained={**panel,"date":"2026-12-09","attemptedDate":"2026-12-10",
+                      "retained":True,"refreshIssue":"Incomplete refresh"}
+            update({"close":prices,"high":prices+1,"low":prices-1},retained)
+            output=json.loads(OUT.read_text(encoding="utf8").split("=",1)[1].rstrip(";"))
+            assert output["date"]=="2026-12-09" and output["target"]=="2026-12-10"
+            assert not output["complete"] and len(output["rows"])==2
+            assert not (ARCHIVE/"2026-12-10.json").exists()
+    finally:
+        ARCHIVE,OUT=old_archive,old_out
+    print("PASS: inception, next-close fills, portfolio netting, missing archive, reporting reset, retained close.")
 
 if __name__=="__main__":
     import argparse
