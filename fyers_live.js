@@ -210,46 +210,58 @@
     app.placeholder="Existing non-trading App ID (-100)";app.autocomplete="off";
     secret.placeholder="Existing App Secret";secret.type="password";secret.autocomplete="off";
     fields.append(app,secret);
-    const login=el("button","Authorize FYERS"),close=el("button","Close"),msg=el("p","");
+    const login=el("button","Authorize FYERS · open login"),close=el("button","Close"),msg=el("p","");
+    const changeApp=el("button","Use different / edit saved app");changeApp.type="button";
+    changeApp.onclick=()=>{fields.hidden=!fields.hidden;login.hidden=false;changeApp.textContent=fields.hidden?"Use different / edit saved app":"Hide app fields (blank = saved app)";};
     const test=el("button","Test connection");
-    const link=el("a","Open FYERS login ↗");link.target="_blank";link.rel="noopener noreferrer";link.hidden=true;
+    const link=el("a","Open FYERS login again ↗");link.target="_blank";link.rel="noopener noreferrer";link.hidden=true;link.style.display="none";
+    const redirectHelp=el("p","After completing FYERS login and 2FA, copy the FULL address from the browser address bar (Ctrl+L, Ctrl+C). Even if the redirect page looks blank, paste the address here only if it includes auth_code and state. If you land on the normal FYERS homepage, check your existing app’s registered redirect URL.");redirectHelp.hidden=true;
+    redirectHelp.style.fontSize="12px";
     const returned=el("input");returned.type="password";returned.autocomplete="off";returned.placeholder="Paste full FYERS redirect URL";
     returned.hidden=true;
     const finish=el("button","Connect FYERS");finish.hidden=true;
     close.onclick=()=>{secret.value="";returned.value="";dialog.close();};
-    dialog.append(title,note,redirect,fields,login,link,returned,finish,test,close,msg);document.body.append(dialog);
+    dialog.append(title,note,redirect,fields,changeApp,login,link,redirectHelp,returned,finish,test,close,msg);document.body.append(dialog);
     // The existing CSS declares display:block for inputs, so use inline
     // display on the optional redirect field as well as the hidden flag.
-    const showReturn=v=>{returned.hidden=!v;returned.style.display=v?"block":"none";finish.hidden=!v;link.hidden=!v;};
+    const showReturn=v=>{returned.hidden=!v;returned.style.display=v?"block":"none";finish.hidden=!v;link.hidden=!v;link.style.display=v?"inline-block":"none";redirectHelp.hidden=!v;};
     connect.onclick=async()=>{
       msg.textContent="Checking saved CCS login…";app.value="";secret.value="";returned.value="";showReturn(false);
       fields.hidden=true;login.disabled=true;test.disabled=true;dialog.showModal();
       try{
         session=await getStatus();
         fields.hidden=!!session.savedApp||!!session.connected;
-        login.hidden=!!session.connected;
+        login.hidden=false;login.textContent=session.connected?"Reauthorize FYERS · open login":"Authorize FYERS · open login";
         test.disabled=!session.connected;
-        msg.textContent=session.connected?"Existing FYERS session found. Test connection to verify market-data access.":session.savedApp?"Saved CCS app found. Authorize using your existing FYERS login.":"No saved app found on this Windows account. Enter the existing app credentials locally once.";
+        msg.textContent=session.connected?"Existing FYERS session found. Test connection first, or reauthorize if needed.":session.savedApp?"Saved CCS app found. Authorize using your existing FYERS login.":"No saved app found on this Windows account. Enter the existing app credentials locally once.";
       }catch(e){msg.textContent=e.message;}
       finally{login.disabled=false;}
     };
     login.onclick=async()=>{
+      // Open synchronously from the user's click, before any fetch; Chrome
+      // may otherwise suppress the login tab. Detach the opener immediately.
+      let tab=null;
+      try{tab=window.open("about:blank","_blank");if(tab){tab.opener=null;tab.document.title="Preparing FYERS login";tab.document.body.textContent="Preparing your FYERS login…";}}catch(_){tab=null;}
       login.disabled=true;msg.textContent="Preparing authorization…";showReturn(false);
       try{
         session=await getStatus();
         const result=await post("/api/fyers/authorize",{app:app.value,secret:secret.value});
-        secret.value="";link.href=result.url;showReturn(true);
-        msg.textContent="Open FYERS login, complete authorization, then copy the full redirected address and paste it here.";
-      }catch(e){secret.value="";msg.textContent=e.message;}
+        const target=new URL(result.url);
+        if(target.origin!=="https://api-t1.fyers.in"||target.pathname!=="/api/v3/generate-authcode")throw Error("Unexpected FYERS login address");
+        secret.value="";link.href=target.href;showReturn(true);
+        let opened=false;try{if(tab&&!tab.closed){tab.location.replace(target.href);opened=true;}}catch(_){}
+        msg.textContent=opened?"FYERS login opened in a new tab. Complete 2FA, copy the full redirect address, and return here.":"Login tab blocked or closed. Click Open FYERS login again above.";
+      }catch(e){secret.value="";try{if(tab&&!tab.closed)tab.close();}catch(_){}msg.textContent=e.message;}
       finally{login.disabled=false;}
     };
     finish.onclick=async()=>{
+      try{const u=new URL(returned.value.trim());if(!u.searchParams.get("auth_code")||!u.searchParams.get("state"))throw Error();}catch(_){msg.textContent="This address is missing auth_code or state. Complete FYERS login and copy the full redirect address, not the home page.";return;}
       finish.disabled=true;msg.textContent="Verifying FYERS market-data access…";
       try{
         await post("/api/fyers/finish",{url:returned.value});
         returned.value="";showReturn(false);
         session=await getStatus();
-        fields.hidden=true;login.hidden=true;test.disabled=false;
+        fields.hidden=true;login.hidden=false;login.textContent="Reauthorize FYERS · open login";test.disabled=false;
         msg.textContent="FYERS connected · read-only quote verified. Close this window.";
         tick();
       }catch(e){returned.value="";msg.textContent=e.message+" · Start authorization again if needed.";}
