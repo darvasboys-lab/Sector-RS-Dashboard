@@ -6,6 +6,9 @@
   const money=v=>v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
   const pct=v=>Number.isFinite(v)?(v>0?"+":"")+v.toFixed(2)+"%":"—";
   const symbols=()=>[...new Set([...document.querySelectorAll("#strategyGPanel .sg-link")].map(n=>n.textContent.trim()).filter(s=>/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s)))].slice(0,3);
+  const freshSymbols=()=>window.trinityRecommendationEvidence?.chooseFresh(window.STRATEGY_G_PANEL_DATA,window.DASHBOARD_UPDATE_STATUS).picks.map(x=>x.r.symbol)||[];
+  const requestedSymbols=()=>[...new Set(["INDEX:NIFTY50",...symbols(),...freshSymbols()])].filter(s=>s==="INDEX:NIFTY50"||/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s));
+  function batches(items){const out=[];for(let i=0;i<items.length;i+=4)out.push(items.slice(i,i+4));return out;}
   let quotes={},opened=false,enabled=true,busy=false,configured=false,status=null,lastError="";
   const emaStates=new Map();let audio=null,sound=false,soundButton=null;
   function beep(){
@@ -50,21 +53,31 @@
       renderMonitor(host,s,q);
     });
     const active=new Set(symbols());for(const s of emaStates.keys())if(!active.has(s))emaStates.delete(s);
-    if(status){const n=symbols().filter(s=>quote(s)).length+(q?1:0);status.textContent=!LOCAL?"Free quotes · local server required":!enabled?"Free quotes · paused":lastError?lastError:"Quotes "+n+"/"+(symbols().length+1)+" · "+(configured?"Google → Yahoo":"Yahoo");status.dataset.tone=n&&!lastError?"ok":"muted";}
+    const requested=requestedSymbols(),visible=Object.fromEntries(requested.map(s=>[s,quote(s)]).filter(x=>x[1]));
+    if(status){const n=Object.keys(visible).length;status.textContent=!LOCAL?"Free quotes · local server required":!enabled?"Free quotes · paused":lastError?lastError:"Quotes "+n+"/"+requested.length+" · "+(configured?"Google → Yahoo":"Yahoo");status.dataset.tone=n&&!lastError?"ok":"muted";}
+    document.dispatchEvent(new CustomEvent("sectorrs:live-quotes",{detail:{quotes:visible,marketOpen:opened,enabled:LOCAL&&enabled,error:lastError}}));
   }
   async function tick(){
     if(!LOCAL||!enabled||busy)return;
     busy=true;
+    let failures=0,success=0;
     try{
-      const requested=["INDEX:NIFTY50",...symbols()];
-      const r=await fetch("/api/free-quotes?"+new URLSearchParams({symbols:requested.join(",")}),{cache:"no-store"});
-      if(!r.ok)throw Error();
-      const b=await r.json();
-      if(!enabled)return;
-      quotes=b.quotes||{};opened=b.marketOpen===true;configured=b.googleConfigured===true;lastError="";
-    }catch(_){lastError="Free quotes · restart Open Free SectorRS.cmd";}
-    finally{busy=false;render();}
+      for(const requested of batches(requestedSymbols())){
+        if(!enabled)break;
+        try{
+          const r=await fetch("/api/free-quotes?"+new URLSearchParams({symbols:requested.join(",")}),{cache:"no-store",signal:AbortSignal.timeout(45000)});
+          if(!r.ok)throw Error();
+          const b=await r.json();
+          if(!enabled)return;
+          for(const s of requested){if(b.quotes?.[s])quotes[s]=b.quotes[s];else delete quotes[s];}
+          opened=b.marketOpen===true;configured=b.googleConfigured===true;success++;
+        }catch(_){failures++;for(const s of requested)delete quotes[s];}
+        lastError=failures?(success?"Some quotes unavailable · retrying":"Quote connection unavailable · retrying"):"";
+        render();
+      }
+    }finally{busy=false;render();}
   }
+  window.trinityLiveQuotes={refresh:tick};
   function mount(){
     const bar=document.querySelector(".top-bar");if(!bar)return;
     const box=el("div");box.id="fyToolbar"; // preserve existing saved top-bar slot
