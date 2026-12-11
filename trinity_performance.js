@@ -17,7 +17,7 @@
   const header=make("div","tp-header"),caption=make("span","tp-muted","Waiting for confirmed holdings");
   header.append(make("strong","","My Three Gems"),caption);
   const grid=make("div","tp-grid tp-basket-grid"),note=make("div","tp-muted tp-note");
-  const periods=[["1D price move","move"],["1D held","1d"],["3D held","3d"],["1W held","1w"],["1M held","1m"],["6M held","6m"],["Since buy close","buy"]];
+  const periods=[["Live basket move","live"],["1D price move","move"],["1D held","1d"],["3D held","3d"],["1W held","1w"],["1M held","1m"],["6M held","6m"],["Since buy close","buy"]];
   const tiles=new Map();
   for(const [label,key] of periods){
     const e=make("div","tp-tile"),value=make("strong","tp-empty","—"),formula=make("small","tp-formula","—");
@@ -29,12 +29,21 @@
     t.formula.textContent=expression(values);
     t.e.title=valid(v)?holdings.map((h,i)=>h.symbol+" "+fmt(values[i])).join(" · ")+" · Sum ÷ "+values.length:"Not enough verified history since purchase for every current holding";
   }
-  let serial=0;
+  let serial=0,currentHoldings=[],lastLive=null;
+  function live(){
+    const t=tiles.get("live"),hs=currentHoldings,qs=lastLive?.quotes||{};
+    const values=hs.map(h=>{const q=qs[h.symbol],age=q?(Date.now()-Date.parse(q.quoteAt))/1000:Infinity;return lastLive?.enabled&&age>=-60&&age<=(lastLive.marketOpen?180:7*86400)&&valid(q?.changePct)?q.changePct:null;});
+    show("live",values,hs);
+    const complete=hs.length>0&&values.every(valid);
+    if(complete){const oldest=Math.min(...hs.map(h=>Date.parse(qs[h.symbol].quoteAt)));const when=new Date(oldest).toLocaleString("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" IST";t.formula.textContent=expression(values)+" · "+when;t.e.title="Equal-weight stock price change vs previous close, not actual portfolio P&L. "+(lastLive.marketOpen?"Indicative intraday":"Last available quotes")+" · oldest "+when;}
+    else t.formula.textContent=hs.length?"Awaiting fresh quotes for all holdings":"No confirmed holdings";
+  }
+  document.addEventListener("sectorrs:live-quotes",e=>{lastLive=e.detail;live();});
   async function update(event){
     const run=++serial,{holdings=[],date,usable}=event.detail||{},panel=window.STRATEGY_G_PANEL_DATA||{};
     caption.textContent=holdings.length?holdings.map(h=>h.symbol).join(" · "):"No confirmed holdings";
     note.textContent=usable&&holdings.length?"As of "+date+" · 1D price move is market movement, not earned P&L. Held-period returns only after every current holding was purchased. Since buy close is the equal-weight average from each purchase close, before costs; not account P&L or a continuous portfolio record.":"Awaiting verified completed-session data and confirmed holdings";
-    for(const [,key] of periods)show(key,[],holdings);
+    currentHoldings=holdings;for(const [,key] of periods)show(key,[],holdings);live();
     if(!usable||!holdings.length||panel.date!==date)return;
     show("move",holdings.map(h=>panel.prices?.[h.symbol]?.fresh?panel.prices[h.symbol].changePct:null),holdings);
     const rows=await Promise.all(holdings.map(async h=>{
@@ -42,7 +51,7 @@
       catch(_){return {};}
     }));
     if(run!==serial)return;
-    for(const [,key] of periods)if(key!=="move")show(key,rows.map(r=>r[key]),holdings);
+    for(const [,key] of periods)if(key!=="move"&&key!=="live")show(key,rows.map(r=>r[key]),holdings);
   }
   const data=window.TRINITY_PERFORMANCE_DATA,m=data?.metrics||{},status=window.DASHBOARD_UPDATE_STATUS;
   const model=make("details","tp-model"),summary=make("summary","tp-model-summary");
