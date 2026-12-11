@@ -98,11 +98,13 @@ function draw(){
     const fresh=!!q&&Number.isFinite(q.price)&&q.price>0&&age>=-60&&age<=(marketOpen?1200:7*86400);
     const display=fresh?q.price:p.close;
     const distance=(display/p.ema20-1)*100;
+    const projected=trinityEmaMonitor.project(r.symbol,q,data,window.DASHBOARD_UPDATE_STATUS,marketOpen);
     const status=!valid?"Saved / preview only":!fresh?(local?"Live quote unavailable":"Daily-close candidate"):distance<0?"Below last EMA20 · review":marketOpen&&age>180?"Delayed quote · review":marketOpen?"Above last EMA20 · watch":"Last quote · market closed";
     card.append(row,el("small",r.sector),el("div",money(display)+"  "+(fresh?pct(q.changePct):""),"fresh-price"),
       el("small",fresh?(marketOpen&&age>180?"Delayed quote · ":marketOpen?"CMP · ":"Last quote · ")+new Date(q.quoteAt).toLocaleString("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" IST · "+(q.source||""):"Close · "+data.date),
       el("div","RS "+fmt(r.rs)+"  ·  Priority "+fmt(r.priority),"fresh-metrics"),
       el("small","Last close EMA20 "+money(p.ema20)+" · "+pct(distance)),
+      el("small",Number.isFinite(projected.ema)?projected.label+" "+money(projected.ema)+" · "+pct(projected.distance):"Live EMA20 · "+projected.label),
       el("div",status,"fresh-status"));
     card.append(why(r,valid,{date:data.date}));grid.append(card);
     share.push(r.symbol+" | "+r.sector+" | RS "+fmt(r.rs)+" | Priority "+fmt(r.priority)+" | Close "+money(p.close));
