@@ -90,6 +90,30 @@
     ];
     return {state,lines,parts:[["Sector & peers",q.parts.peers,30],["Relative strength",q.parts.rs,25],["EMA20 persistence",q.parts.respect,25],["Trend stability",q.parts.stability,20],["Macro adjustment",q.parts.macro,null]],blockers:Array.isArray(q.blockers)?q.blockers:[],sectorFailures:Array.isArray(sc.failures)?sc.failures:[],rank:r.rank,score:r.priority};
   }
+  // Actual executions are private browser data; no broker orders or model changes.
+  function fillTotals(fills){
+    if(!Array.isArray(fills)||!fills.length)return null;
+    let quantity=0,paise=0;
+    for(const f of fills){
+      if(!Number.isSafeInteger(f.quantity)||f.quantity<=0||!Number.isSafeInteger(f.pricePaise)||f.pricePaise<=0)return null;
+      quantity+=f.quantity;paise+=f.quantity*f.pricePaise;
+      if(!Number.isSafeInteger(quantity)||!Number.isSafeInteger(paise))return null;
+    }
+    return {quantity,cost:paise/100,average:paise/100/quantity};
+  }
+  function parseFills(raw){
+    const groups=new Map();
+    for(const line of raw.split(/[;\n]+/).map(s=>s.trim()).filter(Boolean)){
+      const m=line.match(/^([A-Z0-9][A-Z0-9&._-]{0,39})\s*,\s*(\d+)\s*,\s*(\d+(?:\.\d{1,2})?)$/i);
+      if(!m)throw Error("Use SYMBOL,quantity,price; one fill per semicolon.");
+      const symbol=m[1].toUpperCase(),f={quantity:Number(m[2]),pricePaise:Math.round(Number(m[3])*100)};
+      if(!fillTotals([f]))throw Error("Invalid quantity or price for "+symbol);
+      if(!groups.has(symbol))groups.set(symbol,[]);groups.get(symbol).push(f);
+    }
+    if(!groups.size)throw Error("No fills entered.");
+    for(const fs of groups.values())if(!fillTotals(fs))throw Error("Invalid fill total.");
+    return groups;
+  }
   function mount(){
     const bar=document.querySelector(".top-bar");if(!bar)return;
     const section=document.createElement("section");section.id="strategyGPanel";section.className="card";
@@ -184,6 +208,51 @@
       try{validate(next);localStorage.setItem(KEY,JSON.stringify(next));state=next;return true;}
       catch(e){storageError="Unable to save holdings. Action not recorded.";return false;}
     }
+    let lastActualQuotes=null;
+    const actualMoney=v=>Number.isFinite(v)?"₹"+v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+    function editActualFills(){
+      load();if(storageError)return;
+      const holdings=state.slots.filter(Boolean);
+      if(!holdings.length){alert("Confirm the actual holdings first.");return;}
+      const existing=holdings.flatMap(h=>(Array.isArray(h.actualFills)?h.actualFills:[]).map(f=>h.symbol+","+f.quantity+","+(f.pricePaise/100).toFixed(2))).join("; ");
+      const raw=prompt("Record or replace actual fills for existing holdings. Format: SYMBOL,quantity,price; SYMBOL,quantity,price. All fills for each included stock are replaced. Charges excluded.",existing);
+      if(raw===null)return;
+      try{
+        const groups=parseFills(raw);
+        const date=prompt("Actual purchase date for these executions (YYYY-MM-DD)",todayISO());
+        if(date===null)return;
+        if(!validDate(date)||date>todayISO())throw Error("Invalid purchase date.");
+        const next=JSON.parse(JSON.stringify(state)),summary=[];
+        for(const [symbol,fills] of groups){
+          const h=next.slots.find(x=>x?.symbol===symbol);
+          if(!h)throw Error(symbol+" is not a confirmed holding.");
+          if(h.sellSignal)throw Error(symbol+" has a recorded exit signal; review it before editing.");
+          if(h.signalDate&&date<h.signalDate)throw Error("Purchase date cannot precede the recorded signal date for "+symbol);
+          const t=fillTotals(fills);h.actualFills=fills;h.bought=date;
+          summary.push(symbol+" · "+t.quantity+" shares · avg "+actualMoney(t.average)+" · cost "+actualMoney(t.cost));
+        }
+        if(!confirm("Save actual executions on "+date+"?\n"+summary.join("\n")+"\nExisting capital, valuation and cash flows are unchanged."))return;
+        if(!save(next))throw Error(storageError||"Save failed.");draw();
+      }catch(e){alert(e.message);}
+    }
+    function updateActualQuotes(){
+      const q=lastActualQuotes||{},now=Date.now(),holdings=state.slots.filter(Boolean);
+      const marks=[];
+      for(const h of holdings){
+        const t=fillTotals(h.actualFills),n=section.querySelector('[data-actual-symbol="'+h.symbol+'"]');
+        if(!t)continue;
+        const x=q.quotes?.[h.symbol],age=x?(now-Date.parse(x.quoteAt))/1000:Infinity;
+        const ok=q.enabled&&Number.isFinite(x?.price)&&x.price>0&&age>=-60&&age<=(q.marketOpen?180:7*86400);
+        if(n)n.textContent=ok?(q.marketOpen?"Indicative gross P&L ":"Last quote gross P&L ")+actualMoney(x.price*t.quantity-t.cost)+" ("+((x.price/t.average-1)*100).toFixed(2)+"%)":"Gross P&L — awaiting quote";
+        if(ok)marks.push(x.price*t.quantity-t.cost);
+      }
+      const agg=section.querySelector("#sgActualTotal"),totals=holdings.map(h=>fillTotals(h.actualFills));
+      if(agg&&holdings.length&&totals.every(Boolean)){
+        const cost=totals.reduce((a,t)=>a+t.cost,0);
+        agg.textContent="Actual stock cost "+actualMoney(cost)+" · "+(marks.length===holdings.length?(q.marketOpen?"Indicative gross P&L ":"Last quote gross P&L ")+actualMoney(marks.reduce((a,v)=>a+v,0)):"Gross P&L awaiting all quotes")+" · excludes charges, cash and liabilities";
+      }
+    }
+    document.addEventListener("sectorrs:live-quotes",e=>{lastActualQuotes=e.detail;updateActualQuotes();});
     function draw(){
       const data=window.STRATEGY_G_PANEL_DATA||{};
       const update=window.DASHBOARD_UPDATE_STATUS;
@@ -200,7 +269,9 @@
       head.append(heading);
       const count=state.slots.filter(Boolean).length;
       head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta sg-held-badge"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
+      if(count)head.append(button("Record actual fills",editActualFills,!!storageError));
       section.append(head);
+      if(state.slots.some(h=>h&&fillTotals(h.actualFills))){const t=el("div","Actual stock cost · awaiting complete fills","sg-note");t.id="sgActualTotal";section.append(t);}
       const riskbox=el("div",undefined,"sg-risk");
       riskbox.dataset.tone=!usable||!risk.known?"warning":risk.remaining>0?"reduced":"normal";
       const riskText=(!usable?"PREVIEW ONLY · ":"")+(!risk.known?"SIZING UNKNOWN · "+risk.reason:
@@ -287,6 +358,8 @@
           }else mini.textContent="Daily chart unavailable";
         }
         if(held){
+          const actual=fillTotals(held.actualFills);
+          if(actual){const box=el("div",undefined,"sg-meta");box.append(el("strong",actual.quantity.toLocaleString("en-IN")+" shares · Avg "+actualMoney(actual.average)),el("div","Gross purchase cost "+actualMoney(actual.cost)));const pnl=el("div","Gross P&L — awaiting quote");pnl.dataset.actualSymbol=held.symbol;box.append(pnl);card.append(box);}
           const currentRank=(data.ranked||[]).find(x=>x.symbol===held.symbol);
           if(window.trinityRecommendationEvidence)card.append(window.trinityRecommendationEvidence.why(currentRank,usable,{held:true,personal:true,symbol:held.symbol,date:data.date}));
           else if(currentRank)card.append(whyCard(currentRank,data,usable));
@@ -344,11 +417,12 @@
         grid.append(card);
       }
       section.append(grid,methodCard(),el("div","Trinity Momentum · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
+      updateActualQuotes();
       document.dispatchEvent(new CustomEvent("sectorrs:strategy-g-rendered",{detail:{holdings:storageError?[]:state.slots.filter(Boolean).map(h=>({symbol:h.symbol,bought:h.bought})),date:data.date,usable:usable&&!storageError}}));
     }
     load();draw();
     window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor,explanation};}
+  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor,explanation,fillTotals,parseFills};}
   else document.addEventListener("DOMContentLoaded",mount);
 })();
