@@ -1,0 +1,27 @@
+[Unit]
+Description=Trinity Momentum read-only Telegram notifications
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Replace USER and paths before installing; use the existing non-root SectorRS user.
+User=USER
+WorkingDirectory=/home/USER/SectorRS
+EnvironmentFile=/etc/trinity-alerts.env
+ExecStart=/home/USER/SectorRS/.venv/bin/python /home/USER/SectorRS/trinity_telegram_alerts.py --state /var/lib/trinity-alerts/state.sqlite3 --poll 15
+StateDirectory=trinity-alerts
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/trinity-alerts
+Environment=HOME=/var/lib/trinity-alerts
+Environment=XDG_CACHE_HOME=/var/lib/trinity-alerts/cache
+
+[Install]
+WantedBy=multi-user.target
