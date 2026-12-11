@@ -255,20 +255,29 @@ def evaluate(store, data, update, now, quote_map=None):
                 if at <= previous.get("at", 0):
                     continue
                 if not paused:
-                    for kind in events(previous.get("zone"), current):
+                    kinds = events(previous.get("zone"), current)
+                    low = q.get("minuteLow")
+                    if positive(low) and low <= p["ema20"] and "touch" not in kinds:
+                        kinds.append("touch")
+                    for kind in kinds:
                         if cfg[kind]:
                             title = {"approach": "Approaching EMA20", "touch": "EMA20 touched / below",
                                      "recovery": "Recovered above EMA20"}[kind]
                             store.enqueue("alert:" + today + ":" + symbol + ":" + kind,
                                 f"{symbol} • {title}\nCMP ₹{cmp:.2f} | provisional daily EMA20 ₹{ema:.2f}"
                                 f"\nDistance {distance:+.2f}% | {q.get('source', 'Quote feed')}\n"
-                                f"Quote: {q['quoteAt']}\nIntraday warning, not a confirmed exit.")
+                                f"Quote: {q['quoteAt']}\n"
+                                + (f"Minute low ₹{low:.2f}\n" if kind == "touch" and positive(low) else "")
+                                + "Intraday warning, not a confirmed exit.")
                 store.put(key, {"zone": current, "at": at})
             message = "Intraday quotes (max 180 seconds at evaluation); as of " + now.isoformat(timespec="seconds")
             if not rows:
                 message = "No fresh quotes / verified EMA20 for watched symbols"
         elif age == 0 and now.time() >= clock(15, 30):
-            for symbol in wanted:
+            prior_picks = store.get("prior_gems:" + today, old or [])
+            store.put("prior_gems:" + today, prior_picks)
+            close_wanted = set(wanted) | (set(prior_picks) if cfg["scope"] != "held" else set())
+            for symbol in sorted(close_wanted):
                 p = price(data, symbol)
                 if not p:
                     continue
