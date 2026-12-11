@@ -25,6 +25,7 @@
   function renderMonitor(host,s,q){
     let n=host.querySelector(".tm-ema-monitor");if(!n){n=el("div",undefined,"tm-ema-monitor");host.append(n);}
     const result=trinityEmaMonitor.evaluate(s,q,window.STRATEGY_G_PANEL_DATA,window.DASHBOARD_UPDATE_STATUS,opened&&!lastError&&enabled);
+    const projected=trinityEmaMonitor.project(s,q,window.STRATEGY_G_PANEL_DATA,window.DASHBOARD_UPDATE_STATUS,opened);
     n.dataset.tone=result.tone;
     const label=el("span",result.label,"tm-ema-label"),head=el("div",undefined,"tm-ema-head");head.append(label);
     if(Number.isFinite(result.distance))head.append(el("strong",pct(result.distance)));
@@ -33,10 +34,15 @@
       const track=el("div",undefined,"tm-ema-track"),fill=el("div",undefined,"tm-ema-fill");fill.style.width=Math.min(100,Math.abs(result.distance)*20)+"%";track.append(fill);n.append(track);
       n.append(el("small","vs EMA20 ₹"+money(result.ema)+" · "+result.reference,"tm-ema-note"));
     }
+    const live=el("div",undefined,"tm-ema-head");
+    live.append(el("span",projected.label,"tm-ema-label"));
+    if(Number.isFinite(projected.ema))live.append(el("strong","₹"+money(projected.ema)));
+    n.append(live);
+    if(Number.isFinite(projected.distance))n.append(el("small",pct(projected.distance)+" vs "+(projected.confirmed?"confirmed":"provisional")+" EMA20 · "+projected.session,"tm-ema-note"));
     const transition=trinityEmaMonitor.crossing(emaStates.get(s),result);
     if(transition.next)emaStates.set(s,transition.next);else emaStates.delete(s);
     if(transition.alert)beep();
-    n.title="Indicative CMP versus last verified completed-session EMA20. Not a confirmed sell signal. Sound on a new downward crossing after an observed above-EMA quote. Delayed quotes (>3 min) suppress alerts. Daily-close strategy unchanged.";
+    n.title="Includes provisional daily EMA20 updated from CMP. Existing sound alert uses the last confirmed EMA20; delayed quotes suppress alerts. Neither live reading is a confirmed sell signal.";
   }
   function render(){
     const q=quote("INDEX:NIFTY50"),saved=trinityMarketHeader.savedNifty(window.MARKET_INDEX_DATA),shown=q||saved;
