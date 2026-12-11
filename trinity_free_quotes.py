@@ -67,13 +67,16 @@ def yahoo(wanted,now,opened):
     def one(s):
         try:
             ticker=yf.Ticker("^NSEI" if s==INDEX else s+".NS")
-            bars=ticker.history(period="5d",interval="1m",auto_adjust=False,prepost=False,timeout=8,raise_errors=True)["Close"].dropna()
+            minute=ticker.history(period="5d",interval="1m",auto_adjust=False,prepost=False,timeout=8,raise_errors=True)
+            bars=minute["Close"].dropna()
             if bars.empty:return s,None
             ts=bars.index[-1]
             if ts.tzinfo is None:return s,None
             t=ts.to_pydatetime().astimezone(IST);p=num(bars.iloc[-1])
             if p is None or p<=0:return s,None
             q={"price":p,"changePct":None,"quoteAt":t.isoformat(),"receivedAt":now.isoformat(),"source":"Yahoo Finance"}
+            low=num(minute.loc[ts,"Low"])
+            if low is not None and 0<low<=p:q["minuteLow"]=low
             if not usable(q,now,opened):return s,None
             key=(s,t.date().isoformat());prev=DAILY.get(key)
             if prev is None:
