@@ -175,6 +175,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host")!=f"{HOST}:{PORT}" or self.headers.get("Sec-Fetch-Site") not in (None,"same-origin","none"):return self.js(403,{"error":"Local access only"})
         u=urlsplit(self.path)
         if u.path=="/api/vault/status":return self.js(200,vault_status())
+        if u.path=="/api/private-fills":
+            if u.query or self.headers.get("Sec-Fetch-Site")!="same-origin" or self.headers.get("X-Trinity-Import")!="local-fills-v1":
+                return self.js(403,{"error":"Same-origin import only"})
+            base=os.environ.get("LOCALAPPDATA")
+            if not base:return self.js(200,{"payload":None})
+            try:
+                p=Path(base)/"SectorRS-private"/"pending_fills.txt"
+                if not p.is_file():return self.js(200,{"payload":None})
+                with p.open("rb") as f:raw=f.read(12001)
+                if len(raw)>12000:return self.js(400,{"error":"Private import too large"})
+                return self.js(200,{"payload":raw.decode("utf-8-sig").strip()})
+            except (OSError,UnicodeError):return self.js(503,{"error":"Private import file unreadable"})
         if u.path=="/api/free-quotes":
             try:
                 wanted=list(dict.fromkeys(parse_qs(u.query,max_num_fields=4).get("symbols",[""])[0].split(",")))
