@@ -105,6 +105,7 @@
     const button=(txt,action,disabled=false)=>{const b=el("button",txt,"sg-action");b.type="button";b.disabled=disabled;b.onclick=action;return b;};
     const money=v=>Number.isFinite(v)?"₹"+v.toFixed(2):"—";
     function whyCard(r,data,usable){
+      if(window.trinityRecommendationEvidence)return window.trinityRecommendationEvidence.why(r,usable,{personal:true,date:data.date});
       const d=el("details",undefined,"sg-why");
       d.append(el("summary","Why this stock?"));
       const x=explanation(r);
@@ -286,6 +287,9 @@
           }else mini.textContent="Daily chart unavailable";
         }
         if(held){
+          const currentRank=(data.ranked||[]).find(x=>x.symbol===held.symbol);
+          if(window.trinityRecommendationEvidence)card.append(window.trinityRecommendationEvidence.why(currentRank,usable,{held:true,personal:true,symbol:held.symbol,date:data.date}));
+          else if(currentRank)card.append(whyCard(currentRank,data,usable));
           const sig=signal(held,data,usable);
           // A previously confirmed exit signal remains visible even if
           // today's feed is stale; label it as a saved signal.
