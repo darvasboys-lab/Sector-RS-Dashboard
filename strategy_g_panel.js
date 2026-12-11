@@ -210,6 +210,22 @@
     }
     let lastActualQuotes=null;
     const actualMoney=v=>Number.isFinite(v)?"₹"+v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+    function saveActualFills(groups,date){
+      load();if(storageError)throw Error(storageError);
+      if(!validDate(date)||date>todayISO())throw Error("Invalid purchase date.");
+      const next=JSON.parse(JSON.stringify(state)),summary=[];
+      for(const [symbol,fills] of groups){
+        const h=next.slots.find(x=>x?.symbol===symbol);
+        if(!h)throw Error(symbol+" is not a confirmed holding.");
+        if(h.sellSignal)throw Error(symbol+" has a recorded exit signal; review it before editing.");
+        if(h.signalDate&&date<h.signalDate)throw Error("Purchase date cannot precede the recorded signal date for "+symbol);
+        const t=fillTotals(fills);h.actualFills=fills;h.bought=date;
+        summary.push(symbol+" · "+t.quantity+" shares · avg "+actualMoney(t.average)+" · cost "+actualMoney(t.cost));
+      }
+      if(!confirm("Save actual executions on "+date+"?\n"+summary.join("\n")+"\nExisting capital, valuation and cash flows are unchanged."))return;
+      if(!save(next))throw Error(storageError||"Save failed.");return true;
+
+    }
     function editActualFills(){
       load();if(storageError)return;
       const holdings=state.slots.filter(Boolean);
@@ -221,19 +237,22 @@
         const groups=parseFills(raw);
         const date=prompt("Actual purchase date for these executions (YYYY-MM-DD)",todayISO());
         if(date===null)return;
-        if(!validDate(date)||date>todayISO())throw Error("Invalid purchase date.");
-        const next=JSON.parse(JSON.stringify(state)),summary=[];
-        for(const [symbol,fills] of groups){
-          const h=next.slots.find(x=>x?.symbol===symbol);
-          if(!h)throw Error(symbol+" is not a confirmed holding.");
-          if(h.sellSignal)throw Error(symbol+" has a recorded exit signal; review it before editing.");
-          if(h.signalDate&&date<h.signalDate)throw Error("Purchase date cannot precede the recorded signal date for "+symbol);
-          const t=fillTotals(fills);h.actualFills=fills;h.bought=date;
-          summary.push(symbol+" · "+t.quantity+" shares · avg "+actualMoney(t.average)+" · cost "+actualMoney(t.cost));
-        }
-        if(!confirm("Save actual executions on "+date+"?\n"+summary.join("\n")+"\nExisting capital, valuation and cash flows are unchanged."))return;
-        if(!save(next))throw Error(storageError||"Save failed.");draw();
+        if(saveActualFills(groups,date))draw();
       }catch(e){alert(e.message);}
+    }
+    function importActualFills(){
+      const prefix="#trinity-fills=";
+      if(!location.hash.startsWith(prefix))return;
+      const fragment=location.hash.slice(prefix.length);
+      // Never send execution details to the quote server or leave them in the visible URL.
+      history.replaceState(history.state,"",location.pathname+location.search);
+      try{
+        if(location.origin!=="http://127.0.0.1:8765")throw Error("Open the private local dashboard to import executions.");
+        if(fragment.length>12000)throw Error("Execution import too large.");
+        const raw=decodeURIComponent(fragment),sep=raw.indexOf("~");
+        if(sep<0)throw Error("Invalid execution import.");
+        if(saveActualFills(parseFills(raw.slice(sep+1)),raw.slice(0,sep)))draw();
+      }catch(e){alert("Actual execution import failed: "+e.message);}
     }
     function updateActualQuotes(){
       const q=lastActualQuotes||{},now=Date.now(),holdings=state.slots.filter(Boolean);
@@ -420,7 +439,8 @@
       updateActualQuotes();
       document.dispatchEvent(new CustomEvent("sectorrs:strategy-g-rendered",{detail:{holdings:storageError?[]:state.slots.filter(Boolean).map(h=>({symbol:h.symbol,bought:h.bought})),date:data.date,usable:usable&&!storageError}}));
     }
-    load();draw();
+    load();draw();importActualFills();
+    window.addEventListener("hashchange",importActualFills);
     window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
   }
   if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor,explanation,fillTotals,parseFills};}
