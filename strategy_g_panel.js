@@ -114,6 +114,21 @@
     for(const fs of groups.values())if(!fillTotals(fs))throw Error("Invalid fill total.");
     return groups;
   }
+  function applyPrivateFills(state,payload,today){
+    const sep=payload.indexOf("~"),date=payload.slice(0,sep);
+    if(sep<0||!validDate(date)||date>today)throw Error("Invalid private import date.");
+    const groups=parseFills(payload.slice(sep+1));
+    const next=JSON.parse(JSON.stringify(validate(state)));
+    if(next.privateFillImport===payload)return null;
+    for(const [symbol,fills] of groups){
+      const h=next.slots.find(x=>x?.symbol===symbol);
+      if(!h||h.sellSignal||h.bought>date||(h.signalDate&&h.signalDate>date)||next.sold.some(s=>s.symbol===symbol&&s.date>=date))throw Error("Private import conflicts with saved holding: "+symbol);
+      if(h.actualFills?.length&&JSON.stringify(h.actualFills)!==JSON.stringify(fills))throw Error("Existing executions differ: "+symbol);
+      h.actualFills=fills;h.bought=date;
+    }
+    next.privateFillImport=payload;
+    return validate(next);
+  }
   function mount(){
     const bar=document.querySelector(".top-bar");if(!bar)return;
     const section=document.createElement("section");section.id="strategyGPanel";section.className="card";
@@ -254,6 +269,20 @@
         if(saveActualFills(parseFills(raw.slice(sep+1)),raw.slice(0,sep)))draw();
       }catch(e){alert("Actual execution import failed: "+e.message);}
     }
+    let privateImportStatus="";
+    async function importPrivateFile(){
+      if(location.origin!=="http://127.0.0.1:8765")return;
+      try{
+        const response=await fetch("/api/private-fills",{cache:"no-store",headers:{"X-Trinity-Import":"local-fills-v1"}});
+        if(!response.ok)throw Error("Local import service HTTP "+response.status);
+        const {payload}=await response.json();if(!payload)return;
+        load();if(storageError)throw Error(storageError);
+        const next=applyPrivateFills(state,payload,todayISO());
+        if(next&&!save(next))throw Error(storageError||"Save failed");
+        privateImportStatus="Actual executions imported and saved.";
+        draw();
+      }catch(e){privateImportStatus="Private execution import: "+e.message;draw();}
+    }
     function updateActualQuotes(){
       const q=lastActualQuotes||{},now=Date.now(),holdings=state.slots.filter(Boolean);
       const marks=[];
@@ -290,6 +319,7 @@
       head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta sg-held-badge"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
       if(count)head.append(button("Record actual fills",editActualFills,!!storageError));
       section.append(head);
+      if(privateImportStatus)section.append(el("div",privateImportStatus,"sg-meta"));
       if(state.slots.some(h=>h&&fillTotals(h.actualFills))){const t=el("div","Actual stock cost · awaiting complete fills","sg-note");t.id="sgActualTotal";section.append(t);}
       const riskbox=el("div",undefined,"sg-risk");
       riskbox.dataset.tone=!usable||!risk.known?"warning":risk.remaining>0?"reduced":"normal";
@@ -439,10 +469,10 @@
       updateActualQuotes();
       document.dispatchEvent(new CustomEvent("sectorrs:strategy-g-rendered",{detail:{holdings:storageError?[]:state.slots.filter(Boolean).map(h=>({symbol:h.symbol,bought:h.bought})),date:data.date,usable:usable&&!storageError}}));
     }
-    load();draw();importActualFills();
+    load();draw();importActualFills();importPrivateFile();
     window.addEventListener("hashchange",importActualFills);
     window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor,explanation,fillTotals,parseFills};}
+  if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor,explanation,fillTotals,parseFills,applyPrivateFills};}
   else document.addEventListener("DOMContentLoaded",mount);
 })();
