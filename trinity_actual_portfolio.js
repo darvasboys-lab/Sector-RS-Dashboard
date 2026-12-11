@@ -105,12 +105,12 @@
     const m=stockMetrics(slots,lastLive),grid=el("div","tp-actual-grid");
     function tile(label,value,cls="",sub=""){const t=el("div","tp-tile");t.append(el("span","tp-muted",label),el("strong",cls,value));if(sub)t.append(el("small","tp-formula",sub));grid.append(t);}
     const stamp=m.at===null?"Awaiting aligned quotes":new Date(m.at).toLocaleString("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" IST";
-    tile("Actual stock purchase cost",rupee(m.cost),"",m.filled+"/"+m.count+" holdings recorded");
+    tile("Invested in stocks",rupee(m.cost),"",m.filled+"/"+m.count+" holdings recorded");
     tile("Current stock value",rupee(m.value),"",stamp);
-    tile("Gross unrealized P&L",rupee(m.pnl),tone(m.pnl),"Before charges");
+    tile("Unrealized P&L",rupee(m.pnl),tone(m.pnl),"Before charges");
     tile("Stock return since buy",pct(m.returnPct),tone(m.returnPct),"Cost weighted");
-    panel.replaceChildren(el("strong","","Actual holdings · automatic quote valuation"),grid);
-    if(m.count&&m.filled!==m.count)panel.append(el("div","tp-muted","Actual executions missing for "+(m.count-m.filled)+" holding(s). Use the private import or Record actual fills."));
+    panel.replaceChildren(grid);
+    if(m.count&&m.filled!==m.count)panel.append(el("div","tp-muted","Actual purchase data not yet saved for "+(m.count-m.filled)+" holding(s)."));
     else if(m.count&&m.value===null)panel.append(el("div","tp-muted","Waiting for usable same-session quotes for every holding. "+m.priced+"/"+m.count+" available."));
     else if(m.value!==null)panel.append(el("div","tp-muted",(lastLive?.marketOpen?"Indicative intraday prices":"Last available quote session")+" · "+stamp+" · stock-only, excludes cash, liabilities, fees and realized P&L."));
     else panel.append(el("div","tp-muted","No confirmed holdings."));
@@ -122,10 +122,10 @@
     const head=el("div","tp-actual-head");head.append(el("strong","","My Portfolio · Actual valuation"));
     section.append(head);
     const livePanel=el("div","");livePanel.id="trinityActualStockMarks";section.append(livePanel);renderStock();
-    section.append(el("div","tp-muted","Account ledger · last manually confirmed net valuation, separate from automatic stock marks"));
+    const ledger=el("details","tp-actual-history");ledger.append(el("summary","tp-muted","Account history & cash flows"));section.append(ledger);
     let s;try{s=read();}catch(e){section.append(el("div","tp-muted","Saved ledger unreadable. Restore browser backup; no data overwritten."));return;}
     if(!s){head.append(button("Set starting capital",setup));section.append(el("div","tp-muted","Enter your actual starting capital and then update net valuation. No simulated or retrospective profit."));return;}
-    const m=metrics(s),tools=el("div","tp-actual-actions");tools.append(button("Update valuation",valuation),button("+ Add funds",()=>flow(1)),button("− Withdraw",()=>flow(-1)));head.append(tools);
+    const m=metrics(s),tools=el("div","tp-actual-actions");tools.append(button("Update valuation",valuation),button("+ Add funds",()=>flow(1)),button("− Withdraw",()=>flow(-1)));ledger.append(tools);
     const grid=el("div","tp-actual-grid");
     function tile(label,value,cls="",sub=""){const t=el("div","tp-tile");t.append(el("span","tp-muted",label),el("strong",cls,value));if(sub)t.append(el("small","tp-formula",sub));grid.append(t);}
     tile("Starting capital",rupee(s.startAmount),"",s.startDate);
@@ -134,11 +134,11 @@
     tile("Account P&L at saved valuation",rupee(m.pnl),tone(m.pnl));
     tile("Total return",pct(m.returnPct),tone(m.returnPct),s.flows.length?"See cash-flow-adjusted XIRR":"Since start");
     tile("Earned "+m.method,pct(m.annual),tone(m.annual),m.days<365?"Annualized · provisional":"Annualized");
-    section.append(grid,el("div","tp-muted",m.pending?"Cash flow recorded since last valuation: update net value before calculating returns.":"Manual account marks · Include cash, stocks and liabilities · Trades within portfolio do not reset returns · "+(s.flows.length?"XIRR uses dated external cash flows; unavailable if no unique conventional solution.":"CAGR uses starting and latest net values; unavailable on start day.")));
+    ledger.append(grid,el("div","tp-muted",m.pending?"Cash flow recorded since last valuation: update net value before calculating returns.":"Manual account marks · Include cash, stocks and liabilities · Trades within portfolio do not reset returns · "+(s.flows.length?"XIRR uses dated external cash flows; unavailable if no unique conventional solution.":"CAGR uses starting and latest net values; unavailable on start day.")));
     const history=el("details","tp-actual-history"),summary=el("summary","tp-muted","Valuation & cash-flow history");history.append(summary);
     const rows=[{date:s.startDate,label:"Starting capital",value:s.startAmount},...s.marks.map(v=>({date:v.date,label:"Valuation",value:v.value})),...s.flows.map(f=>({date:f.date,label:f.amount>0?"Deposit":"Withdrawal",value:f.amount}))].sort((a,b)=>b.date.localeCompare(a.date));
     for(const row of rows){const line=el("div","tp-actual-history-row");line.append(el("span","",row.date+" · "+row.label),el("strong","",rupee(row.value)));history.append(line);}
-    section.append(history);
+    ledger.append(history);
   }
   render();window.addEventListener("storage",e=>{if(e.key===KEY)render();else if(e.key==="SectorRS.strategyG.v1")renderStock();});
 })();
