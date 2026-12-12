@@ -1,5 +1,6 @@
 """Independent, read-only Trinity Telegram monitor. No broker orders."""
 import argparse
+import secrets
 import json
 import logging
 import math
@@ -98,8 +99,25 @@ class Store:
 
     def flush(self, telegram):
         for key, body in self.db.execute("SELECT k,body FROM outbox WHERE sent=0 ORDER BY rowid LIMIT 10").fetchall():
-            if not key.startswith("alert:live:") or time.time() - int(key.split(":")[2]) <= 180:
-                telegram.send(body)
+            destination = None
+            event = key
+            if key.startswith("alert:group:"):
+                _, _, destination, event = key.split(":", 3)
+                if destination != self.get("group"):
+                    continue
+            else:
+                event = key.removeprefix("alert:")
+            if not event.startswith("live:") or time.time() - int(event.split(":")[1]) <= 180:
+                try:
+                    telegram.send(body, destination)
+                except RuntimeError:
+                    if not destination:
+                        raise
+                    with self.db:
+                        self.db.execute("DELETE FROM outbox WHERE sent=0 AND k LIKE 'alert:group:%'")
+                        self.put("group", None)
+                        self.enqueue("reply:failed:"+key, "Group delivery failed. Alerts switched to private. Check group permissions and /pair again.\n"+body)
+                    return
             with self.db:
                 self.db.execute("UPDATE outbox SET sent=1 WHERE k=?", (key,))
 
@@ -122,8 +140,8 @@ class Telegram:
         except (requests.RequestException, ValueError, KeyError, TypeError):
             raise RuntimeError("Telegram unavailable") from None
 
-    def send(self, body):
-        self.call("sendMessage", {"chat_id": self.chat, "text": body[:4000]})
+    def send(self, body, destination=None):
+        self.call("sendMessage", {"chat_id": destination or self.chat, "text": body[:4000]})
 
     def updates(self, offset):
         return self.call("getUpdates", {"offset": offset, "timeout": 0, "limit": 30, "allowed_updates": ["message"]})
@@ -142,10 +160,26 @@ def process_updates(store, telegram):
                 reply = command(store, msg["text"])
                 if reply:
                     store.enqueue("reply:" + str(uid), reply)
+            elif (chat.get("type") in ("group","supergroup")
+                  and str(msg.get("from",{}).get("id")) == telegram.chat
+                  and re.fullmatch(r"-[1-9]\d*",str(chat.get("id")))):
+                pair = store.get("pair")
+                parts = (msg.get("text") or "").split()
+                if (pair and time.time() < pair["until"] and len(parts)==2
+                        and parts[0].lower() in ("/link","/link@trinitymomentumbot")
+                        and parts[1]==pair["code"]):
+                    group = str(chat["id"])
+                    store.put("pair",None)
+                    store.db.execute("DELETE FROM outbox WHERE sent=0 AND k LIKE 'alert:group:%'")
+                    store.put("group",group)
+                    store.enqueue(f"alert:group:{group}:welcome:{uid}",
+                                  "Trinity Momentum • Group connected\n"+store.get("summary","Awaiting verified session"))
+                    store.enqueue("reply:"+str(uid),"Group selected: "+chat.get("title",group)+" • check the welcome message.")
             store.put("offset", uid + 1)
 
 
 HELP = """Trinity • private Telegram ledger
+/pair – connect group • /unlink – return to private
 /status – verified dashboard and model
 /near – live EMA20 readings
 /distance 0.75 – proximity band in percent
@@ -175,6 +209,15 @@ def command(store, text):
     if not parts:
         return
     cmd, args = parts[0].lower(), parts[1:]
+    if cmd == "/pair":
+        code = secrets.token_hex(5)
+        store.put("pair",dict(code=code,until=time.time()+600))
+        return "Send this from your account in the intended group within 10 minutes:\n/link@TrinityMomentumbot "+code
+    if cmd == "/unlink":
+        store.put("pair",None)
+        store.put("group",None)
+        store.db.execute("DELETE FROM outbox WHERE sent=0 AND k LIKE 'alert:group:%'")
+        return "Private alerts restored."
     if cmd in ("/start", "/help"):
         return HELP
     if cmd in ("/pause", "/resume"):
@@ -246,9 +289,10 @@ def evaluate(store, root):
     paused = store.get("paused", False)
     def names(items):
         return ", ".join(sorted(items)) or "none"
-    def notify(key, body):
+    def notify(key, body, shared=True):
         if not paused:
-            store.enqueue("alert:"+key, body)
+            group = store.get("group") if shared else None
+            store.enqueue((f"alert:group:{group}:" if group else "alert:")+key, body)
     summary = (f"Trinity • {day} • verified\nCoverage {update.get('coverage')}% • vault verified"
                f"\nModel holdings: {names(model)}\nFresh Gems: {names(watch)}")
     metrics = perf.get("metrics", {})
@@ -273,7 +317,7 @@ def evaluate(store, root):
             for s in model | set(store.get("book", {})):
                 p = price(data,s)
                 if p and p["close"] < p["ema20"]:
-                    notify(day+":break:"+s, f"{day} • {s} closed ₹{p['close']:.2f} below EMA20 ₹{p['ema20']:.2f} • review exit rule")
+                    notify(day+":break:"+s, f"{day} • {s} closed ₹{p['close']:.2f} below EMA20 ₹{p['ema20']:.2f} • review exit rule", shared=s in model)
         store.put("summary",summary)
         store.put("model",sorted(model))
         store.put("watch",sorted(watch))
@@ -324,7 +368,7 @@ def evaluate(store, root):
             elif abs(dist)<=band and (old.get("day")!=today or abs(prior)>band or old.get("band")!=band):
                 event = f"Within ±{band:g}% of EMA20"
             if event:
-                notify(f"live:{stamp}:{s}", event+"\n"+line)
+                notify(f"live:{stamp}:{s}", event+"\n"+line, shared=s in model | watch)
             store.put("tick:"+s,dict(stamp=stamp,day=today,dist=dist,band=band))
         store.put("near","\n".join(lines))
         store.put("marks",marks)
