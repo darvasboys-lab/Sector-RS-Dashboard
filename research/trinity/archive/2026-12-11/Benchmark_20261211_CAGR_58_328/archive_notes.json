@@ -1,0 +1,12 @@
+{
+  "database_sha256": "e81a2a018639f910470da6fad45ceb43724ac76b3a41dc7fe01154e113b6650e",
+  "excluded_source_files": [
+    "strategy_source/backup_trinity_portfolio.py",
+    "strategy_source/fyers_live_server.py",
+    "strategy_source/test_fyers_live_server.py"
+  ],
+  "restore": "Decompress verified_prices.pkl.gz to verified_prices.pkl in a separate copy before replay; verify manifest.json.",
+  "company_names": "Optional security master not supplied; names require verification.",
+  "exchange_verification": "Pending",
+  "data_scope": "Frozen simulated research, not live holdings."
+}

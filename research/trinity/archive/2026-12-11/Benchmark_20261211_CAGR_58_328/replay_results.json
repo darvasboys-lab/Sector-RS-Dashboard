@@ -1,0 +1,31 @@
+{
+  "results": {
+    "2026-12-07": {
+      "cagrPct": 58.30383836853341,
+      "maxDrawdownPct": -27.818182311442776,
+      "finalCapital": 15728965.344525479,
+      "completedTrades": 247.0,
+      "winRatePct": 40.89068825910931,
+      "calmar": 2.095889577391641,
+      "missingHeldBars": 0.0,
+      "missedEntryFills": 0.0,
+      "delayedExitBars": 0.0
+    },
+    "2026-12-11": {
+      "cagrPct": 58.328032320606546,
+      "maxDrawdownPct": -27.818182311442776,
+      "finalCapital": 15822815.75063667,
+      "completedTrades": 247.0,
+      "winRatePct": 40.89068825910931,
+      "calmar": 2.0967592946076063,
+      "missingHeldBars": 0.0,
+      "missedEntryFills": 0.0,
+      "delayedExitBars": 0.0
+    }
+  },
+  "priceHash": "988bd3827cbfb4e317fa90b1b4ab73f046cbd68e38873c663da106ef39975e3e",
+  "rankingHash": "561d5bc76b7842214d024d0d72de841a5e63e08d6506c1bc6525367031084898",
+  "originalPriceHashMatch": false,
+  "originalRankingHashMatch": false,
+  "note": "Partial gap recovery experiment, not exact original reproduction unless hashes and metrics agree."
+}

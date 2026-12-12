@@ -1,0 +1,9 @@
+field,symbol,action,observations,date
+close,SWANDEF,quarantine_suspension_and_relisting,373,
+close,,remove_exchange_holiday,1289,2026-01-15
+high,SWANDEF,quarantine_suspension_and_relisting,373,
+high,,remove_exchange_holiday,1289,2026-01-15
+low,SWANDEF,quarantine_suspension_and_relisting,373,
+low,,remove_exchange_holiday,1289,2026-01-15
+open,SWANDEF,quarantine_suspension_and_relisting,373,
+open,,remove_exchange_holiday,1117,2026-01-15

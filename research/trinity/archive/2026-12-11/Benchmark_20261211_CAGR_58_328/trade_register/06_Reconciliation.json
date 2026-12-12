@@ -1,0 +1,21 @@
+{
+  "start": "2020-12-07",
+  "end": "2026-12-11",
+  "cagrPct": 58.328032320606546,
+  "maxDrawdownPct": -27.818182311442776,
+  "finalCapital": 15822815.75063667,
+  "completedTrades": 247,
+  "openTrades": 3,
+  "totalEntries": 250,
+  "uniqueStocks": 184,
+  "realizedProfit": 12614270.807652025,
+  "unrealizedProfit": 1835603.758671197,
+  "cashInterest": 372941.1843134501,
+  "equityParity": true,
+  "holdingsParity": true,
+  "tradeProfitParity": true,
+  "priceBasis": "Adjusted historical OHLC; simulated fractional units",
+  "companyNameBasis": "Current optional NSE security master, not historical identity",
+  "independentExchangeVerification": "Pending",
+  "vaultManifestSHA256": "bf2a54ed2d7d135c4079bebd3bef80a0ddadec7954de5e77b6c69c8262c3ea6e"
+}

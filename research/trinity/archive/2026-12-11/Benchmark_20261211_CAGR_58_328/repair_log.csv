@@ -1,0 +1,302 @@
+date,symbol,status,source,factor,old_close,old_high,old_low,old_open,new_close,new_high,new_low,new_open,reason
+2017-11-13,GRAPHITE,recovered,local_backup,1.0000000941700464,,,,,481.0963892990057,481.0963892990057,458.530947693318,,
+2018-04-03,DVL,recovered,local_backup,0.9999999386470461,,,,,118.81050143865167,118.81050143865167,114.97789969680592,,
+2018-04-16,TSFINV,recovered,local_backup,1.0,,,,,125.94053649902344,125.94053649902344,125.94053649902344,,
+2018-07-03,MBAPL,recovered,local_backup,0.9999999214726727,,,,,1.9976296048273356,1.9976296048273356,1.9976296048273356,,
+2018-07-05,MBAPL,recovered,local_backup,1.0000001790261015,,,,,1.9976301193237302,1.9976301193237302,1.9976301193237302,,
+2018-11-29,MMP,recovered,local_backup,1.0000000607365749,,,,,125.59840392968593,125.59840392968593,125.59840392968593,,
+2019-07-17,IMPAL,recovered,local_backup,0.9999997080855823,,,,,470.18952949290406,474.6943220071821,470.18952949290406,,
+2019-07-19,ICEMAKE,recovered,local_backup,0.9999999071161592,,,,,63.9665811251881,63.9665811251881,63.9665811251881,,
+2019-07-25,IMPAL,recovered,local_backup,0.9999998377476886,,,,,470.18959045868667,475.8205689432949,470.18959045868667,,
+2019-10-27,MANAKCOAT,recovered,local_backup,0.9999999036950169,,,,,3.6804837020238232,3.779956138364604,3.6804837020238232,,
+2019-10-27,POCL,recovered,local_backup,1.0,,,,,12.014506340026855,12.014506340026855,12.014506340026855,,
+2019-10-27,TEMBO,recovered,local_backup,0.9999999989718249,,,,,5.521072858855841,5.521072858855841,5.521072858855841,,
+2020-09-02,ESTER,recovered,local_backup,1.0000000574062566,,,,,63.4389684855435,63.4389684855435,58.59162757895184,,
+2020-11-14,POCL,recovered,local_backup,1.0,,,,,12.014506340026855,12.014506340026855,12.014506340026855,,
+2020-11-14,SILVERTUC,recovered,local_backup,0.999999831897415,,,,,90.77068328857422,90.77068328857422,90.77068328857422,,
+2021-02-17,INDIANB,recovered,local_backup,0.9999999748661497,,,,,122.26101377281303,122.26101377281303,110.44587142604222,,
+2023-01-09,PTC,recovered,local_backup,1.000000025810799,,,,,63.20639582696418,63.20639582696418,63.20639582696418,,
+2025-02-01,AVANTEL,recovered,local_backup,1.0,,,,,136.3911895751953,138.28649065754084,131.7826424417598,,
+2025-02-01,KPEL,recovered,local_backup,1.0,,,,,393.59271240234375,393.59271240234375,392.5464654569667,,
+2025-02-01,MASTERTR,recovered,local_backup,1.0,,,,,132.35000610351562,139.6999969482422,129.97999572753906,,
+2025-02-01,RELTD,recovered,local_backup,1.0,,,,,128.77000427246094,128.77000427246094,122.55000305175781,,
+2025-02-01,SBFC,recovered,local_backup,1.0,,,,,85.25,85.66999816894531,84.5,,
+2025-02-01,SCILAL,recovered,local_backup,1.0,,,,,56.44735336303711,58.09694607692947,55.1393910644948,,
+2026-01-15,3MINDIA,recovered,local_backup,1.0,,,,,34929.14453125,35072.07457095739,33997.63496212255,,
+2026-01-15,AEROENTER,recovered,local_backup,1.0,,,,,79.42985534667969,80.36713438901337,78.84155597910487,,
+2026-01-15,AIAENG,recovered,local_backup,1.0,,,,,3920.662109375,3950.151356769031,3835.8809487632493,,
+2026-01-15,ALKEM,recovered,local_backup,1.0,,,,,5773.5400390625,5830.973419092622,5722.048043173426,,
+2026-01-15,APCOTEXIND,recovered,local_backup,1.0,,,,,347.1937255859375,350.68238713624396,345.96532996754667,,
+2026-01-15,ARFIN,recovered,local_backup,1.0,,,,,80.9036636352539,81.91233236380297,78.21719224951609,,
+2026-01-15,ASTRAZEN,recovered,local_backup,1.0,,,,,8247.1572265625,8294.445972127653,8085.37993910277,,
+2026-01-15,AUROPHARMA,recovered,local_backup,1.0,,,,,1175.6474609375,1184.6135039570195,1153.6308685115168,,
+2026-01-15,BALAJITELE,recovered,local_backup,1.0,,,,,103.56999969482422,106.0,103.16000366210938,,
+2026-01-15,BIRLACORPN,recovered,local_backup,1.0,,,,,1066.93017578125,1070.089062080341,1027.5421871260592,,
+2026-01-15,BLUSPRING,recovered,local_backup,1.0,,,,,66.5199966430664,67.11000061035156,64.72000122070312,,
+2026-01-15,BOROSCI,recovered,local_backup,1.0,,,,,116.80999755859375,118.69999694824219,114.9000015258789,,
+2026-01-15,CENTURYPLY,recovered,local_backup,1.0,,,,,760.5265502929688,771.0623600893451,757.0811745141756,,
+2026-01-15,CERA,recovered,local_backup,1.0,,,,,5038.32958984375,5047.721158783908,4972.588607262644,,
+2026-01-15,DCMSHRIRAM,recovered,local_backup,1.0,,,,,1167.6195068359375,1175.4293644271743,1157.338182961212,,
+2026-01-15,DDEVPLSTIK,recovered,local_backup,1.0,,,,,287.5115051269531,288.0081565227066,280.1113872049484,,
+2026-01-15,DHANUKA,recovered,local_backup,1.0,,,,,1085.6092529296875,1096.2887592643426,1066.1467344204964,,
+2026-01-15,DIGITIDE,recovered,local_backup,1.0,,,,,123.62999725341797,125.08999633789062,121.4000015258789,,
+2026-01-15,EBGNG,recovered,local_backup,1.0,,,,,279.6000061035156,287.0,277.5,,
+2026-01-15,EIMCOELECO,recovered,local_backup,1.0,,,,,1554.8170166015625,1615.856675339769,1530.0819230569898,,
+2026-01-15,EPL,recovered,local_backup,1.0,,,,,206.99000549316406,208.5,205.66000366210938,,
+2026-01-15,FAIRCHEMOR,recovered,local_backup,1.0,,,,,698.9061279296875,708.8919273803275,688.0714989566534,,
+2026-01-15,FAZE3Q,recovered,local_backup,1.0,,,,,373.29998779296875,406.5,369.6000061035156,,
+2026-01-15,FINKURVE,recovered,local_backup,1.0,,,,,95.91999816894531,103.0,93.8499984741211,,
+2026-01-15,FINPIPE,recovered,local_backup,1.0,,,,,172.4373321533203,173.9012520449308,170.0204078931061,,
+2026-01-15,FMGOETZE,recovered,local_backup,1.0,,,,,378.4909973144531,382.25937847939645,375.14600566256564,,
+2026-01-15,GRANULES,recovered,local_backup,1.0,,,,,598.1040649414062,601.1976572999122,583.9835160794127,,
+2026-01-15,GULPOLY,recovered,local_backup,1.0,,,,,139.4383087158203,141.19456292713173,136.92796392180742,,
+2026-01-15,HARSHA,recovered,local_backup,1.0,,,,,392.03759765625,394.47878435350594,378.63586856615865,,
+2026-01-15,HONASA,recovered,local_backup,1.0,,,,,286.0689392089844,288.30501737320975,284.6776077503277,,
+2026-01-15,IGPL,recovered,local_backup,1.0,,,,,368.4664611816406,377.02187110384864,357.28608043338505,,
+2026-01-15,IKS,recovered,local_backup,1.0,,,,,1702.4000244140625,1705.9000244140625,1686.0,,
+2026-01-15,INDIANHUME,recovered,local_backup,1.0,,,,,390.4161071777344,395.40373316018844,389.13218056710355,,
+2026-01-15,INDSWFTLAB,recovered,local_backup,1.0,,,,,100.72000122070312,106.0,99.1500015258789,,
+2026-01-15,INOXINDIA,recovered,local_backup,1.0,,,,,1121.850830078125,1130.6403088100817,1109.4658217608526,,
+2026-01-15,KIRLOSENG,recovered,local_backup,1.0,,,,,1162.1920166015625,1167.5711762194,1134.499504137166,,
+2026-01-15,LANDMARK,recovered,local_backup,1.0,,,,,448.5837097167969,453.5679731580946,435.6246247694228,,
+2026-01-15,LINCOLN,recovered,local_backup,1.0,,,,,480.8817138671875,485.7678050291992,476.0454686679653,,
+2026-01-15,LLOYDSENT,recovered,local_backup,1.0,,,,,59.11985778808594,60.169144565177334,57.820740644443795,,
+2026-01-15,LMW,recovered,local_backup,1.0,,,,,14202.8046875,14633.857913929674,13969.317523183925,,
+2026-01-15,LUMAXTECH,recovered,local_backup,1.0,,,,,1526.638671875,1542.8859200410536,1482.88085257814,,
+2026-01-15,MANAKCOAT,recovered,local_backup,1.0,,,,,133.62632751464844,137.31484862312195,127.94861504337706,,
+2026-01-15,MRF,recovered,local_backup,1.0,,,,,145404.90625,147740.7280371486,145045.54905197714,,
+2026-01-15,PAGEIND,recovered,local_backup,1.0000000579360915,,,,,33711.71679687499,33981.842732747384,33490.70466752486,,
+2026-01-15,PHOENIXLTD,recovered,local_backup,1.0,,,,,1865.9285888671875,1887.0006543540992,1853.2453147108747,,
+2026-01-15,POLICYBZR,recovered,local_backup,1.0,,,,,1648.5,1651.4000244140625,1620.199951171875,,
+2026-01-15,PRABHA,recovered,local_backup,1.0,,,,,163.0399932861328,173.08999633789062,160.80999755859375,,
+2026-01-15,PRICOLLTD,recovered,local_backup,1.0,,,,,610.5,625.8499755859375,604.0,,
+2026-01-15,PRIMESECU,recovered,local_backup,1.0,,,,,276.5,280.6499938964844,273.0,,
+2026-01-15,PRIVISCL,recovered,local_backup,1.0,,,,,2681.756591796875,2721.185502012932,2668.41461595121,,
+2026-01-15,PRSMJOHNSN,recovered,local_backup,1.0,,,,,130.27999877929688,132.0,128.50999450683594,,
+2026-01-15,RADICO,recovered,local_backup,1.0,,,,,2900.96337890625,2943.269658173948,2883.1031041145516,,
+2026-01-15,RAJRILTD,recovered,local_backup,1.0,,,,,21.18000030517578,21.489999771118164,21.030000686645508,,
+2026-01-15,RAMCOCEM,recovered,local_backup,1.0,,,,,1061.5030517578125,1085.3380275852317,1058.610920326874,,
+2026-01-15,RAMKY,recovered,local_backup,1.0,,,,,496.2477722167969,501.58109619293174,493.4066832853485,,
+2026-01-15,RAMRAT,recovered,local_backup,1.0,,,,,295.0862121582031,297.2234314340403,293.24719823759835,,
+2026-01-15,RISHABH,recovered,local_backup,1.0,,,,,355.17291259765625,362.8485675409786,350.38810849080767,,
+2026-01-15,RSWM,recovered,local_backup,1.0,,,,,136.77999877929688,139.10000610351562,134.0,,
+2026-01-15,SAMBHV,recovered,local_backup,1.0,,,,,89.75,90.79000091552734,89.43000030517578,,
+2026-01-15,SBCL,recovered,local_backup,0.9999999649231485,,,,,434.06758120982227,435.01021749426104,426.7247749264256,,
+2026-01-15,SCILAL,recovered,local_backup,1.0,,,,,45.78204345703125,46.48228871482106,45.56506949754212,,
+2026-01-15,SHARDAMOTR,recovered,local_backup,1.0,,,,,850.8692016601562,870.2026881958024,844.6530827986486,,
+2026-01-15,SHRINGARMS,recovered,local_backup,1.0,,,,,224.27999877929688,226.0,221.39999389648438,,
+2026-01-15,SIGNATURE,recovered,local_backup,1.0,,,,,922.9000244140625,950.0,916.2000122070312,,
+2026-01-15,SMCGLOBAL,recovered,local_backup,1.0,,,,,84.2086410522461,84.93737702386169,81.96334115739296,,
+2026-01-15,SUNDRMFAST,recovered,local_backup,1.0,,,,,928.8745727539062,935.3684535887821,913.1603069721759,,
+2026-01-15,SUPRIYA,recovered,local_backup,1.0,,,,,743.2169799804688,748.6105963875651,730.1325496455105,,
+2026-01-15,TIMKEN,recovered,local_backup,1.0,,,,,3048.737548828125,3065.5240395544306,2998.578110398581,,
+2026-01-15,UNIPARTS,recovered,local_backup,1.0,,,,,421.32965087890625,433.7661664406451,419.81774289144766,,
+2026-01-15,VALIANTORG,recovered,local_backup,1.0,,,,,256.54998779296875,260.04998779296875,255.0500030517578,,
+2026-01-15,VSTTILLERS,recovered,local_backup,1.0,,,,,5650.23291015625,5684.022008554863,5528.492776220071,,
+2026-01-15,WAKEFIT,recovered,local_backup,1.0,,,,,177.91000366210938,179.39999389648438,173.05999755859375,,
+2026-01-15,WEWORK,recovered,local_backup,1.0,,,,,600.2999877929688,602.7000122070312,592.5999755859375,,
+2017-03-07,KRISHANA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2017-11-23,SHRIPISTON,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2018-02-07,DVL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2018-10-01,PGHL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,CNL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,GOODYEAR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,IRISDOREME,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,JASH,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,JPOLYINVST,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,KOVAI,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,KRISHANA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,MACPOWER,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,MBAPL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,MMP,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,THEJO,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,UNITEDPOLY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,WEALTH,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-10-27,ZOTA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2019-11-04,ALLDIGI,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-04-22,IMAGICAA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-04-28,IMAGICAA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-04-30,IMAGICAA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-05-04,JBMA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-06-03,WELCORP,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-06-30,EDELWEISS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,ABINFRA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,BSHSL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,DOLPHIN,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,ICEMAKE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,KOVAI,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,LGHL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,UNITEDPOLY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2020-11-14,WEALTH,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2021-06-22,VEEDOL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2021-08-10,VEEDOL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2021-08-12,ORICONENT,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2022-11-17,PTC,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2023-07-04,GPTINFRA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2023-07-06,ARTEMISMED,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2024-03-15,BETA,recovered,NSE_SME_archive,1.0,,,,,1208.5,1235.0,1151.0,1210.0,
+2024-03-15,KRISHIVAL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2024-03-15,KRISHNADEF,recovered,NSE_SME_archive,0.997026494675838,,,,,349.95629963121917,358.4310248359638,324.03361076964734,346.96522014719164,
+2024-03-15,NIITMTS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2024-03-15,NPST,recovered,NSE_SME_archive,0.9979707921245498,,,,,1090.6822787129206,1114.1345923278475,1057.8490396520228,1082.3492225986804,
+2024-03-15,SUNCLAY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2024-03-15,SWANDEF,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2024-03-15,SWARAJ,recovered,NSE_SME_archive,1.0,,,,,174.5,174.5,166.0,166.0,
+2024-03-15,WAAREEINDO,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,AKUMS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,AVL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,EMCURE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,EUREKAFORB,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,HNDFDS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,JTLIND,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,MAXESTATES,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,NIITMTS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,OCCLLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,SANOFICONR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,SUNCLAY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2025-02-01,SWANDEF,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ABINFRA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,AGI,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,AKUMS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ARIHANTSUP,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ARROWGREEN,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ASALCBR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ASIANHOTNR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,AUTOAXLES,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,AVANTIFEED,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,AVL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,AVTNPL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BANARISUG,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BCLIND,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BFINVEST,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BGRENERGY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BHAGCHEM,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BIRLANU,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BSHSL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,BUTTERFLY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CANTABIL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CAPITALSFB,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CARBORUNIV,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CARERATING,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CIFL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CLSEL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CNL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CONTROLPR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,COSMOFIRST,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,CREST,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DBL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DECCANCE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DEEDEV,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DEN,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DIFFNKG,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DODLA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DSSL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,DVL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ERIS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ESABINDIA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,EVEREADY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,EXCELINDUS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,EXPLEOSOL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,FLAIR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,FUSION,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GALAPREC,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GALAXYSURF,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GALLANTT,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GANDHITUBE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GANESHCP,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GANESHHOU,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GARFIBRES,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GCSL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GHCLTEXTIL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GKWLIMITED,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GOPAL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GPTHEALTH,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GREENLAM,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,GRPLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,HEALTHX,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,HESTERBIO,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,HITECHGEAR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,HONAUT,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,HONDAPOWER,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,INDIASHLTR,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,INDIQUBE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,IPCALAB,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,IRISDOREME,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,JAGRAN,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,JARO,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,JASH,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,JINDALPHOT,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,JNKINDIA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,JPOLYINVST,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,JUBLCPL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,KICL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,KINGFA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,KRISHNADEF,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,KRYSTAL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,LGHL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MACPOWER,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MAHASTEEL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MANGLMCEM,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MEDPLUS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,METROBRAND,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MMP,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MODISONLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MONARCH,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MONTECARLO,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,MVGJL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,NIITMTS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,NILKAMAL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,NITCO,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,NPST,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,NRAIL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,NSIL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,NUCLEUS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,OAL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,OCCLLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,PAUSHAKLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,PGHL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,PIXTRANS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ROHLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,RUBICON,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,RUBYMILLS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,RUSTOMJEE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SAFARI,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SALSTEEL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SANOFI,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SAREGAMA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SASKEN,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SATIN,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SGIL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SIEMENS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SIMPLEXINF,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SKFINDUS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SMARTWORKS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SOBHA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SOLARWORLD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SPORTKING,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SSWL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,STARCEMENT,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SUMEETINDS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SUNCLAY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SVLL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SWARAJ,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SWARAJENG,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,SWELECTES,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,TCI,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,TCPLPACK,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,TEAMLEASE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,THEJO,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,TIIL,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,TVSHLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,UNITEDPOLY,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,VADILALIND,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,VENKEYS,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,VENUSREM,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,VHLTD,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,VIDHIING,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,VIJAYA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,VIPIND,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,WESTLIFE,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,WINDMACHIN,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,WONDERLA,unresolved,,,,,,,,,,,Missing exchange record or anchors
+2026-01-15,ZOTA,unresolved,,,,,,,,,,,Missing exchange record or anchors

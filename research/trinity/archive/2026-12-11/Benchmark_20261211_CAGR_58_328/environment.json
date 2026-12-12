@@ -1,0 +1,15 @@
+{
+  "python": "3.13.17",
+  "packages": {
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "yfinance": "1.8.0",
+    "requests": "2.34.2",
+    "python-dateutil": "4.0.0",
+    "pytz": "2026.6",
+    "tzdata": "2026.6",
+    "lxml": "6.2.1",
+    "beautifulsoup4": "4.15.0"
+  },
+  "note": "Versions from export environment; not an exhaustive dependency lock."
+}
