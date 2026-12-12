@@ -266,6 +266,24 @@ def command(store, text):
     return holdings(store)
 
 
+def health_report(store, now, model, readings, notify):
+    if not model or not readings or store.get("paused", False) or not market_open(now):
+        return
+    minute = now.hour * 60 + now.minute
+    for start, title in [(560, "Opening"), (750, "Midday"), (920, "Pre-close")]:
+        if not start <= minute < start + 5:
+            continue
+        key = f"health:{now.date()}:{start}"
+        if store.get(key) or (len(readings) < len(model) and minute < start + 4):
+            return
+        rows = [f"Trinity • {title} • {now:%d %b %H:%M} IST",
+                "Model holdings • intraday only"]
+        for symbol in sorted(model):
+            rows.append(readings.get(symbol, f"⚪ {symbol} • no fresh reading"))
+        notify(key, "\n\n".join(rows))
+        store.put(key, True)
+
+
 def evaluate(store, root):
     root = root.resolve()
     data = read_feed(root/"strategy_g_panel_data.js", "STRATEGY_G_PANEL_DATA")
@@ -339,6 +357,7 @@ def evaluate(store, root):
     if not market_open(now):
         return
     lines = []
+    readings = {}
     band = store.get("band",1)
     with store.db:
         for s in symbols:
@@ -355,6 +374,10 @@ def evaluate(store, root):
             dist = 100*(value/ema-1)
             line = f"{s} ₹{value:.2f} • provisional EMA20 ₹{ema:.2f} ({dist:+.2f}%) • {at:%H:%M IST}"
             lines.append(line)
+            if s in model:
+                label = ("🔴 Below" if dist < 0 else "🟡 Touch" if dist == 0
+                         else "🟡 Near" if dist <= band else "🟢 Above")
+                readings[s] = f"{label} • {line}"
             old = store.get("tick:"+s,{})
             stamp = int(at.timestamp())
             if old.get("stamp",0) >= stamp:
@@ -370,6 +393,7 @@ def evaluate(store, root):
             if event:
                 notify(f"live:{stamp}:{s}", event+"\n"+line, shared=s in model | watch)
             store.put("tick:"+s,dict(stamp=stamp,day=today,dist=dist,band=band))
+        health_report(store, now, model, readings, notify)
         store.put("near","\n".join(lines))
         store.put("marks",marks)
         store.put("health",f"Fresh EMA readings {len(lines)}/{len(symbols)} • {now:%H:%M IST}")
