@@ -1,13 +1,137 @@
-/* Compact A18 performance strip; independent of draggable top-bar layout. */
-body[data-strategy-g-focus="true"] #trinityPerformance{margin:0 0 12px;padding:10px 13px}
-#trinityPerformance .tp-header{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:7px}
-#trinityPerformance .tp-header strong{font-size:14px;color:var(--ink,#202737)}
-#trinityPerformance .tp-muted{font-size:10px;color:var(--muted,#606b7d)}
-#trinityPerformance .tp-grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
-#trinityPerformance .tp-tile{border-right:1px solid var(--line,rgba(67,82,107,.12));padding:1px 6px;display:flex;flex-direction:column;min-width:0;gap:2px}
-#trinityPerformance .tp-tile:last-child{border-right:0}
-#trinityPerformance .tp-tile strong{font-size:clamp(12px,1.35vw,18px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.2}
-#trinityPerformance .tp-up{color:var(--green,#14804a)}
-#trinityPerformance .tp-down{color:var(--red,#cc3940)}
-#trinityPerformance .tp-note{margin-top:7px;line-height:1.3}
-@media(max-width:850px){#trinityPerformance .tp-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#trinityPerformance .tp-tile strong{font-size:15px}#trinityPerformance .tp-tile:nth-child(3n){border-right:0}}
+/* A18.3 — compact glass performance strip, with no wasted vertical space. */
+body[data-strategy-g-focus="true"] #trinityPerformance{margin:0 0 10px;padding:10px 13px;display:grid;grid-template-columns:minmax(130px,1.15fr) minmax(0,9fr);column-gap:12px;row-gap:5px;align-items:center}
+#trinityPerformance .tp-header{display:flex;flex-direction:column;gap:2px;min-width:0;margin:0}
+#trinityPerformance .tp-header strong{font-size:13px;color:var(--ink,#202737);line-height:1.2}
+#trinityPerformance .tp-muted{font-size:10px;color:var(--muted,#606b7d);line-height:1.2}
+#trinityPerformance .tp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,.8fr)) repeat(4,minmax(0,1.15fr));gap:0;align-items:center}
+#trinityPerformance .tp-tile{border-left:1px solid var(--line,rgba(67,82,107,.12));padding:2px 9px;display:flex;flex-direction:column;min-width:0;gap:4px}
+#trinityPerformance .tp-tile .tp-muted{white-space:nowrap;font-size:clamp(9px,.72vw,11px);font-weight:600}
+#trinityPerformance .tp-tile strong{font-size:clamp(12px,1.18vw,19px);font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;color:var(--ink,#202737);letter-spacing:-.35px}
+#trinityPerformance .tp-tile strong.tp-up{color:var(--green,#14804a)}
+#trinityPerformance .tp-tile strong.tp-down{color:var(--red,#cc3940)}
+#trinityPerformance .tp-tile strong.tp-empty{color:var(--muted,#606b7d);opacity:.55}
+#trinityPerformance .tp-tile:nth-child(6){border-left:2px solid var(--line,rgba(67,82,107,.12))}
+#trinityPerformance .tp-note{grid-column:1/-1;margin:0;padding-top:5px;border-top:1px solid var(--line,rgba(67,82,107,.12));font-size:10px;line-height:1.3}
+@media(max-width:1100px){body[data-strategy-g-focus="true"] #trinityPerformance{grid-template-columns:1fr;gap:7px}#trinityPerformance .tp-header{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:8px}#trinityPerformance .tp-tile{padding:2px 6px}}
+@media(max-width:700px){#trinityPerformance .tp-grid{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:9px}#trinityPerformance .tp-tile strong{font-size:16px}#trinityPerformance .tp-tile .tp-muted{font-size:10px}#trinityPerformance .tp-tile:nth-child(3n+1){border-left:0}}
+
+/* A18.6 — primary current basket, secondary expandable theoretical model. */
+#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(6,minmax(0,1fr));align-items:start}
+#trinityPerformance .tp-basket-grid .tp-tile{gap:3px}
+#trinityPerformance .tp-formula{font-size:10px;font-variant-numeric:tabular-nums;line-height:1.2;color:var(--muted,#606b7d);overflow-wrap:anywhere}
+#trinityPerformance .tp-basket-grid .tp-tile strong{font-size:clamp(15px,1.45vw,22px)}
+#trinityPerformance .tp-model{grid-column:1/-1;border-top:1px solid var(--line,#e0e6ed);padding-top:5px}
+#trinityPerformance .tp-model-summary{display:flex;align-items:center;gap:5px 14px;flex-wrap:wrap;font-size:11px;cursor:pointer;color:var(--muted,#606b7d);list-style:none}
+#trinityPerformance .tp-model-summary::-webkit-details-marker{display:none}
+#trinityPerformance .tp-model-summary::before{content:"▸";color:var(--muted,#606b7d)}
+#trinityPerformance .tp-model[open] .tp-model-summary::before{content:"▾"}
+#trinityPerformance .tp-model-summary .tp-up{color:var(--green,#14804a)}
+#trinityPerformance .tp-model-summary .tp-down{color:var(--red,#cc3940)}
+#trinityPerformance .tp-model .tp-grid{margin-top:7px}
+#trinityPerformance .tp-model .tp-note{margin-top:6px}
+@media(max-width:1100px){#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:700px){#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* A18.6.1 — separate today's price movement from held-period return. */
+#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+#trinityPerformance .tp-basket-grid .tp-tile:first-child{border-right:2px solid var(--line,#e0e6ed)}
+@media(max-width:700px){#trinityPerformance .tp-basket-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* A18.7 — private actual account valuation strip */
+#trinityPerformance .tp-actual{grid-column:1/-1;border-top:1px solid var(--line,#e0e6ed);padding:7px 0 3px;display:grid;gap:6px;min-width:0}
+#trinityPerformance .tp-actual-head,#trinityPerformance .tp-actual-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#trinityPerformance .tp-actual-head{justify-content:space-between;font-size:12px}
+#trinityPerformance .tp-actual-button{border:1px solid var(--line,#d5dee6);background:var(--card,#fff);color:var(--ink,#202737);font-size:11px;padding:5px 8px;border-radius:6px;cursor:pointer;white-space:nowrap}
+#trinityPerformance .tp-actual-button:hover{border-color:#7895b1}
+#trinityPerformance .tp-actual-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:start}
+#trinityPerformance .tp-actual-grid .tp-tile{gap:3px}
+#trinityPerformance .tp-actual-grid .tp-tile strong{font-size:clamp(12px,1.25vw,19px);white-space:normal;overflow-wrap:anywhere}
+#trinityPerformance .tp-actual-history summary{cursor:pointer}
+#trinityPerformance .tp-actual-history-row{display:flex;justify-content:space-between;gap:10px;padding:5px 2px;font-size:11px;border-bottom:1px solid var(--line,#e0e6ed)}
+@media(max-width:700px){#trinityPerformance .tp-actual-grid{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:9px}}
+
+/* A18.14 — iOS-inspired liquid glass, scoped to the actual portfolio only. */
+#trinityPerformance #trinityActualPortfolio{
+  --pg-ink:var(--ink,#202737);--pg-muted:var(--muted,#606b7d);
+  --pg-rim:rgba(255,255,255,.88);--pg-surface:rgba(255,255,255,.31);
+  --pg-shadow:rgba(43,65,105,.12);
+  position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;
+  border:1px solid var(--pg-rim);border-radius:25px;
+  padding:clamp(12px,1.5vw,22px);gap:12px;margin:5px 0 3px;
+  color:var(--pg-ink);
+  background:radial-gradient(ellipse at 5% 0%,rgba(190,220,255,.48),transparent 53%),
+    radial-gradient(ellipse at 99% 100%,rgba(201,188,245,.35),transparent 55%),
+    linear-gradient(135deg,rgba(255,255,255,.77),rgba(255,255,255,.23) 48%,rgba(255,255,255,.53));
+  box-shadow:0 12px 35px var(--pg-shadow),inset 0 1px 1px rgba(255,255,255,.98),inset 0 -1px 2px rgba(255,255,255,.45);
+  -webkit-backdrop-filter:blur(32px) saturate(180%);backdrop-filter:blur(32px) saturate(180%);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+}
+#trinityPerformance #trinityActualPortfolio::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(112deg,rgba(255,255,255,.55),transparent 30%,transparent 74%,rgba(255,255,255,.23));
+}
+#trinityPerformance #trinityActualPortfolio .tp-actual-head{gap:8px;padding:0 3px;margin:0}
+#trinityPerformance #trinityActualPortfolio .tp-actual-head>strong{
+  color:var(--pg-ink);font-size:clamp(17px,1.6vw,23px);font-weight:750;letter-spacing:-.045em;
+}
+#trinityPerformance #trinityActualStockMarks>.tp-actual-grid{
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:stretch;
+}
+#trinityPerformance #trinityActualPortfolio .tp-tile{
+  min-width:0;border:1px solid var(--pg-rim);border-radius:17px;padding:12px 13px;gap:6px;
+  background:linear-gradient(145deg,rgba(255,255,255,.34),transparent),var(--pg-surface);
+  box-shadow:0 5px 16px rgba(42,65,105,.05),inset 0 1px 0 rgba(255,255,255,.65);
+}
+#trinityPerformance #trinityActualPortfolio .tp-tile .tp-muted{
+  color:var(--pg-muted);font-size:11px;font-weight:600;white-space:normal;letter-spacing:-.01em;line-height:1.3;
+}
+#trinityPerformance #trinityActualPortfolio .tp-tile strong{
+  font-size:clamp(15px,2vw,29px);font-weight:730;letter-spacing:-.055em;line-height:1.15;
+  color:var(--pg-ink);white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+#trinityPerformance #trinityActualStockMarks>.tp-actual-grid>.tp-tile:nth-child(2){
+  background:linear-gradient(135deg,rgba(255,255,255,.66),rgba(206,226,255,.25));box-shadow:0 6px 22px rgba(70,110,177,.12),inset 0 1px 0 rgba(255,255,255,.9);
+}
+#trinityPerformance #trinityActualPortfolio .tp-tile strong.tp-up{color:var(--green,#14804a)}
+#trinityPerformance #trinityActualPortfolio .tp-tile strong.tp-down{color:var(--red,#cc3940)}
+#trinityPerformance #trinityActualPortfolio .tp-tile strong.tp-empty{color:var(--pg-muted);opacity:.65}
+#trinityPerformance #trinityActualPortfolio .tp-formula{color:var(--pg-muted);font-size:10px;line-height:1.35}
+#trinityPerformance #trinityActualStockMarks>.tp-muted{margin:8px 3px 0;color:var(--pg-muted);line-height:1.4}
+#trinityPerformance #trinityActualPortfolio details{
+  border:1px solid var(--pg-rim);border-radius:15px;padding:9px 12px;background:var(--pg-surface);min-width:0;
+}
+#trinityPerformance #trinityActualPortfolio details>summary{color:var(--pg-muted);font-size:11px;font-weight:650;cursor:pointer}
+#trinityPerformance #trinityActualPortfolio details[open]>.tp-actual-grid{margin:10px 0;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#trinityPerformance #trinityActualPortfolio details .tp-tile strong{font-size:clamp(13px,1.3vw,19px)}
+#trinityPerformance #trinityActualPortfolio .tp-actual-actions{margin-top:8px;gap:6px}
+#trinityPerformance #trinityActualPortfolio .tp-actual-button{
+  border-radius:999px;padding:7px 12px;border:1px solid var(--pg-rim);background:var(--pg-surface);color:var(--pg-ink);font-weight:600;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55);
+}
+#trinityPerformance #trinityActualPortfolio .tp-actual-button:focus-visible,
+#trinityPerformance #trinityActualPortfolio summary:focus-visible{outline:2px solid #5689ca;outline-offset:3px}
+@media(max-width:900px){
+  #trinityPerformance #trinityActualStockMarks>.tp-actual-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #trinityPerformance #trinityActualPortfolio .tp-tile strong{font-size:clamp(16px,3vw,24px)}
+}
+@media(max-width:480px){
+  #trinityPerformance #trinityActualPortfolio{border-radius:21px;padding:11px;gap:9px}
+  #trinityPerformance #trinityActualPortfolio .tp-tile{padding:9px;border-radius:14px}
+  #trinityPerformance #trinityActualPortfolio .tp-tile strong{font-size:clamp(15px,4.3vw,21px)}
+  #trinityPerformance #trinityActualPortfolio details[open]>.tp-actual-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Honor explicit dark theme if enabled; default dashboard remains light. */
+html[data-theme="dark"] #trinityPerformance #trinityActualPortfolio,
+body[data-theme="dark"] #trinityPerformance #trinityActualPortfolio{
+  --pg-ink:#f0f4fb;--pg-muted:#bcc8d9;--pg-rim:rgba(210,230,255,.20);--pg-surface:rgba(255,255,255,.065);--pg-shadow:rgba(0,0,0,.3);
+  background:radial-gradient(ellipse at top left,rgba(74,119,185,.29),transparent 55%),radial-gradient(ellipse at bottom right,rgba(127,93,185,.24),transparent 55%),linear-gradient(135deg,#26384cc9,#172233c9);
+  box-shadow:0 12px 35px var(--pg-shadow),inset 0 1px 0 var(--pg-rim);
+}
+html[data-theme="dark"] #trinityPerformance #trinityActualPortfolio::before,
+body[data-theme="dark"] #trinityPerformance #trinityActualPortfolio::before{opacity:.18}
+html[data-theme="dark"] #trinityPerformance #trinityActualStockMarks>.tp-actual-grid>.tp-tile:nth-child(2),
+body[data-theme="dark"] #trinityPerformance #trinityActualStockMarks>.tp-actual-grid>.tp-tile:nth-child(2){background:rgba(92,145,218,.15)}
+html[data-theme="dark"] #trinityPerformance #trinityActualPortfolio .tp-tile strong.tp-up,
+body[data-theme="dark"] #trinityPerformance #trinityActualPortfolio .tp-tile strong.tp-up{color:#8ce9b4}
+html[data-theme="dark"] #trinityPerformance #trinityActualPortfolio .tp-tile strong.tp-down,
+body[data-theme="dark"] #trinityPerformance #trinityActualPortfolio .tp-tile strong.tp-down{color:#ff9f9f}
