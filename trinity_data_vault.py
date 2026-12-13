@@ -33,7 +33,7 @@ def json_bytes(data):
     return json.dumps(data,ensure_ascii=False,allow_nan=False,default=str,separators=(",",":")).encode("utf-8")
 
 def capture(cache,panel,target):
-    if not panel.get("verified") or panel.get("preview") or panel.get("retained") or panel.get("date")!=target:
+    if panel.get("strategy")!="trinity-v2-rs40-ema30-075" or not panel.get("verified") or panel.get("preview") or panel.get("retained") or panel.get("date")!=target:
         raise ValueError("Vault requires an exact verified session")
     c=cache["close"].sort_index()
     if c.index.max().strftime("%Y-%m-%d")!=target:
@@ -48,7 +48,7 @@ def capture(cache,panel,target):
     if path.exists():
         m=verify(path)
         if m["date"]!=target:raise ValueError("Archive date mismatch")
-        print("VAULT: already saved and verified",target,flush=True)
+        print("VAULT: existing sealed pack preserved",target,"strategy",m.get("strategy","legacy/shared"),flush=True)
         return path
     t=c.index[-1]
     frame=pd.DataFrame(index=c.columns)
@@ -59,7 +59,7 @@ def capture(cache,panel,target):
         data=cache.get(field)
         frame[field]=data.reindex(index=[t],columns=c.columns).iloc[0] if isinstance(data,pd.DataFrame) else np.nan
         frame.loc[~frame["fresh"],field]=np.nan
-    for span in (10,20,50,100,200):
+    for span in (10,20,30,50,100,200):
         frame["ema"+str(span)]=c.ewm(span=span,adjust=False,min_periods=span).mean().iloc[-1]
         frame.loc[~frame["fresh"],"ema"+str(span)]=np.nan
     files={"stocks.csv":frame.to_csv().encode("utf-8"),"strategy_panel.json":json_bytes(panel),
@@ -78,10 +78,10 @@ def capture(cache,panel,target):
             if obj.get("latest")!=target or snap is None:raise ValueError("Missing daily scanner snapshot")
             payload={"date":target,"snapshot":snap,"eligible":obj.get("eligible"),"asof":obj.get("asof"),"version":obj.get("version")}
         files[name.replace(".js",".json")]=json_bytes(payload)
-    for name in ("eligibility_data.js","eligible_breadth_data.js","market_index_data.js","macro_data.js","trinity_performance_data.js","sectors.csv"):
+    for name in ("eligibility_data.js","eligible_breadth_data.js","market_index_data.js","macro_data.js","trinity_v2_performance_data.js","sectors.csv"):
         p=ROOT/name
         if p.is_file():files[name]=p.read_bytes()
-    for parent in (ROOT/"recommendation_journal"/target,ROOT/"trinity_performance_signals"):
+    for parent in (ROOT/"recommendation_journal"/target,ROOT/"trinity_v2_signals"):
         paths=parent.glob("*.json") if parent.name==target else [parent/(target+".json")]
         for p in sorted(paths):
             if p.is_file():files[str(p.relative_to(ROOT)).replace(os.sep,"/")]=p.read_bytes()
@@ -104,7 +104,7 @@ def capture(cache,panel,target):
     try:revision=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     except (OSError,subprocess.SubprocessError):revision=None
     manifest={"version":1,"date":target,"capturedAt":datetime.now(IST).isoformat(),"gitCommit":revision,
-              "coverage":quality,"eligibilityAsOf":asof,"stockCount":len(frame),"freshCount":int(frame.fresh.sum()),
+              "strategy":"trinity-v2-rs40-ema30-075","coverage":quality,"eligibilityAsOf":asof,"stockCount":len(frame),"freshCount":int(frame.fresh.sum()),
               "volumeAvailable":bool(frame.volume.notna().any()),"sha256":{k:digest(v) for k,v in files.items()}}
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage=Path(tmp)/path.name
@@ -128,5 +128,5 @@ if __name__=="__main__":
         for p in sorted(VAULT.glob("*/*/*.zip")):
             m=verify(p);print(m["date"],m["stockCount"],m["freshCount"],"PASS")
     else:
-        panel=read_js("strategy_g_panel_data.js","STRATEGY_G_PANEL_DATA")
+        panel=read_js("trinity_v2_panel_data.js","STRATEGY_G_PANEL_DATA")
         capture(pd.read_pickle("prices_hlc.pkl"),panel,panel["date"])

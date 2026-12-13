@@ -126,13 +126,18 @@ def update(cache=None):
     if not result["verified"]:
         result=historical_preview(result,cache,raw,macro,set(allowed),asof)
     atomic(OUTPUT,result,"window.STRATEGY_G_PANEL_DATA=")
-    # Independent analytics; never interrupt existing Three Gems signals.
+    # V1 portfolio model retired. Candidate adapter is shared by V2.
     try:
-        from trinity_performance import update as update_performance
-        update_performance(cache,result)
+        from trinity_v2_feed import update as update_trinity_v2
+        update_trinity_v2(cache,result)
     except Exception as exc:
-        print("Trinity performance unavailable:",exc,flush=True)
-    print("Strategy G panel:",result["date"],result["reason"],"| ranked",len(result["ranked"]),flush=True)
+        print("Trinity 2.0 feed unavailable:",exc,flush=True)
+        try:
+            from trinity_v2_feed import OUT,PERF
+            atomic(PERF,{"version":1,"complete":False,"rows":[],"metrics":{},"reason":str(exc)},"window.TRINITY_PERFORMANCE_DATA=")
+            atomic(OUT,{"version":1,"verified":False,"ranked":[],"prices":{},"reason":str(exc)},"window.STRATEGY_G_PANEL_DATA=")
+        except Exception:pass
+    print("Shared scanner input for TM V2.0:",result["date"],result["reason"],"| ranked",len(result["ranked"]),flush=True)
     return result
 
 def tests():

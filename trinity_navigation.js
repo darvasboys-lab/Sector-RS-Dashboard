@@ -22,7 +22,7 @@ function box(t,par=u){const b=node('div','','box');b.append(node('h2',t));par.ap
 function line(b,l,v){const r=node('div','','line');r.append(node('strong',l),node('span',v));b.append(r);return r}
 function action(b,t,f){const a=node('button',t);a.onclick=f;b.append(a);return a}
 const show=(s,on)=>A(s).forEach(n=>n.classList.toggle('tm-away',!on))
-function read(k){try{return JSON.parse(localStorage.getItem('SectorRS.'+k+'.v1')||'null')}catch{return null}}
+function read(k){try{return JSON.parse(localStorage.getItem('SectorRS.trinityV2.'+k+'.v1')||'null')}catch{return null}}
 function route(p){
  if(!ready)return
  const editingTools=Q('#uni > .sg-layout-tools')
@@ -30,7 +30,7 @@ function route(p){
    editingTools.querySelector('[aria-pressed=true]')?.click()
    views.settings.querySelector('.tm-apple-menu-body').append(editingTools)
  }
- if(p==='trinityMethodology')p='rules'
+ if(p==='trinityMethodology')p='rules';if(p==='trinityV2Evidence')p='research'
  if(group(p)<0)p='home'
  const idx=group(p),market=idx===1
  active=p;mark(idx);document.body.dataset.tmPage=p
@@ -94,6 +94,11 @@ function discover(p){
 }
 const money=x=>Number(x).toLocaleString('en-IN',{style:'currency',currency:'INR'})
 function portfolio(p){
+ if(window.trinityLedger?.enabled){
+   show('#trinityPerformance',p==='basket')
+   if(group(p)===3&&p!=='basket')window.trinityLedger.view(p,{box,line,action,node,go,money})
+   return
+ }
  const raw=read('actualPortfolio'),acc=Array.isArray(raw?.marks)&&Array.isArray(raw?.flows)?raw:null,s=read('strategyG')||{},held=Array.isArray(s.slots)?s.slots.filter(Boolean):[],a='#trinityActualPortfolio',l=a+' > details'
  const account=p==='account',cash=p==='cash',perf=p==='performance',basket=p==='basket'
  show('#trinityPerformance',account||basket||p==='holdings'&&held.length>0||!!acc&&(cash||perf))
@@ -129,21 +134,21 @@ function portfolio(p){
  }
 }
 window.addEventListener('hashchange',()=>route(current()))
-window.addEventListener('storage',e=>{if(!e.key||['SectorRS.strategyG.v1','SectorRS.actualPortfolio.v1'].includes(e.key))queueMicrotask(()=>route(active))})
-window.addEventListener('ledgerChanged',()=>route(active))
+window.addEventListener('storage',e=>{if(!e.key||['SectorRS.trinityV2.strategyG.v1','SectorRS.trinityV2.actualPortfolio.v1'].includes(e.key))queueMicrotask(()=>route(active))})
+window.addEventListener('ledgerChanged',()=>{if(group(active)===3)route(active)})
 window.addEventListener('load',()=>{
  latestSnapshots=window.RS_DATA?.snapshots||{}
  ready=true
  for(const p of ['alerts','settings','backup','health','research'])views[p]=box(labels[p],node('div'))
  const [pause,exp,imp]=A('[data-tm-menu-action]')
  const move=(p,...nodes)=>nodes.filter(Boolean).forEach(n=>views[p].append(n))
- move('backup',node('p','Back up this browser before changing devices. Keep exported account information private.'),exp,imp)
- move('alerts',node('p','Telegram schedule · 09:20, 12:30 and 15:20 IST. Delivery and holiday handling are unverified.'),node('p','Browser audio requires live quotes. Keep this tab open to monitor prices.'),Q('.tm-quote-alert'))
+ move('backup',node('p',window.trinityLedger?.enabled?'Exports contain browser preferences only. The server keeps encrypted account backups.':'Back up this browser before changing devices. Keep exported account information private.'),exp,imp)
+ move('alerts',node('p','Adaptive EMA20/30 · Telegram schedule · 09:20, 12:30 and 15:20 IST. Delivery and holiday handling are unverified.'),node('p','Browser audio requires live quotes. Keep this tab open to monitor prices.'),Q('.tm-quote-alert'))
  move('settings',Q('.tm-apple-menu-body'))
  const info=node('p','Checking website and CMP…');info.id='tmHealth'
  move('health',info,Q('.tm-quote-refresh'),pause,Q('.tm-vault-button'),Q('.tm-vault-note'))
  line(views.health,'Ranking session',window.STRATEGY_G_PANEL_DATA?.date||'Unavailable')
-  move('research',node('p','7 Dec 2020 – 7 Dec 2026 · Frozen research. Historical continuation is on hold.'),node('p','Reproduction checks do not establish point-in-time eligibility or execution feasibility. '))
+  move('research',node('p','TM V2.0 · 7 Dec 2020 – 11 Dec 2026 · Retrospective research only. V1 remains archived and historical continuation is on hold.'),node('p','Reproduction checks do not establish point-in-time eligibility or execution feasibility. '))
  document.addEventListener('click',e=>{
  if(e.target.closest('#sectorList .sec-row')&&active!=='stocks')go('stocks')
  if(active==='settings'&&Q('.tm-top-editing,.sg-edit-layout')){
