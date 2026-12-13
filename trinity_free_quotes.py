@@ -15,6 +15,11 @@ LOCK=threading.Lock()
 CACHE={}; ATTEMPT={}; DAILY={}
 STATIC={urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',(ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
 STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css"})
+_V2_PAGE=ROOT/"trinity_momentum_v2.html"
+if _V2_PAGE.exists():
+    STATIC.update({urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',_V2_PAGE.read_text(encoding="utf-8-sig"))})
+    STATIC.update({"trinity_momentum_v2.html","trinity_v2_gold.css","trinity_performance.css"})
+STATIC.add("trinity_v2_gold.css")
 def num(v):
     try:
         n=float(str(v).replace(",","").strip().rstrip("%"))

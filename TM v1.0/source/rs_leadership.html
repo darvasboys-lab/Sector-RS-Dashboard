@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trinity Momentum · Three Gems</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; margin: 0; padding: 20px; }
+  .top-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
+  .breadth-bar { display: grid; grid-template-columns: minmax(125px,.85fr) minmax(0,2.25fr) minmax(0,2.25fr) minmax(118px,1fr); gap: 14px; align-items: center; background: #161b22; padding: 14px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 14px; }
+  @media (max-width: 900px) { .breadth-bar { grid-template-columns: 1fr 1fr; } .breadth-bar .b-score-box{grid-column:1} .breadth-bar .b-stack{grid-column:2;grid-row:1} .breadth-bar .b-index-card{grid-row:2} }
+  .b-score-box { display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; min-width:0; }
+  .breadth-bar .b-num { font-size:clamp(40px,4.3vw,70px); font-weight:900; letter-spacing:-2px; line-height:1; display:block; }
+  .breadth-bar .b-pill { border-radius:4px; font-size:11px; letter-spacing:.35px; padding:4px 10px; }
+  .b-index-card { min-width:0; align-self:stretch; display:flex; flex-direction:column; justify-content:center; gap:3px; }
+  .b-index-card svg { display:block; width:100%; max-height:145px; background:#111111; border-radius:4px; }
+  .b-index-name { font-size:11px; font-weight:700; letter-spacing:.2px; color:#c9d1d9; }
+  .b-index-quote { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; font-variant-numeric:tabular-nums; }
+  .b-index-quote strong { font-size:18px; font-weight:800; }
+  .b-index-quote span,.b-index-date { font-size:10px; } .b-index-date { color:#8b949e; }
+  .b-index-empty { min-height:104px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; color:#8b949e; font-size:11px; background:#111111; border-radius:4px; }
+  .b-stack { display:flex; flex-direction:column; gap:8px; min-width:0; } .b-stack .b-metric { gap:3px; } .b-stack .b-m-top { font-size:11px; } .b-stack .b-track { height:5px; }
+  .b-legend { grid-column:1/-1; text-align:center; font-size:10px; color:#8b949e; display:flex; flex-wrap:wrap; justify-content:center; gap:12px; }
+  .b-title { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; }
+  .b-num { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
+  .b-pill { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; color: #fff; }
+  .b-metric { display: flex; flex-direction: column; gap: 5px; }
+  .b-m-top { display: flex; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .b-track { background: #21262d; height: 8px; border-radius: 4px; overflow: hidden; }
+  .b-fill { height: 100%; border-radius: 4px; }
+  .b-infer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px solid #30363d; font-size: 12px; }
+  .sig-pill { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 5px; }
+  .sig-good { background: rgba(63,185,80,0.18); color: #3fb950; border: 1px solid #238636; }
+  .sig-warn { background: rgba(210,153,34,0.18); color: #d29922; border: 1px solid #9e6a03; }
+  .sig-alert { background: rgba(248,81,73,0.18); color: #f85149; border: 1px solid #da3633; }
+  .sig-info { background: rgba(56,139,253,0.18); color: #58a6ff; border: 1px solid #1f6feb; }
+  .action-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #161b22; padding: 12px 18px; border-radius: 10px; border: 1px solid #30363d; margin-bottom: 18px; }
+  .stance-badge { font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 6px; letter-spacing: 0.3px; white-space: nowrap; }
+  .st-trade { background: #238636; color: #fff; }
+  .st-select { background: #9e6a03; color: #fff; }
+  .st-hold { background: #da3633; color: #fff; }
+  .sec-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sec-chip { background: #21262d; border: 1px solid #388bfd; color: #e6edf3; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .sec-chip:hover { background: #1f6feb; color: #fff; }
+  .sec-chip.watch { border-color: #6e7681; color: #8b949e; }
+  .sec-chip.watch:hover { background: #30363d; color: #e6edf3; }
+  select, button { padding: 7px 12px; border-radius: 6px; border: 1px solid #30363d; background: #21262d; color: #e6edf3; font-size: 13px; cursor: pointer; }
+  button.primary { background: #238636; border-color: #2ea043; font-weight: 600; }
+  button.mode-daily { background: #1f6feb; border-color: #388bfd; font-weight: 700; }
+  button.active-toggle { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  button.sec-fb-active { background: #d97706; border-color: #f59e0b; font-weight: 600; }
+  button.fb-active { background: #8957e5; border-color: #a371f7; font-weight: 600; }
+  button.pb-active { background: #0e7490; border-color: #06b6d4; font-weight: 600; }
+  button.db-active { background: #15803d; border-color: #22c55e; font-weight: 600; }
+  .badge-db { display: inline-block; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; }
+  button.sw-active { background: #b45309; border-color: #f59e0b; font-weight: 600; }
+  button.tp-active { background: #047857; border-color: #10b981; font-weight: 600; }
+  button.r50-active { background: #be185d; border-color: #ec4899; font-weight: 600; }
+  .badge-r50 { display: inline-block; background: #db2777; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .grid { display: grid; grid-template-columns: 1.25fr 1.15fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 16px; }
+  h2 { margin: 0 0 4px; font-size: 16px; }
+  .sub { color: #8b949e; font-size: 12px; margin-bottom: 14px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; margin-bottom: 12px; color: #8b949e; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  .sec-row { display: grid; grid-template-columns: 260px 1fr 115px; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 6px; cursor: pointer; border-bottom: 1px solid #21262d; }
+  .sec-row:hover { background: #1f2937; }
+  .sec-row.active { background: #1f3a5f; }
+  .sec-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { display: inline-block; background: #238636; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-secfb { display: inline-block; background: #d97706; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-fb { display: inline-block; background: #8957e5; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-sw { display: inline-block; background: #d97706; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .badge-tp { display: inline-block; background: #059669; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; }
+  .bars { display: flex; flex-direction: column; gap: 3px; }
+  .bar-track { background: #21262d; height: 7px; border-radius: 4px; overflow: hidden; }
+  .bar-t0 { background: #3b82f6; height: 100%; }
+  .bar-t5 { background: #6e7681; height: 100%; }
+  .vals { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .up { color: #3fb950; font-weight: 600; }
+  .dn { color: #f85149; font-weight: 600; }
+  .tight { color: #3fb950; font-weight: 600; }
+  .ext { color: #d29922; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 5px; border-bottom: 1px solid #21262d; font-variant-numeric: tabular-nums; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: #58a6ff; }
+  .tv-btn { background: #2962ff; color: #fff; text-decoration: none; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .dual-boxes { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; margin-bottom: 18px; }
+  @media (max-width: 900px) { .dual-boxes { grid-template-columns: 1fr; } }
+  .mini-card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 12px 14px; }
+  .mini-hdr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .mini-hdr h3 { margin: 0; font-size: 14px; }
+  .mini-scroll { max-height: 185px; overflow-y: auto; }
+  .mini-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .mini-tbl th, .mini-tbl td { padding: 5px 6px; border-bottom: 1px solid #21262d; text-align: left; font-variant-numeric: tabular-nums; }
+  .mini-tbl tr.click-row { cursor: pointer; }
+  .mini-tbl tr.click-row:hover { background: #1f2937; }
+  .rs-hi { color: #3fb950; font-weight: 700; }
+  .rs-mid { color: #d29922; font-weight: 600; }
+  .rs-lo { color: #f85149; }
+  .snapshot-price { color:#c9d1d9; font-size:12px; font-weight:600; margin-top:2px; }
+  .rsi-mini { width: 160px; max-width: 100%; margin-top: 4px; }
+  .rsi-mini svg { display: block; width: 100%; height: auto; background: #0d1117; border: 1px solid #30363d; border-radius: 5px; box-sizing: border-box; }
+  .rsi-mini-values { display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 10px; font-variant-numeric: tabular-nums; }
+  .rsi-mini-values span:first-child { color: #a78bfa; }
+  .rsi-mini-values span:last-child { color: #f5b942; }
+  .rsi-mini-note { color: #8b949e; font-size: 10px; margin-top: 4px; }
+
+/* Strategy G focused view: other research code remains in the repository. */
+#stockBody td:nth-child(8),#stockBody ~ *[data-key="fb"],.grid th[data-key="fb"],#actionBar,.b-infer,#eligibilityBox,#top4TpBtn,#randomBtn,#emaToggleBtn,#secFbToggleBtn,#fbFilterBtn,#pbFilterBtn,#swFilterBtn,#tpFilterBtn,#r50FilterBtn,#dbFilterBtn,#dbDaysInput,#dbDaysInput+span,.dual-boxes>.mini-card:nth-child(2){display:none!important}
+.dual-boxes{grid-template-columns:minmax(0,1fr)!important}
+</style>
+<link rel="stylesheet" href="strategy_g_glass.css?v=apple-vault-a18.5">
+<link rel="stylesheet" href="trinity_performance.css?v=a18.14">
+</head>
+<body data-strategy-g-focus="true">
+<div class="top-bar">
+  <strong class="sg-brand"><span class="sg-brand-mark" aria-hidden="true">T</span><span>Trinity Momentum <small>· Sector Strength</small></span></strong>
+  <a id="tmCagr" class="tm-cagr" href="#trinityMethodology" aria-label="Trinity Momentum historical backtest: 70.02 percent CAGR through 7 December 2026, maximum drawdown minus 27.82 percent. Read research assumptions." title="Historical backtest, 7 Dec 2020 – 7 Dec 2026. 0.5% round-trip trading costs, assumed 6% annual idle-cash yield; at 1% costs CAGR 60.03%, maximum drawdown −30.23%. Not a live portfolio return or guarantee.">
+    <span class="tm-cagr-main"><span class="tm-cagr-label">Backtest CAGR</span><strong>70.02%</strong><span class="tm-cagr-dd">DD −27.82%</span></span>
+    <small>Through 07 Dec 2026 · 0.5% costs</small>
+  </a>
+  <div id="tmNifty" class="tm-header-card tm-nifty" aria-label="Nifty 50 market price">
+    <div class="tm-header-label">NIFTY 50 <span id="tmNiftyMode">CMP</span></div>
+    <div class="tm-nifty-values"><strong id="tmNiftyPrice">—</strong><span id="tmNiftyChange">—</span></div>
+    <small id="tmNiftyDate">Checking quote…</small>
+  </div>
+  <div id="tmEmerging" class="tm-header-card tm-emerging" title="Three trading sessions: top positive average stock RS change using matching currently eligible members with finite close and RS at both dates. Minimum 3 matches and 60% overlap. Informational only, not the Trinity Emerging candidate tier.">
+    <div class="tm-header-label">EMERGING SECTORS <span>3D</span></div>
+    <div id="tmEmergingRows" class="tm-emerging-rows">—</div>
+    <small id="tmEmergingDate">Completed daily sessions</small>
+  </div>
+  <button id="modeBtn" class="mode-daily">Mode: DAILY</button>
+  <button id="prevBtn">◀ 1D</button>
+  <select id="dateSelect"></select>
+  <button id="nextBtn">1D ▶</button>
+  <button class="primary" id="randomBtn">Random Date</button>
+  <button id="latestBtn">Latest</button>
+  <button id="emaToggleBtn">20E Cross: OFF</button>
+  <button id="secFbToggleBtn">Sec Frac: OFF</button>
+  <button id="top4TpBtn" class="tp-active">Extract Top 4 Tight PB</button>
+  <span id="hint" style="color:#8b949e; font-size:12px; margin-left:auto;"></span>
+</div>
+<section id="trinityPerformance" class="card" aria-label="Trinity model portfolio performance"></section>
+<main class="sg-workspace">
+<div id="sgTradeColumn" class="sg-column"></div>
+<div class="sg-column sg-market-column">
+<div class="breadth-bar" id="breadthBar"></div>
+<div class="action-bar" id="actionBar"></div>
+<div class="dual-boxes">
+  <div class="mini-card">
+    <div class="mini-hdr">
+      <h3>Sector RS Holding Up (3D · 1W · 2W · 1M)</h3>
+      <span style="font-size:11px; color:#8b949e; margin-left:auto;">Click row to open sector</span>
+    </div>
+    <div class="mini-scroll">
+      <table class="mini-tbl">
+        <thead><tr><th>Sector</th><th>3D</th><th>1W</th><th>2W</th><th>1M</th><th>Avg</th></tr></thead>
+        <tbody id="holdSecBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="mini-card">
+    <div class="mini-hdr">
+      <h3>Flat Price + Rising RSI</h3>
+      <select id="prDaysSel" style="padding:3px 6px; font-size:12px;">
+        <option value="3">3d</option>
+        <option value="5" selected>5d</option>
+        <option value="10">10d</option>
+      </select>
+      <span style="font-size:11px; color:#8b949e;">±%</span>
+      <input id="prMaxPct" type="number" step="0.5" min="0.5" max="4" value="2.5" style="width:46px; padding:3px 5px; border-radius:5px; border:1px solid #30363d; background:#21262d; color:#e6edf3; font-size:12px;" />
+      <span style="font-size:11px; color:#8b949e;">RSI+</span>
+      <input id="prMinRsi" type="number" step="1" min="3" max="30" value="5" style="width:42px; padding:3px 5px; border-radius:5px; border:1px solid #30363d; background:#21262d; color:#e6edf3; font-size:12px;" />
+      <button id="prLoadBtn" style="margin-left:auto; padding:3px 8px; font-size:11px;">Load Table</button>
+      <button id="prCopyBtn" class="primary" style="padding:3px 8px; font-size:11px;">Copy TV</button>
+    </div>
+    <div class="mini-scroll">
+      <table class="mini-tbl">
+        <thead><tr><th>Stock</th><th>Sector</th><th>Price Δ</th><th>RSI Δ</th><th>RSI</th></tr></thead>
+        <tbody id="prDivBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+<div class="grid sg-sector-column">
+  <div class="card">
+    <h2>Average RS Rank by Sector</h2>
+    <div class="sub">Switch between <strong>DAILY</strong> (last 2 yrs) and <strong>WEEKLY</strong> (2018–present) at the top.</div>
+    <div class="legend">
+      <span><span class="dot" style="background:#3b82f6;"></span>T-0</span>
+      <span><span class="dot" style="background:#6e7681;"></span>T-5</span>
+      <span><span class="badge" style="margin:0;">20E</span> Crossed 20 EMA</span>
+      <span><span class="badge-secfb" style="margin:0;">SEC FRAC</span> Sector Fractal BO</span>
+      <span><span class="badge-fb" style="margin:0;">BO</span> Stock Fractal BOs</span>
+    </div>
+    <div id="sectorList"></div>
+  </div>
+  <div class="card" style="position:sticky; top:20px;">
+    <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+      <h2 id="stockTitle" style="margin:0;">Select a sector</h2>
+      <button id="fbFilterBtn" style="margin-left:auto; padding:5px 8px; font-size:12px;">Frac BO: OFF</button>
+      <button id="pbFilterBtn" style="padding:5px 8px; font-size:12px;">10E PB: OFF</button>
+      <button id="swFilterBtn" style="padding:5px 8px; font-size:12px;">20E Sweep: OFF</button>
+      <button id="tpFilterBtn" style="padding:5px 8px; font-size:12px;">Tight PB: OFF</button><button id="r50FilterBtn" style="padding:5px 8px; font-size:12px;">RSI50 Cross: OFF</button><button id="dbFilterBtn" style="padding:5px 8px; font-size:12px;">Darvas BO: OFF</button><input id="dbDaysInput" type="number" min="0" max="30" value="2" title="Max days ago (0 = Today)" style="width:44px; padding:4px 6px; border-radius:6px; border:1px solid #30363d; background:#21262d; color:#e6edf3; font-size:12px;" /><span style="font-size:11px; color:#8b949e;">d</span>
+      <button id="copyTvBtn" class="primary" style="padding:5px 9px; font-size:12px;">Copy TV</button>
+    </div>
+    <div class="sub" id="stockSub">Click headers (T-0, Chg, vs 10E, vs 20E, RSI) to sort.</div>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Stock</th>
+          <th class="sortable" data-key="t0">T-0 ▼</th>
+          <th class="sortable" data-key="chg">Chg</th>
+          <th class="sortable" data-key="e10">vs 10E</th>
+          <th class="sortable" data-key="e20">vs 20E</th>
+          <th class="sortable" data-key="rsi">RSI</th>
+          <th class="sortable" data-key="fb">Tags</th>
+          <th>Chart</th>
+        </tr>
+      </thead>
+      <tbody id="stockBody"></tbody>
+    </table>
+  </div>
+</div>
+</main>
+
+<section id="trinityMethodology" class="card tm-methodology" aria-labelledby="tm-method-title">
+  <div class="tm-method-head"><div><div class="tm-eyebrow">TRINITY MOMENTUM · COMPLETE RULEBOOK</div><h2 id="tm-method-title">Every concept behind the Three Gems</h2><p>Source-audited selection gates, inputs, formulae, exceptions and portfolio rules. 12 chapters · 61 detailed rules and notes. Display only; no new trading signal.</p></div><div class="tm-method-controls"><button type="button" id="tmExpand">Expand all</button><button type="button" id="tmCollapse">Collapse all</button></div></div>
+  <div class="tm-method-grid"><details class="tm-method-chapter"><summary><span class="tm-num">01</span><span>Universe &amp; data integrity</span><small>5 points</small></summary><ol><li>Universe: symbols mapped in sectors.csv, using the latest NSE PR market-cap and BH (price-band hit) reports. Market capitalization at least ₹3,000 crore; no more than two BH-report hits over the latest 20 completed sessions. A complete 20-report history is required. Missing market cap fails eligibility; duplicate symbols or price dates are rejected.</li><li>Use adjusted daily close, high and low; require finite positive prices, high ≥ close ≥ low &gt; 0. Invalid HLC is removed; no invented missing price. The scanner requires at least 300 sessions of available market history and valid eligible names. Genuine open is required only for named OHLC patterns; no synthetic open is substituted.</li><li>Relative strength is computed across the mapped price universe before applying the eligibility filter. All peer calculations then use eligible sector members. Current eligibility is also applied retrospectively in research, not historical point-in-time eligibility.</li><li>Completed-session verification: timezone-aware refresh stamp, matching latest received session, no future session or timestamp more than five minutes ahead, refresh at or after 15:30 IST on the session date (or later date), ≥80% of all requested symbols and ≥80% of eligible symbols refreshed, exact per-symbol freshness manifest count. Scanner v9, date, eligibility date and symbol set must agree; eligibility date cannot be later than signal date.</li><li>Each new candidate additionally needs its own valid close and EMA20 on the verified date and membership in the freshness manifest. If data are incomplete, retain last verified snapshot or show older historical preview where available; no new confirmed trade signals. A retained or misaligned feed, or a dashboard update status other than CURRENT when present, blocks new confirmed entries.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">02</span><span>Relative strength, pivots &amp; trend measurements</span><small>5 points</small></summary><ol><li>Long-term relative strength = cross-sectional percentile rank × 100 of weighted adjusted returns: 40% × 63-session return + 20% × 126-session return + 20% × 189-session return + 20% × 252-session return. No filling missing returns. This is a relative ranking, not a forecast probability.</li><li>EMA10, EMA20, EMA50 and EMA200: exponential moving averages of daily adjusted close, adjust=False and minimum history equal to the period. Distances = 100 × (close/EMA − 1). Trend structure uses EMA10 above EMA20, price relative to both EMAs, and five-session EMA slopes.</li><li>Monthly and yearly R1 are traditional floor pivots from the preceding completed calendar period: R1 = 2 × (high + low + close)/3 − low. Require ≥80% of that period's observations and valid final close; exclude initial partial period. Percentage distances to both R1 levels are calculated.</li><li>Fresh monthly R1 breakout = close crosses from below to at/above R1 within last five sessions of the same calendar month; reset when month changes. 52-week high = maximum high over 252 sessions; distance = 100 × (1 − close/high). Recent EMA holding counts use 20 closes at or above EMA10/EMA20, with all 20 close and EMA observations valid.</li><li>One-day EMA20 shakeout/reclaim: close two sessions ago ≥ EMA20, yesterday strictly below, today strictly above. This exception applies only where explicitly specified. Five-session stock return, current and previous peer five-session returns, and 1-day price change for momentum intent are calculated.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">03</span><span>Sector rotation &amp; peer confirmation</span><small>6 points</small></summary><ol><li>Group eligible symbols by sector; minimum four eligible mapped members (candidate + peers). Exclude the candidate from peer counts, returns, median, RS and high-cluster statistics. Required coverage = max(3, ceiling(60% × number of other eligible sector members)).</li><li>Yesterday's five-session return ≥3% AND yesterday's close above EMA20 defines a moving peer. Current health = fraction of currently valid peers above EMA20. Calculate previous/current five-session arithmetic mean peer returns and current mean peer RS.</li><li>Comparable peers must have valid observations for the current, previous and two-sessions-ago five-session returns. Calculate the three medians over the same observed peers. Near-high peer = within 5% of 252-session high; compute valid high coverage and near-high count.</li><li>Strict sector confirmation requires all: prior and current peer coverage and comparable coverage ≥ required; ≥2 movers; ≥30% of observed prior peers moving; ≥60% current peer health; prior mean five-session return ≥2%; current mean ≥1%; mean peer RS ≥60; current and previous medians &gt;0; current median ≥ previous ≥ earlier and current &gt; earlier; high coverage ≥ required, at least two peers near highs and ≥15% of high-valid peers near highs.</li><li>Earlier/emerging rotation requires prior and current coverage ≥ required, finite sector RS and means and stock five-session return; comparable coverage ≥ required; ≥2 movers, ≥20% participation, ≥55% health, mean peer RS ≥55, current peer mean &gt;0, current median &gt;0 and current median &gt; two-sessions-ago median. Strict confirmation must be false.</li><li>Independent leadership still requires observed peers (prior/current coverage and finite sector RS, means and stock five-session return), but strict and emerging confirmation must both fail. Moving-peer minimum is waived only for independent candidates. Stock RS must be ≥90 plus monitoring strength rules.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">04</span><span>Stock strength gates — strict, monitoring &amp; early plan</span><small>4 points</small></summary><ol><li>Strict strength: RS ≥80; monthly R1 distance ≥0%; yearly R1 distance ≥−15%; within 10% of 52-week high (not above high except numerical tolerance); 20 complete observations; ≥18/20 closes at/above EMA10; 20/20 at/above EMA20 or exactly 19/20 with qualifying one-day reclaim; EMA10 &gt; EMA20; close ≥ EMA10; distance above EMA20 0–8%; EMA10 distance ≤5%. Strict entry-plan gate must also pass.</li><li>Monitoring strength (Watch, Emerging and Independent): RS ≥80 (≥90 for Independent); monthly R1 distance ≥−3%; yearly R1 ≥−25%; within 15% of 52-week high; 20 complete observations; ≥15/20 above or at EMA10; ≥18/20 above or at EMA20; EMA10 &gt; EMA20; EMA20 distance 0–10%; EMA10 distance −2% to +6%.</li><li>Balanced early entry: RS ≥85, monthly R1 ≥0%, yearly R1 ≥−15%, within 12% of high, 20 complete observations, ≥16/20 at/above EMA10, ≥18/20 at/above EMA20, last five closes at/above EMA20 OR qualifying reclaim with 19/20, and strict entry-plan gate. Early Plan also requires Emerging classification.</li><li>Ready = strict sector + strict stock/entry gate. Watch = strict sector + monitoring strength, not Ready. Emerging = non-strict but earlier sector + monitoring strength. Independent = non-strict/non-emerging + observed peers + monitoring strength + RS ≥90. Scanner requires known breadth regime for all tiers, but Strong, Selective and Weak are all allowed.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">05</span><span>Entry structure, price action &amp; risk/reward inputs</span><small>10 points</small></summary><ol><li>Common entry-plan structure: close ≥ EMA10 and EMA20, EMA10 &gt; EMA20, EMA10 rising over five sessions, EMA20 flat or rising over five sessions.</li><li>EMA10 pullback: low ≤101% of EMA10, close 0–1.5% above EMA10 and in upper half of daily high-low range. Alternative near-EMA10 setup: close 0–1% above EMA10, close ≥ prior close and in upper half of range.</li><li>Breakout retest: close crosses above preceding 20-session high; breakout occurred in previous 1–10 sessions, not today. Pullback criteria apply, close ≥99% of breakout level, close &lt;99% of 11-session peak. Breakout level is carried only over that permitted window.</li><li>Tight base: latest three-bar high/low range ≤3.5%; close 0–2.5% above EMA10; base top ≤1.5% above close; base low ≥99% of EMA20. Base plans require a future breakout reference, not a filled order.</li><li>Named Humble/Ziddi: 2–6-bar contraction after a genuine bullish impulse above prior 20-session high. Impulse body ≥1.5% of close, ≥1.5× median of previous ten bodies (minimum eight), ≥60% of daily range, close in upper quarter. Each contraction range ≤65% of impulse range and each body ≤55% of impulse body; complete valid OHLC, all closes hold EMA20, contraction low ≥ impulse open +45% of impulse body; EMA10 &gt; EMA20 and not below its impulse value. Most recent qualifying impulse wins.</li><li>Humble: close ≥0.4% below impulse close, falling closes on at least max(1, floor(k/2)) of k contraction sessions, EMA10 distance −1% to +1.5%, low ≤101% of EMA10. Ziddi: not Humble, close within ±1.2% of impulse close, contraction band ≤3% of impulse close, EMA10 rises toward price and distance contracts, current EMA10 distance 0–6%.</li><li>For Humble/Ziddi pending plans: contraction range ≤3.5%, price 0–2.5% above EMA10, top ≤1.5% above close. EMA20 reclaim re-entry: qualifying one-day reclaim, close &gt; prior close, EMA10 distance 0–2.5%, EMA20 distance ≤6%; pending breakout of reclaim-day high.</li><li>Plan precedence: breakout retest before near-EMA10 before tight base; qualifying named pattern can override; qualifying EMA20 reclaim overrides. Immediate reference entry = close; pending reference entry = base high ×1.001. Structural stop = lower of recent three-session low (or pending contraction low) and EMA10 ×0.998; reclaim uses lower of two-session low and EMA20 ×0.998.</li><li>Target = nearest known level strictly above reference entry among prior 10- and 20-session highs, previous 252-session high, monthly R1, yearly R1. No known overhead target means R/R unmeasured. Risk = (entry−stop)/entry ×100; R/R = (target−entry)/(entry−stop). Strict plan: valid structure and setup, EMA10 distance ≤2.5%, EMA20 ≤6%, entry ≤102.5% EMA10 and ≤106% EMA20, risk 0.5–3%, R/R ≥2.</li><li>These scanner reference entries, stops and targets affect category and quality. Trinity Momentum itself does NOT wait for a pending breakout, execute the scanner's structural stop, or take profit at its reference target.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">06</span><span>Momentum intent &amp; secondary scanner quality</span><small>5 points</small></summary><ol><li>Intent flags (six): RSI50 crosses above its EMA23; close reclaims EMA10; close reclaims EMA20; close crosses above preceding three-session high; RSI50 above its EMA23 and above its value three sessions ago with close &gt; EMA10 and positive 1-day return; fresh monthly R1 cross. Each contributes one intent point.</li><li>RSI50 uses exponentially smoothed positive/negative daily changes with alpha 1/50, minimum 50 observations; RSI=100 for zero losses with positive gains, 50 for no gains or losses; RSI EMA23 uses minimum 23 observations.</li><li>Base scanner quality (0–100): 25×RS/100 + 10×(0.7+0.3×fresh monthly R1 flag) + 10×clip((yearly R1 distance+15)/15) + 15×clip(1−distance below high/10) + 20×(0.5+0.5×EMA10 hold count/20) + 5×clip(mover fraction) + 5×clip(peer health fraction) + 5×clip(peer RS/100) + 5×clip(intent count/3). Clip to [0,1] where indicated.</li><li>Entry quality (0–100): 50×clip(R/R÷4) + 30×clip(1−risk%÷4) + 20×clip(1−absolute EMA10 distance%÷3). Invalid R/R treated as zero; invalid risk treated as 4%. Final scanner quality = 70% base + 30% entry quality; rounded to one decimal. This is the SECOND sorting factor within tier after rotation priority, not an independent 70/30 allocation rule.</li><li>Reference scanner blockers (displayed when applicable): sector coverage, movers, EMA20 health, mean returns, peer RS, positive/improving medians, high cluster; monthly/yearly R1, proximity to high, holding counts, EMA10 reclaim/retracement, EMA20 extension, slopes, setup availability, overhead target, R/R, stop risk and trigger extension.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">07</span><span>Rotation priority — exact scoring formula</span><small>5 points</small></summary><ol><li>Use clamp(x) to restrict to 0–100. Sector and peer strength = 30 points: 10% × clamp(100 × moved/peers ÷0.30), 5% × current health percentage, 5% × sector mean RS, 5% × clamp(50+20×(current median−previous median)), 5% × clamp(50+10×(stock five-session return−max(current mean peer return,current median))). Missing or invalid sub-inputs receive neutral 50 before weighting.</li><li>Relative strength = 25 points: 0.25 × clamped stock RS. EMA20 persistence = 25 points: 0.10 × clamp(20-session EMA20 holding count ×5) plus 0.15 × clamp(100 × historical held days/valid days). Historical component requires at least 180 valid days; otherwise neutral 50.</li><li>Trend stability = 20 points: 0.20 × clamp(100 × exp(−break rate/10)). Requires valid nonnegative rate, at least 180 valid history days and at least 60 historical held days; otherwise neutral 50. Break rate is percent of eligible above-to-next-valid-session transitions that close below EMA20, NOT annualized.</li><li>Historical profile uses 252-session trailing sums shifted one session back, excluding current bar. Above includes close equal to EMA20. Opportunity requires prior above/at EMA20 and current valid close/EMA20. Profile also calculates nonoverlapping 20-session clean-run trials starting above EMA20 with EMA10 &gt; EMA20; measures ≥10% peak gain before break, with (wins+2)/(samples+4) smoothing. Its composite clean-run score, trial wins and average gain are not direct ranking inputs; only days, held and break rate are used here.</li><li>Total priority = clamp(sector/peer points + RS points + persistence points + stability points + macro adjustment). It is a score, not the probability of a winning trade. RS and several scanner inputs are rounded when the snapshot is produced; priority is computed from those stored values.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">08</span><span>Macro context — all active mappings</span><small>5 points</small></summary><ol><li>Use latest macro row strictly before signal date, with finite five- and 20-session returns and age no more than seven calendar days. Weighted move = 0.6×5-session return% + 0.4×20-session return%. Each applicable rule contributes sign × 2.5 × clip(weighted move/scale,−1,+1). Sum and cap at ±5 points. Missing data or sectors without a mapping contribute zero.</li><li>USD/INR (scale 1): positive for Information Technology, Pharmaceuticals, Textiles &amp; Apparel, Specialty Chemicals; negative for Oil &amp; Gas, Refineries &amp; Lubricants, Paints, Airlines.</li><li>Copper (scale 3): positive for Metals &amp; Mining, Iron &amp; Steel Products; negative for Cables &amp; Wires, Electrical Equipment. Brent (scale 4): negative for Paints, Tyres &amp; Rubber, Specialty Chemicals, Commodity Chemicals, Airlines.</li><li>VIX (scale 10): negative for Capital Markets, Financial Services, NBFC, Private Banks, PSU Banks. S&amp;P 500 (scale 3): positive for Information Technology and Business Services. Multiple applicable rules add together before capping.</li><li>Gold, silver and US Dollar Index may be present in macro cache but do not contribute to this strategy's rotation_priority macro rules. No discretionary news, earnings forecast or sentiment model is used.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">09</span><span>Final selection &amp; exact tie-breakers</span><small>4 points</small></summary><ol><li>Final dashboard_rank filter repeats eligibility and minimum RS 80; Independent additionally requires RS≥90 and no confirmed sector; Emerging requires unconfirmed sector and ≥2 movers; Ready/Watch require confirmed sector and ≥2 movers.</li><li>Sort first by tier: Ready → Early Plan (Emerging with earlyPlan) → Watch → Emerging → Independent. Then descending rotation priority, descending scanner quality, descending RS, ascending symbol as deterministic final tie-breaker.</li><li>Fill only empty slots from the ordered candidates. Maximum three positions, one per distinct sector, no duplicate stock; exclude sectors/symbols already held or selected. Browser tracker excludes a symbol manually sold on or after the feed date. Skip candidates missing a fresh per-symbol quote; preview uses its explicitly marked historical available price. No eligible distinct-sector candidate means cash/wait.</li><li>Existing holdings are not replaced because their rank falls or a stronger candidate appears. Recommendation is not simply the three highest RS scores. A Watch or Independent can legitimately be chosen without the strict entry plan being ready.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">10</span><span>Trade rules &amp; adaptive sizing</span><small>4 points</small></summary><ol><li>Selection at completed daily close; intended purchase at NEXT trading session close, not current CMP or intraday setup trigger. Maximum one-third of portfolio equity per normal new position, capped by available cash in the research simulator; no leverage or forced daily rebalance.</li><li>Exit when a held stock CLOSES strictly below EMA20 (equality is not a break); intended sale at NEXT trading session close. The browser latches an observed break, including a break since purchase that was followed by reclaim, rather than silently changing SELL back to HOLD. Missing/unverified prices yield WAIT; a previously saved exit signal remains visible.</li><li>Five consecutive realized NET losing trades after costs trigger 16.67% target (1/6 of equity) for new positions for ten trading signal sessions including the trigger session; a nonloss resets consecutive loss count, five-loss trigger resets count, subsequent trigger restarts the window. Already-held allocations and exits remain unchanged. Do not count losing mark-to-market days as losing trades.</li><li>Browser uses actual confirmed sales, chronological dates and net P&amp;L to reconstruct the streak and trigger; old history without P&amp;L requires manual initialization, and unknown or unverified sizing history blocks new confirmations. Purchase/sale confirmations are manual; FYERS is read-only. The dashboard is not a portfolio cash/fill simulator or order engine; it does not enforce actual cash cap, next-close execution or transaction costs. Preserve signal-date sizing when executing manually.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">11</span><span>What is not a selection factor</span><small>4 points</small></summary><ol><li>Breadth is the mean of four percentages above EMA10/20/50/200 on the common valid eligible denominator; strong ≥60, selective 45–&lt;60, weak &lt;45. Unknown breadth is excluded by the scanner; otherwise no breadth gate, no breadth-based sizing or liquidation in Trinity Momentum.</li><li>Displayed breadth change, Nifty 50/MidSmallcap 400 charts, sector rank tables, historical replay, current FYERS quotes and TradingView are context. They do not introduce an additional ranking factor or change verified daily signals. Sector 20E/fractal labels, Darvas breakouts and separate scanners are not independent selection gates. Individual RSI intent and stock/peer EMA measures DO enter the scanner as specified above.</li><li>Radar also records historical matured 10-close outcomes by market/sector/stock and breadth regime, using next-close fill and a 10-session cooldown; reference R/R and stop/target checks apply there. Those historical hit statistics are not used by dashboard_rank or rotation_priority. The clean-run composite score is also not directly used.</li><li>No fixed profit target, emergency percentage stop, intraday EMA stop, drawdown brake, fixed holding duration, full trading pause after losses, or automatic broker orders. No separate fundamental earnings/valuation or machine-learning forecast; market-cap screen is the explicit fundamental size input.</li></ol></details>
+<details class="tm-method-chapter"><summary><span class="tm-num">12</span><span>Research interpretation &amp; limitations</span><small>4 points</small></summary><ol><li>Original six-year research reported 69.81% CAGR and −30.83% maximum drawdown at assumed 0.5% round-trip cost and 6% annual return on idle cash. Selected five-loss/ten-session HALF-SIZE variant reported 70.02% CAGR and −27.82% drawdown; at 1% round-trip cost, 60.03% CAGR and −30.23% drawdown. These are historical portfolio results, not individual stock forecasts.</li><li>Research period 7 December 2020–7 December 2026, retrospective current eligibility, adjusted fractional units, precommitted next-close fills, costs split across entry and exit, idle cash assumption not actual fund NAV. Missing fill or mark coverage affects validity. Current live portfolio, cash returns, lot sizes, slippage and execution may differ.</li><li>Alternative-path robustness did not establish uniform superiority of the selected rule: at 0.5% costs 28.4% of paired alternative paths improved both CAGR and drawdown, and 62.6% retained ≥90% baseline CAGR while improving drawdown. No independent holdout established here. Historical CAGR is not a guarantee.</li><li>Source of truth: sector_catchup.py, rotation_patterns.py, clean_runner.py, recommendation_journal.py, top_one_ema20_research.py, stock_eligibility.py, eligible_breadth.py, smart_shortlist.py, strategy_g_panel.py and strategy_g_panel.js; macro_data.py supplies macro returns. This methodology is a readable source audit, not another scoring engine. See each Gem's Why this stock? for actual available component values and blockers.</li></ol></details></div>
+  <div class="tm-method-foot">Rules are historical and deterministic. No score is a guaranteed probability of profit. This box documents the existing implementation; it does not modify it.</div>
+</section>
+<script>
+(function(){
+ const box=document.getElementById("trinityMethodology");
+ for(const [id,open] of [["tmExpand",true],["tmCollapse",false]])document.getElementById(id).addEventListener("click",()=>box.querySelectorAll("details").forEach(d=>{d.open=open;}));
+})();
+</script>
+<script src="rs_leadership_data.js"></script>
+<script src="eligibility_data.js"></script>
+<script src="stock_eligibility.js"></script>
+<script src="eligible_breadth_data.js"></script>
+<script src="eligible_breadth.js"></script>
+<script src="market_index_data.js"></script>
+<script src="market_index_charts.js"></script>
+<script src="price_chart_index.js"></script>
+<script src="price_chart.js?v=a18.6.1"></script>
+<script src="rsi_mini_chart.js"></script>
+<script src="dashboard_update_status.js"></script>
+<script src="strategy_g_panel_data.js"></script>
+<script src="trinity_performance_data.js"></script>
+<script src="trinity_performance.js?v=a18.8"></script>
+<script src="trinity_actual_portfolio.js?v=a18.13"></script>
+<script src="strategy_g_panel.js?v=a18.13"></script>
+<script src="trinity_fresh_recommendations.js?v=4"></script>
+<script src="trinity_market_header.js?v=a12"></script>
+<script src="trinity_ema_monitor.js?v=a18.12"></script>
+<script src="trinity_free_quotes.js?v=a18.12"></script>
+<script src="strategy_g_layout.js?v=three-gems-a4"></script>
+<script src="trinity_top_bar_layout.js?v=a18.4"></script>
+<script>
+  const data = window.RS_DATA;
+  const dateSelect = document.getElementById("dateSelect");
+  const modeBtn = document.getElementById("modeBtn");
+  const prevBtn = document.getElementById("prevBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const breadthBar = document.getElementById("breadthBar");
+  const actionBar = document.getElementById("actionBar");
+  const sectorList = document.getElementById("sectorList");
+  const stockBody = document.getElementById("stockBody");
+  const stockTitle = document.getElementById("stockTitle");
+  const hint = document.getElementById("hint");
+  const emaToggleBtn = document.getElementById("emaToggleBtn");
+  const secFbToggleBtn = document.getElementById("secFbToggleBtn");
+  const fbFilterBtn = document.getElementById("fbFilterBtn");
+  const pbFilterBtn = document.getElementById("pbFilterBtn");
+  const swFilterBtn = document.getElementById("swFilterBtn");
+  const tpFilterBtn = document.getElementById("tpFilterBtn"); const r50FilterBtn = document.getElementById("r50FilterBtn"); const dbFilterBtn = document.getElementById("dbFilterBtn"); const dbDaysInput = document.getElementById("dbDaysInput");
+  let mode = "daily";
+  let emaFirst = false, secFbFirst = false, fbOnly = false, pbOnly = false, swOnly = false, tpOnly = false, r50Only = false, dbOnly = false;
+  let currentSec = null, currentSectors = [];
+  let sortKey = "t0", sortAsc = false;
+  const fmtDate = s => {
+    const p = s.split("-");
+    return p[2] + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+p[1] - 1] + " " + p[0];
+  };
+  const fmtChg = c => `<span class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '+' : ''}${c.toFixed(1)}</span>`;
+  const fmtE10 = e => {
+    const cls = (e >= 0 && e <= 2.5) ? "tight" : (e > 2.5 ? "ext" : "dn");
+    return `<span class="${cls}">${e >= 0 ? "+" : ""}${e.toFixed(1)}%</span>`;
+  };
+  const fmtE20 = e => {
+    const cls = (e >= 0 && e <= 5) ? "tight" : (e > 5 ? "ext" : "dn");
+    return `<span class="${cls}">${e >= 0 ? "+" : ""}${e.toFixed(1)}%</span>`;
+  };
+  const fmtRsi = r => {
+    const cls = (r >= 60 && r <= 75) ? "up" : (r > 75 ? "ext" : (r < 45 ? "dn" : ""));
+    return `<span class="${cls}">${r.toFixed(1)}</span>`;
+  };
+  function snapshotPrice(v) {
+    return Number.isFinite(v) ? '<div class="snapshot-price" title="Yahoo daily-bar price on selected replay date">₹'+v.toFixed(2)+'</div>' : '';
+  }
+  function unpackSector(arr) {
+    return {
+      name: arr[0], t0: arr[1], t5: arr[2], chg: +(arr[1] - arr[2]).toFixed(1),
+      e20: arr[3], fresh: Boolean(arr[4] & 1), sec_fb: Boolean(arr[4] & 2), fb_cnt: arr[5], rs3: (arr[7] ? arr[7][0] : 0), rs5: (arr[7] ? arr[7][1] : 0), rs10: (arr[7] ? arr[7][2] : 0), rs21: (arr[7] ? arr[7][3] : 0),
+      stocks: arr[6].map(st => ({
+        symbol: st[0], t0: st[1], t5: st[2], chg: +(st[1] - st[2]).toFixed(1),
+        e20: st[3], e10: st[4], rsi: st[5], price: st[9],
+        b10: Boolean(st[6] & 1), sw: Boolean(st[6] & 2), tp: Boolean(st[6] & 4), fb: Boolean(st[6] & 8), r50: Boolean(st[6] & 16)
+      }))
+    };
+  }
+  function populateDates(keepDateId) {
+    const list = mode === "daily" ? data.daily_dates : data.weekly_dates;
+    dateSelect.innerHTML = "";
+    [...list].reverse().forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d[0];
+      opt.textContent = `${fmtDate(d[0])} (vs ${fmtDate(d[1])})`;
+      dateSelect.appendChild(opt);
+    });
+    modeBtn.textContent = mode === "daily" ? "Mode: DAILY" : "Mode: WEEKLY";
+    modeBtn.className = mode === "daily" ? "mode-daily" : "";
+    prevBtn.textContent = mode === "daily" ? "◀ 1D" : "◀ 1W";
+    nextBtn.textContent = mode === "daily" ? "1D ▶" : "1W ▶";
+    if (keepDateId && [...dateSelect.options].some(o => o.value === keepDateId)) {
+      dateSelect.value = keepDateId;
+    } else if (dateSelect.options.length) {
+      dateSelect.selectedIndex = 0;
+    }
+    renderDate(dateSelect.value);
+  }
+  function breadthHealthColor(value) {
+    if(!Number.isFinite(value))return "#8b949e";
+    const stops=[[0,"#dc2626"],[25,"#f05243"],[40,"#f59e0b"],[50,"#eab308"],[60,"#a3d635"],[75,"#4ade80"],[90,"#22c55e"],[100,"#16a34a"]];
+    const v=Math.max(0,Math.min(100,value));
+    const i=stops.findIndex(s=>s[0]>=v);
+    if(i<=0)return stops[0][1];
+    const [a,c]=stops[i-1],[b,d]=stops[i],t=(v-a)/(b-a);
+    const mix=(shift)=>Math.round(((parseInt(c.slice(1),16)>>shift)&255)*(1-t)+((parseInt(d.slice(1),16)>>shift)&255)*t).toString(16).padStart(2,"0");
+    return "#"+mix(16)+mix(8)+mix(0);
+  }
+  function renderBreadth(dateId) {
+    const rawB = filteredBreadth.row(dateId);
+    if (!rawB) { breadthBar.style.display = "block"; breadthBar.textContent = "Eligible breadth unavailable for this date. Run eligible_breadth.py from the cached prices and reload."; return null; }
+    const b = { score: rawB[0], chg: rawB[1]===null?NaN:rawB[1], e10: rawB[2], e20: rawB[3], e50: rawB[4], e200: rawB[5], n: rawB[6] };
+    breadthBar.style.display = "grid";
+    let regime = "OVERSOLD", bg = "#da3633", infer = "Panic washout — avoid chasing breakouts; wait for a +10 to +15 pt 5D breadth thrust.";
+    if (b.score >= 80) { regime = "OVEREXTENDED"; bg = "#d29922"; infer = "Almost all stocks above EMAs — tighten stops on winners; new breakouts face pullback risk."; }
+    else if (b.score >= 60) { regime = "STRONG"; bg = "#238636"; infer = "Broad participation — full sizing; sector 20E + FRAC breakouts have highest follow-through."; }
+    else if (b.score >= 45) { regime = "SELECTIVE"; bg = "#d29922"; infer = "Narrow leadership — half sizing; stick strictly to top RS sectors with 20E / SEC FRAC."; }
+    else if (b.score >= 25) { regime = "WEAK"; bg = "#d97706"; infer = "Most stocks below key EMAs — breakouts fail often; stay mostly in cash or quick scalps."; }
+    const sigs = [];
+    if (b.score >= 40 && b.score < 60 && b.e10 >= 55 && b.e20 >= 55 && b.chg >= 8) sigs.push(`<span class="sig-pill sig-info">EARLY TURN: >10E & >20E thrusting (+${b.chg.toFixed(1)} pts)</span>`);
+    if (b.e50 >= 50 && b.e200 >= 60) sigs.push(`<span class="sig-pill sig-good">HEALTHY FLOOR: >50E (${b.e50.toFixed(0)}%) & >200E (${b.e200.toFixed(0)}%) intact</span>`);
+    if (b.score >= 55 && b.e10 < 35) sigs.push(`<span class="sig-pill sig-alert">DIVERGENCE ALERT: >10E dropped to ${b.e10.toFixed(0)}%</span>`);
+    if (b.score >= 80) sigs.push(`<span class="sig-pill sig-warn">OVEREXTENDED: Tighten stops</span>`);
+    if (b.score < 35 && b.chg >= 10) sigs.push(`<span class="sig-pill sig-good">BREADTH THRUST: +${b.chg.toFixed(1)} pts off washout</span>`);
+    if (!sigs.length) sigs.push(`<span class="sig-pill sig-warn">NO SPECIAL SIGNAL</span>`);
+    const barColor = breadthHealthColor;
+    const items = [
+      { label: "> 10 EMA", val: b.e10 }, { label: "> 20 EMA", val: b.e20 },
+      { label: "> 50 EMA", val: b.e50 }, { label: "> 200 EMA", val: b.e200 }
+    ];
+    const scoreColor=breadthHealthColor(b.score);
+    breadthBar.innerHTML = `
+      <div class="b-score-box">
+        <div class="b-title" title="Current eligible universe, equal weighted; historical replay uses current eligibility.">MARKET BREADTH</div>
+        <div class="b-num" style="color:${scoreColor};text-shadow:0 0 18px ${scoreColor}20">${b.score.toFixed(1)}</div>
+        <span class="b-pill" style="background:${scoreColor}22;color:${scoreColor}">${regime}</span>
+        <strong style="font-size:13px">${b.n} stocks</strong>
+        <div style="font-size:10px;color:#8b949e">${filteredBreadth.count()} eligible · ${dateId}</div>
+        <div style="font-size:11px;color:${Number.isFinite(b.chg)?b.chg>0?"#4ade80":b.chg<0?"#f85149":"#8b949e":"#8b949e"};">5D: ${Number.isFinite(b.chg)?fmtChg(b.chg)+" pts":"—"}</div>
+      </div>
+      ${marketIndexCharts.card("nifty50","NIFTY 50",dateId)}
+      ${marketIndexCharts.card("midsmall400","NIFTY MIDSMALLCAP 400",dateId)}
+      <div class="b-stack">
+        <div class="b-title">ABOVE EMA</div>
+        ${items.map(it => `<div class="b-metric">
+          <div class="b-m-top"><span>${it.label}</span><strong>${it.val.toFixed(1)}%</strong></div>
+          <div class="b-track"><div class="b-fill" style="width:${it.val}%;background:${barColor(it.val)}"></div></div>
+        </div>`).join("")}
+      </div>
+      <div class="b-legend"><span class="sg-index-e10">━ 10 EMA</span><span class="sg-index-e20">━ 20 EMA</span><span class="sg-index-top">━ Darvas Top</span><span>NSE Indices · daily price index</span></div>
+      <div class="b-infer">${sigs.join("")}<span style="color:#c9d1d9;margin-left:4px"><strong>Inference:</strong> ${infer}</span></div>`;
+    return b;
+  }
+  function renderActionPlan(b, sectors) {
+    if (!b || !sectors.length) { actionBar.style.display = "none"; return; }
+    actionBar.style.display = "flex";
+    const earlyTurn = (b.score >= 40 && b.score < 60 && b.e10 >= 55 && b.e20 >= 55 && b.chg >= 8);
+    const divAlert = (b.score >= 55 && b.e10 < 35);
+    let stance = "HOLD BACK (CASH)", sCls = "st-hold", isHold = true, secLabel = "Watchlist Only:";
+    if (b.score >= 80) { stance = "CAUTION / TIGHTEN STOPS"; sCls = "st-select"; isHold = false; secLabel = "Leading Sectors:"; }
+    else if (divAlert) { stance = "REDUCE RISK (THINNING)"; sCls = "st-select"; isHold = false; secLabel = "Strongest Sectors Only:"; }
+    else if (b.score >= 60) { stance = "TIME TO TRADE (FULL SIZE)"; sCls = "st-trade"; isHold = false; secLabel = "Top Sectors to Trade:"; }
+    else if (b.score >= 45 || earlyTurn) { stance = earlyTurn ? "EARLY TURN (START SCALING)" : "SELECTIVE (HALF SIZE)"; sCls = "st-select"; isHold = false; secLabel = "Working Sectors:"; }
+    const working = sectors
+      .filter(s => (s.e20 || 0) > 0 && (s.chg > 0 || s.t0 >= 65))
+      .map(s => {
+        let pts = (s.t0 * 0.4) + (Math.max(0, s.chg) * 1.5);
+        if (s.fresh) pts += 25; if (s.sec_fb) pts += 20;
+        if (s.fb_cnt > 0) pts += Math.min(20, s.fb_cnt * 4);
+        if (s.e20 > 0 && s.e20 <= 6) pts += 10;
+        return { sec: s, pts };
+      }).sort((a, b) => b.pts - a.pts).slice(0, 5).map(x => x.sec);
+    const chipsHtml = working.length
+      ? working.map(s => {
+          const tags = [];
+          if (s.fresh) tags.push("20E"); if (s.sec_fb) tags.push("FRAC"); if (s.fb_cnt > 0) tags.push(`${s.fb_cnt} BO`);
+          return `<button class="sec-chip ${isHold ? 'watch' : ''}" data-sec="${s.name.replace(/"/g, '&quot;')}">${s.name} (${tags.length ? tags.join(" · ") : "RS " + s.t0.toFixed(0)})</button>`;
+        }).join("")
+      : `<span style="color:#8b949e; font-size:12px;">No sectors above 20 EMA with positive momentum.</span>`;
+    actionBar.innerHTML = `<span class="stance-badge ${sCls}">${stance}</span><span style="font-size:12px; color:#8b949e; font-weight:600;">${secLabel}</span><div class="sec-chips">${chipsHtml}</div>`;
+    actionBar.querySelectorAll(".sec-chip").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".sec-row").forEach(r => {
+          if (r.querySelector(".sec-name")?.getAttribute("title") === btn.dataset.sec) {
+            r.click(); r.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        });
+      };
+    });
+  }
+  function updateSortHeaders() {
+    document.querySelectorAll("th.sortable").forEach(th => {
+      const k = th.dataset.key;
+      const base = th.textContent.replace(/ [▲▼]$/, "");
+      th.textContent = k === sortKey ? `${base} ${sortAsc ? '▲' : '▼'}` : base;
+    });
+  }
+  document.querySelectorAll("th.sortable").forEach(th => {
+    th.onclick = () => {
+      const k = th.dataset.key;
+      if (sortKey === k) sortAsc = !sortAsc; else { sortKey = k; sortAsc = false; }
+      updateSortHeaders();
+      if (currentSec) renderStocks(currentSec);
+    };
+  });
+  function renderDate(dateId) {
+    const b = renderBreadth(dateId);
+    let sectors = (data.snapshots[dateId] || []).map(unpackSector).map(sec=>{const stocks=sec.stocks.filter(st=>stockEligibility.allowed(st.symbol));return {...sec,stocks,fb_cnt:stocks.filter(st=>st.fb).length};}).filter(sec=>sec.stocks.length);
+    if (secFbFirst || emaFirst) {
+      sectors.sort((a, b) => {
+        if (secFbFirst && (b.sec_fb !== a.sec_fb)) return b.sec_fb - a.sec_fb;
+        if (emaFirst && (b.fresh !== a.fresh)) return b.fresh - a.fresh;
+        return (b.fb_cnt - a.fb_cnt) || (b.chg - a.chg);
+      });
+    }
+    currentSectors = sectors;
+    trinityMarketHeader.displayEmerging(data,dateId,s=>stockEligibility.allowed(s),name=>{
+      const row=[...document.querySelectorAll(".sec-row")].find(r=>r.querySelector(".sec-name")?.getAttribute("title")===name);
+      if(row){row.click();document.getElementById("stockTitle")?.scrollIntoView({behavior:"smooth",block:"start"});}
+    });
+    hint.textContent = `Bar Replay: ${fmtDate(dateId)}`;
+    const pm=data.price_meta;
+    if(pm){const r=pm.refresh;hint.textContent+=` | Yahoo cache: ${pm.latest_cache_date}`;if(r?.fetched_at)hint.title=`Yahoo fetch: ${new Date(r.fetched_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST | Updated ${r.updated}/${r.requested}${r.latest_date_count==null?"":` | ${r.latest_date_count} on latest received date`}. Daily bars may be provisional or cached; not streaming quotes.`;else hint.title="Cached daily prices; fetch timestamp unknown.";}
+    sectorList.innerHTML = "";
+    sectors.forEach((sec, idx) => {
+      const div = document.createElement("div");
+      div.className = "sec-row" + (idx === 0 ? " active" : "");
+      const badge20 = sec.fresh ? `<span class="badge">20E</span>` : "";
+      const badgeSecFb = sec.sec_fb ? `<span class="badge-secfb">SEC FRAC</span>` : "";
+      const badgeFb = sec.fb_cnt > 0 ? `<span class="badge-fb">${sec.fb_cnt} BO</span>` : "";
+      div.innerHTML = `
+        <div class="sec-name" title="${sec.name}">${idx + 1}. ${sec.name}${badge20}${badgeSecFb}${badgeFb}</div>
+        <div class="bars">
+          <div class="bar-track"><div class="bar-t0" style="width:${sec.t0}%"></div></div>
+          <div class="bar-track"><div class="bar-t5" style="width:${sec.t5}%"></div></div>
+        </div>
+        <div class="vals">
+          <div><strong>${sec.t0.toFixed(1)}</strong> ${fmtChg(sec.chg)}</div>
+          <div style="color:#8b949e;">20E: ${fmtE20(sec.e20)}</div>
+        </div>`;
+      div.onclick = () => {
+        document.querySelectorAll(".sec-row").forEach(r => r.classList.remove("active"));
+        div.classList.add("active");
+        renderStocks(sec);
+      };
+      sectorList.appendChild(div);
+    });
+      const holdSecBody = document.getElementById("holdSecBody");
+  const prDivBody = document.getElementById("prDivBody");
+  const prDaysSel = document.getElementById("prDaysSel");
+  const prMaxPct = document.getElementById("prMaxPct");
+  const prMinRsi = document.getElementById("prMinRsi");
+  let lastPrList = [];
+  const fmtRsBox = v => `<span class="${v >= 70 ? 'rs-hi' : (v >= 45 ? 'rs-mid' : 'rs-lo')}">${Math.round(v)}</span>`;
+  function renderHoldSectors(sectors) {
+    const ranked = sectors
+      .map(s => ({ ...s, _avg: ((s.rs3 || 0) + (s.rs5 || 0) + (s.rs10 || 0) + (s.rs21 || 0)) / 4 }))
+      .sort((a, b) => b._avg - a._avg)
+      .slice(0, 15);
+    holdSecBody.innerHTML = ranked.map(s => `
+      <tr class="click-row" data-sec="${s.name.replace(/"/g, '&quot;')}">
+        <td><strong>${s.name}</strong></td>
+        <td>${fmtRsBox(s.rs3 || 0)}</td>
+        <td>${fmtRsBox(s.rs5 || 0)}</td>
+        <td>${fmtRsBox(s.rs10 || 0)}</td>
+        <td>${fmtRsBox(s.rs21 || 0)}</td>
+        <td><strong>${s._avg.toFixed(0)}</strong></td>
+      </tr>`).join("");
+    holdSecBody.querySelectorAll("tr.click-row").forEach(tr => {
+      tr.onclick = () => {
+        const target = tr.dataset.sec;
+        document.querySelectorAll(".sec-row").forEach(r => {
+          if (r.querySelector(".sec-name")?.getAttribute("title") === target) {
+            r.click();
+            r.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        });
+      };
+    });
+  }
+  function renderPrDiv(sectors) {
+    const dKey = prDaysSel.value;
+    const maxP = Math.max(0.5, parseFloat(prMaxPct.value || "2.5"));
+    const minR = Math.max(3, parseFloat(prMinRsi.value || "5"));
+    const matches = [];
+    sectors.forEach(s => {
+      s.stocks.forEach(st => {
+        if (st.pr && st.pr[dKey]) {
+          const [pChg, rChg] = st.pr[dKey];
+          if (Math.abs(pChg) <= maxP && rChg >= minR) {
+            matches.push({ ...st, _sec: s.name, _pChg: pChg, _rChg: rChg });
+          }
+        }
+      });
+    });
+    matches.sort((a, b) => b._rChg - a._rChg);
+    lastPrList = matches;
+    document.getElementById("prCopyBtn").textContent = `Copy TV (${matches.length})`;
+    if (!matches.length) {
+      prDivBody.innerHTML = `<tr><td colspan="5" style="color:#8b949e; text-align:center; padding:12px;">No stocks match ±${maxP}% price & +${minR} RSI in ${dKey}d.</td></tr>`;
+      return;
+    }
+    prDivBody.innerHTML = matches.slice(0, 60).map(st => `
+      <tr class="click-row" onclick="window.open('https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(st.symbol)}','_blank')">
+        <td><strong>${st.symbol}</strong></td>
+        <td style="color:#8b949e;">${st._sec}</td>
+        <td>${st._pChg >= 0 ? '+' : ''}${st._pChg.toFixed(1)}%</td>
+        <td class="up">+${st._rChg.toFixed(1)}</td>
+        <td>${st.rsi.toFixed(1)}</td>
+      </tr>`).join("");
+  }
+  prDaysSel.onchange = () => renderPrDiv(currentSectors);
+  prMaxPct.oninput = () => renderPrDiv(currentSectors);
+  prMinRsi.oninput = () => renderPrDiv(currentSectors);
+  document.getElementById("prCopyBtn").onclick = () => {
+    const btn = document.getElementById("prCopyBtn");
+    const txt = lastPrList.map(st => "NSE:" + st.symbol).join(",");
+    navigator.clipboard.writeText(txt).then(() => {
+      btn.textContent = "Copied!";
+      setTimeout(() => btn.textContent = `Copy TV (${lastPrList.length})`, 1500);
+    });
+  };
+  document.getElementById("prLoadBtn").onclick = () => {
+    document.querySelectorAll(".sec-row").forEach(r => r.classList.remove("active"));
+    renderStocks({ name: `Flat Price + Rising RSI (${prDaysSel.value}d)`, t0: 0, stocks: lastPrList });
+  };
+  renderActionPlan(b, sectors);
+    renderHoldSectors(sectors); renderPrDiv(sectors);
+    if (sectors.length) renderStocks(sectors[0]); else renderStocks({name:"No eligible stocks",t0:0,stocks:[]});
+  }
+  function renderStocks(sec) {
+    currentSec = sec;
+    stockTitle.textContent = `${sec.name} (RS: ${sec.t0.toFixed(1)})`;
+    let list = [...sec.stocks];
+    if (fbOnly) list = list.filter(st => st.fb);
+    if (pbOnly) list = list.filter(st => st.b10); const maxDb = Math.max(0, parseInt(dbDaysInput.value || "0", 10)); if (dbOnly) list = list.filter(st => st.db !== undefined && st.db >= 0 && st.db <= maxDb);
+    if (swOnly) list = list.filter(st => st.sw);
+    if (tpOnly) list = list.filter(st => st.tp); if (r50Only) list = list.filter(st => st.r50);
+    list.sort((a, b) => {
+      if (sortKey === "db") { const av = (a.db !== undefined && a.db >= 0) ? a.db : 999; const bv = (b.db !== undefined && b.db >= 0) ? b.db : 999; return sortAsc ? (av - bv) : (bv - av); } const av = Number(a[sortKey] ?? 0), bv = Number(b[sortKey] ?? 0);
+      return sortAsc ? (av - bv) : (bv - av);
+    });
+    const btn = document.getElementById("copyTvBtn");
+    btn.textContent = `Copy TV (${list.length})`;
+    btn.onclick = () => {
+      const txt = list.map(st => "NSE:" + st.symbol).join(",");
+      navigator.clipboard.writeText(txt).then(() => {
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = `Copy TV (${list.length})`, 1500);
+      });
+    };
+    stockBody.innerHTML = "";
+    if (!list.length) {
+      stockBody.innerHTML = `<tr><td colspan="10" style="color:#8b949e; text-align:center; padding:16px;">No matching stocks on this date.</td></tr>`;
+      return;
+    }
+    list.forEach((st, idx) => {
+      const tr = document.createElement("tr");
+      const tvUrl = `https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(st.symbol)}`;
+      const tags = [];
+      if (st.fb) tags.push(`<span class="badge-fb" style="margin:0;">FRAC</span>`);
+      if (st.sw) tags.push(`<span class="badge-sw" style="margin:0;">SWEEP</span>`);
+      if (st.tp) tags.push(`<span class="badge-tp" style="margin:0;">TPB</span>`); if (st.r50) tags.push(`<span class="badge-r50" style="margin:0;">R50X</span>`); if (st.db !== undefined && st.db >= 0) tags.push(`<span class="badge-db" style="margin:0; background:${st.db === 0 ? "#16a34a" : (st.db <= 2 ? "#0284c7" : "#30363d")};">DB ${st.db === 0 ? "TODAY" : st.db + "d"}</span>`);
+      tr.innerHTML = `
+        <td>${idx + 1}</td>
+        <td><strong>${st.symbol}</strong>${st._sec ? `<div style="font-size:10px;color:#8b949e;">${st._sec}</div>` : ""}${snapshotPrice(st.price)}${rsiMiniChart(st.symbol,dateSelect.value)}</td>
+        <td><strong>${st.t0.toFixed(1)}</strong></td>
+        <td>${fmtChg(st.chg)}</td>
+        <td>${fmtE10(st.e10)}</td>
+        <td>${fmtE20(st.e20)}</td>
+        <td>${fmtRsi(st.rsi)}</td>
+        <td>${tags.length ? tags.join(" ") : '<span style="color:#484f58;">—</span>'}</td>
+        <td><a class="tv-btn" href="${tvUrl}" target="_blank" onclick="navigator.clipboard.writeText(dateSelect.value)">TV ↗</a></td>`;
+      stockBody.appendChild(tr);
+    });
+  }
+  modeBtn.onclick = () => { mode = mode === "daily" ? "weekly" : "daily"; populateDates(dateSelect.value); };
+  dateSelect.onchange = () => renderDate(dateSelect.value);
+  prevBtn.onclick = () => { if (dateSelect.selectedIndex < dateSelect.options.length - 1) { dateSelect.selectedIndex += 1; renderDate(dateSelect.value); } };
+  nextBtn.onclick = () => { if (dateSelect.selectedIndex > 0) { dateSelect.selectedIndex -= 1; renderDate(dateSelect.value); } };
+  document.getElementById("latestBtn").onclick = () => { dateSelect.selectedIndex = 0; renderDate(dateSelect.value); };
+  document.getElementById("randomBtn").onclick = () => {
+    const idx = Math.floor(Math.random() * dateSelect.options.length);
+    dateSelect.selectedIndex = idx;
+    renderDate(dateSelect.value);
+  };
+  emaToggleBtn.onclick = () => { emaFirst = !emaFirst; emaToggleBtn.textContent = `20E Cross: ${emaFirst ? 'ON' : 'OFF'}`; emaToggleBtn.className = emaFirst ? 'active-toggle' : ''; renderDate(dateSelect.value); };
+  secFbToggleBtn.onclick = () => { secFbFirst = !secFbFirst; secFbToggleBtn.textContent = `Sec Frac: ${secFbFirst ? 'ON' : 'OFF'}`; secFbToggleBtn.className = secFbFirst ? 'sec-fb-active' : ''; renderDate(dateSelect.value); };
+  fbFilterBtn.onclick = () => { fbOnly = !fbOnly; fbFilterBtn.textContent = `Frac BO: ${fbOnly ? 'ON' : 'OFF'}`; fbFilterBtn.className = fbOnly ? 'fb-active' : ''; if (currentSec) renderStocks(currentSec); };
+  dbFilterBtn.onclick = () => { dbOnly = !dbOnly; dbFilterBtn.textContent = `Darvas BO: ${dbOnly ? "ON" : "OFF"}`; dbFilterBtn.className = dbOnly ? "db-active" : ""; if (dbOnly) { sortKey = "db"; sortAsc = true; } else { sortKey = "t0"; sortAsc = false; } updateSortHeaders(); if (currentSec) renderStocks(currentSec); }; dbDaysInput.oninput = () => { if (currentSec) renderStocks(currentSec); }; pbFilterBtn.onclick = () => { pbOnly = !pbOnly; pbFilterBtn.textContent = `10E PB: ${pbOnly ? 'ON' : 'OFF'}`; pbFilterBtn.className = pbOnly ? 'pb-active' : ''; if (pbOnly) { sortKey = "e10"; sortAsc = true; } else { sortKey = "t0"; sortAsc = false; } updateSortHeaders(); if (currentSec) renderStocks(currentSec); };
+  swFilterBtn.onclick = () => { swOnly = !swOnly; swFilterBtn.textContent = `20E Sweep: ${swOnly ? 'ON' : 'OFF'}`; swFilterBtn.className = swOnly ? 'sw-active' : ''; if (currentSec) renderStocks(currentSec); };
+  r50FilterBtn.onclick = () => { r50Only = !r50Only; r50FilterBtn.textContent = `RSI50 Cross: ${r50Only ? "ON" : "OFF"}`; r50FilterBtn.className = r50Only ? "r50-active" : ""; if (currentSec) renderStocks(currentSec); }; tpFilterBtn.onclick = () => { tpOnly = !tpOnly; tpFilterBtn.textContent = `Tight PB: ${tpOnly ? 'ON' : 'OFF'}`; tpFilterBtn.className = tpOnly ? 'tp-active' : ''; if (currentSec) renderStocks(currentSec); };
+  document.getElementById("top4TpBtn").onclick = () => {
+    const top4 = currentSectors.slice(0, 4);
+    const combined = [];
+    top4.forEach(s => s.stocks.forEach(st => { if (st.tp) combined.push({ ...st, _sec: s.name }); }));
+    document.querySelectorAll(".sec-row").forEach(r => r.classList.remove("active"));
+    tpOnly = false; tpFilterBtn.textContent = "Tight PB: OFF"; tpFilterBtn.className = "";
+    renderStocks({ name: "Top 4 Sectors — Tight PB", t0: top4.length ? top4.reduce((a, b) => a + b.t0, 0) / top4.length : 0, stocks: combined });
+  };
+  populateDates();
+</script>
+</body>
+</html>

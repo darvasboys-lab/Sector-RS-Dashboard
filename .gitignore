@@ -117,3 +117,10 @@ trinity_performance_data.js.tmp
 
 # Private point-in-time research vault
 trinity_data_vault/
+
+# Independent Trinity 2.0 generated local data
+/trinity_v2_signals/
+/trinity_v2_panel_data.js
+/trinity_v2_performance_data.js
+/trinity_v2_panel_data.js.tmp
+/trinity_v2_performance_data.js.tmp

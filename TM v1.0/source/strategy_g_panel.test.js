@@ -1,0 +1,46 @@
+const assert=require("node:assert/strict");
+const {suggestions,signal,validate,empty}=require("./strategy_g_panel.js");
+const data={date:"2026-12-08",ranked:[{symbol:"A",sector:"X"},{symbol:"B",sector:"X"},{symbol:"C",sector:"Y"},{symbol:"D",sector:"Z"},{symbol:"E",sector:"W"}],
+prices:Object.fromEntries(["A","B","C","D","E"].map(s=>[s,{fresh:true,lastBreak:null}]))};
+let s=empty();
+assert.deepEqual(suggestions(s,data).map(r=>r.symbol),["A","C","D"]);
+s.slots[0]={symbol:"A",sector:"X",bought:"2026-12-01"};
+assert.deepEqual(suggestions(s,data).map(r=>r?.symbol||null),[null,"C","D"]);
+data.prices.A.lastBreak="2026-12-05";
+assert.equal(signal(s.slots[0],data,true).label,"SELL");
+assert.equal(signal(s.slots[0],data,false).label,"WAIT");
+s.slots[0].sellSignal="2026-12-05";data.prices.A.lastBreak=null;
+assert.equal(signal(s.slots[0],data,true).label,"SELL");
+s.sold.push({symbol:"A",date:data.date});s.slots[0]=null;
+assert.deepEqual(suggestions(s,data).map(r=>r.symbol),["B","C","D"]);
+data.prices.B.fresh=false;
+assert.deepEqual(suggestions(s,data).map(r=>r.symbol),["C","D","E"]);
+assert.throws(()=>validate({version:1,slots:[{},null,null],sold:[]}));
+console.log("PASS: distinct sectors, held-slot preservation, sticky sell signal, manual replacement, stale price skip.");
+
+const {riskFor}=require("./strategy_g_panel.js");
+const dates=Array.from({length:15},(_,i)=>"2026-11-"+String(i+1).padStart(2,"0"));
+const fresh=empty();
+assert.equal(riskFor(fresh,dates,dates[0]).weight,1/3);
+for(let i=0;i<5;i++)fresh.sold.push({symbol:"X",date:dates[i],netPnl:-1});
+assert.equal(riskFor(fresh,dates,dates[4]).remaining,10);
+assert.equal(riskFor(fresh,dates,dates[13]).remaining,1);
+assert.equal(riskFor(fresh,dates,dates[14]).weight,1/3);
+assert.equal(riskFor(fresh,dates,dates[3]).known,false);
+const legacy={version:1,slots:[null,null,null],sold:[{symbol:"A",date:dates[0]}]};
+assert.equal(riskFor(legacy,dates,dates[4]).known,false);
+legacy.riskBase={offset:1,streak:4,trigger:null};
+legacy.sold.push({symbol:"B",date:dates[4],netPnl:0});
+assert.equal(riskFor(legacy,dates,dates[4]).streak,0);
+legacy.sold.push({symbol:"C",date:dates[5],netPnl:-1});
+assert.equal(riskFor(legacy,dates,dates[5]).streak,1);
+console.log("PASS: dynamic 5-loss / 10-session sizing, trigger inclusion, expiry, non-loss reset, legacy history and unverified session guard.");
+
+const {explanation}=require("./strategy_g_panel.js");
+assert.equal(explanation({}),null);
+const exp=explanation({state:"independent",rs:95,rank:3,priority:78.4,reason:{sectorConfirmed:false,moved:0,peers:4,parts:{peers:20,rs:23.75,respect:20,stability:14,macro:.65},blockers:["Not confirmed"]}});
+assert.equal(exp.parts[0][2],30);
+assert.equal(exp.parts[1][1],23.75);
+assert.equal(exp.lines[2][1],"Not fully confirmed");
+assert.deepEqual(exp.blockers,["Not confirmed"]);
+console.log("PASS: evidence display preserves negative sector confirmation, component scores and absent evidence.");

@@ -84,6 +84,14 @@ def artifacts_ready(target):
         return data.get("price_meta",{}).get("latest_cache_date")==target
     except (ValueError,IndexError,OSError):return False
 
+def active_panel(target):
+    from recommendation_journal import read_js
+    panel=read_js("trinity_v2_panel_data.js","STRATEGY_G_PANEL_DATA") or {}
+    if (panel.get("strategy")!="trinity-v2-rs40-ema30-075" or not panel.get("verified")
+            or panel.get("preview") or panel.get("retained") or panel.get("date")!=target):
+        raise RuntimeError("TM V2.0 feed is not verified for the target session: "+str(panel.get("refreshIssue",panel.get("reason"))))
+    return panel
+
 def archive_session(cache,panel,target):
     try:
         from trinity_data_vault import capture
@@ -110,8 +118,8 @@ def run(args):
             from strategy_g_panel import update as update_strategy_g
             panel=update_strategy_g(cache)
             if not panel.get("verified") or panel.get("retained") or panel.get("date")!=target:
-                raise RuntimeError("Strategy G feed is not verified for the target session: "+str(panel.get("reason")))
-            archive=archive_session(cache,panel,target)
+                raise RuntimeError("Shared scanner input is not verified for the target session: "+str(panel.get("reason")))
+            archive=archive_session(cache,active_panel(target),target)
             status("CURRENT","Latest completed-session cache already available; no stock download needed.",target,coverage=quality.get("coveragePct"),vault=archive)
             return 0 if archive=="VERIFIED" else 1
         if not ready or args.force:
@@ -137,10 +145,10 @@ def run(args):
         from recommendation_journal import read_js
         panel=read_js("strategy_g_panel_data.js","STRATEGY_G_PANEL_DATA") or {}
         if not panel.get("verified") or panel.get("retained") or panel.get("date")!=target:
-            raise RuntimeError("Strategy G feed is not verified for the target session: "+str(panel.get("reason")))
+            raise RuntimeError("Shared scanner input is not verified for the target session: "+str(panel.get("reason")))
         cache,_=load_cache()
-        archive=archive_session(cache,panel,target)
-        status("CURRENT","Latest completed-session dashboard and Strategy G feed rebuilt.",target,coverage=quality.get("coveragePct"),vault=archive)
+        archive=archive_session(cache,active_panel(target),target)
+        status("CURRENT","Latest completed-session dashboard and TM V2.0 feed rebuilt.",target,coverage=quality.get("coveragePct"),vault=archive)
         return 0 if archive=="VERIFIED" else 1
     except Exception as exc:
         status("STALE","Refresh/check incomplete: "+str(exc)+". Opening saved dashboard; do not treat it as a fresh recommendation.",target)
@@ -148,7 +156,7 @@ def run(args):
             from strategy_g_panel import update as update_strategy_g
             update_strategy_g()
         except Exception as panel_exc:
-            print("Strategy G fallback unavailable:",panel_exc,flush=True)
+            print("TM V2.0 fallback unavailable:",panel_exc,flush=True)
         return 1
     finally:
         page=ROOT/"rs_leadership.html"
