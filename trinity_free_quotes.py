@@ -14,7 +14,7 @@ INDEX="INDEX:NIFTY50"
 LOCK=threading.Lock()
 CACHE={}; ATTEMPT={}; DAILY={}
 STATIC={urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',(ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
-STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css","trinity_navigation.css"})
+STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css","trinity_navigation.css","trinity_v2_gold.css","trinity_momentum_v2.html"})
 def num(v):
     try:
         n=float(str(v).replace(",","").strip().rstrip("%"))
@@ -27,14 +27,13 @@ def stamp(value):
         try:t=datetime.strptime(str(value).strip(),"%Y-%m-%d %H:%M:%S")
         except ValueError:return None
     return t.replace(tzinfo=IST) if t.tzinfo is None else t.astimezone(IST)
-def market_open(now):
-    return now.weekday()<5 and clocktime(9,15)<=now.time()<clocktime(15,30)
+from trinity_sessions import market_open
 def usable(q,now,opened):
     if not q:return False
     t=stamp(q.get("quoteAt",""))
     if t is None:return False
     age=(now-t).total_seconds()
-    return -60<=age and (t.date()==now.date() and age<=1200 if opened else age<=7*86400)
+    return -5<=age and (t.date()==now.date() and age<=180 if opened else age<=7*86400)
 def google_csv(raw,now,opened,wanted):
     out={}
     for r in csv.DictReader(io.StringIO(raw.lstrip("\ufeff"))):
@@ -167,6 +166,11 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection=True
     def js(self,status,data):self.send(status,json.dumps(data,allow_nan=False).encode(),"application/json; charset=utf-8")
     def do_POST(self):
+        if self.path=="/api/trinity-v2/ledger":
+            from trinity_ledger import private_api
+            return private_api(self, True)
+        if os.environ.get("TRINITY_PUBLIC_ORIGIN"):
+            return self.js(403,{"error":"Use the scheduled VM refresh"})
         # A same-origin browser gesture is required; reject cross-site forms,
         # arbitrary bodies, query parameters and commands.
         if (self.headers.get("Host")!=f"{HOST}:{PORT}" or self.headers.get("Origin")!=f"http://{HOST}:{PORT}" or
@@ -177,10 +181,14 @@ class Handler(BaseHTTPRequestHandler):
         try:return self.js(202,start_vault())
         except (OSError,ValueError):return self.js(503,{"error":"Could not start local archive update"})
     def do_GET(self):
+        if self.path=="/api/trinity-v2/ledger":
+            from trinity_ledger import private_api
+            return private_api(self, False)
         if self.headers.get("Host")!=f"{HOST}:{PORT}" or self.headers.get("Sec-Fetch-Site") not in (None,"same-origin","none"):return self.js(403,{"error":"Local access only"})
         u=urlsplit(self.path)
         if u.path=="/api/vault/status":return self.js(200,vault_status())
         if u.path=="/api/private-fills":
+            if os.environ.get("TRINITY_PUBLIC_ORIGIN"):return self.js(404,{"error":"Unavailable"})
             if u.query or self.headers.get("Sec-Fetch-Site")!="same-origin" or self.headers.get("X-Trinity-Import")!="local-fills-v1":
                 return self.js(403,{"error":"Same-origin import only"})
             base=os.environ.get("LOCALAPPDATA")
@@ -207,7 +215,7 @@ def main():
     print("Trinity free quotes: http://127.0.0.1:8765/rs_leadership.html",flush=True)
     print("Google sheet:", "configured" if os.environ.get("TRINITY_GOOGLE_QUOTES_CSV","").strip() else "not configured; Yahoo automatic",flush=True)
     print("Keep this window open. Ctrl+C stops server.",flush=True)
-    webbrowser.open(f"http://{HOST}:{PORT}/rs_leadership.html")
+    if not os.environ.get("TRINITY_PUBLIC_ORIGIN"):webbrowser.open(f"http://{HOST}:{PORT}/rs_leadership.html")
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:server.server_close()

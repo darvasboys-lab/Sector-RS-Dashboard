@@ -54,9 +54,9 @@ class FreeQuoteTests(unittest.TestCase):
             start.assert_called_once()
             h.js.assert_called_once_with(202,{"state":"running"})
     def test_private_files(self):
-        self.assertIsNotNone(f.static_path("/trinity_free_quotes.js"))
+        self.assertIsNotNone(f.static_path("/trinity_v2_free_quotes.js"))
         self.assertIsNotNone(f.static_path("/trinity_performance.css"))
-        self.assertIsNotNone(f.static_path("/trinity_performance.js"))
+        self.assertIsNotNone(f.static_path("/trinity_v2_performance.js"))
         for p in ("/.git/config","/prices_hlc.pkl","/trinity_free_quotes.py","/../secret"):
             self.assertIsNone(f.static_path(p))
 if __name__=="__main__":unittest.main()
