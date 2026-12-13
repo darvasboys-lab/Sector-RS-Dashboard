@@ -37,7 +37,7 @@
     const live=el("div",undefined,"tm-ema-head");
     live.append(el("span",projected.label,"tm-ema-label"));
     if(Number.isFinite(projected.ema))live.append(el("strong","₹"+money(projected.ema)));
-    n.append(live);
+    if(result.label!==projected.label||Number.isFinite(projected.ema))n.append(live);
     if(Number.isFinite(projected.distance))n.append(el("small",pct(projected.distance)+" vs "+(projected.confirmed?"confirmed":"provisional")+" EMA20 · "+projected.session,"tm-ema-note"));
     const transition=trinityEmaMonitor.crossing(emaStates.get(s),result);
     if(transition.next)emaStates.set(s,transition.next);else emaStates.delete(s);
@@ -61,7 +61,7 @@
     const active=new Set(symbols());for(const s of emaStates.keys())if(!active.has(s))emaStates.delete(s);
     const requested=requestedSymbols(),visible=Object.fromEntries(requested.map(s=>[s,quote(s)]).filter(x=>x[1]));
     if(status){const n=Object.keys(visible).length;status.textContent=!LOCAL?"Free quotes · local server required":!enabled?"Free quotes · paused":lastError?lastError:"Quotes "+n+"/"+requested.length+" · "+(configured?"Google → Yahoo":"Yahoo");status.dataset.tone=n&&!lastError?"ok":"muted";}
-    document.dispatchEvent(new CustomEvent("sectorrs:live-quotes",{detail:{quotes:visible,marketOpen:opened,enabled:LOCAL&&enabled,error:lastError}}));
+    document.dispatchEvent(new CustomEvent("sectorrs:live-quotes",{detail:{requested,quotes:visible,marketOpen:opened,enabled:LOCAL&&enabled,error:lastError}}));
   }
   async function tick(){
     if(!LOCAL||!enabled||busy)return;
@@ -83,7 +83,7 @@
       }
     }finally{busy=false;render();}
   }
-  window.trinityLiveQuotes={refresh:tick};
+  window.trinityLiveQuotes={refresh:tick,render};
   function mount(){
     const bar=document.querySelector(".top-bar");if(!bar)return;
     const box=el("div");box.id="fyToolbar"; // preserve existing saved top-bar slot

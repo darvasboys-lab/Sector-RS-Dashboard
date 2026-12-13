@@ -114,14 +114,14 @@
 </style>
 <link rel="stylesheet" href="strategy_g_glass.css?v=apple-vault-a18.5">
 <link rel="stylesheet" href="trinity_performance.css?v=a18.14">
+<link rel="stylesheet" href="trinity_navigation.css">
 </head>
 <body data-strategy-g-focus="true">
+<header id="tmNav"><strong><svg viewBox="0 0 24 24"><path d="M2 17 9 9l4 4 8-9m-6 0h6v6M13 19h8m-3-3 3 3-3 3"/></svg>Trinity Momentum</strong><nav aria-label="Dashboard navigation"></nav><aside aria-label="Website and price status"><small id="tmSite">Checking</small><span id="tmCmp">CMP —</span></aside></header>
+<script src="trinity_status.js"></script>
+<script src="trinity_navigation.js"></script>
 <div class="top-bar">
   <strong class="sg-brand"><span class="sg-brand-mark" aria-hidden="true">T</span><span>Trinity Momentum <small>· Sector Strength</small></span></strong>
-  <a id="tmCagr" class="tm-cagr" href="#trinityMethodology" aria-label="Trinity Momentum historical backtest: 70.02 percent CAGR through 7 December 2026, maximum drawdown minus 27.82 percent. Read research assumptions." title="Historical backtest, 7 Dec 2020 – 7 Dec 2026. 0.5% round-trip trading costs, assumed 6% annual idle-cash yield; at 1% costs CAGR 60.03%, maximum drawdown −30.23%. Not a live portfolio return or guarantee.">
-    <span class="tm-cagr-main"><span class="tm-cagr-label">Backtest CAGR</span><strong>70.02%</strong><span class="tm-cagr-dd">DD −27.82%</span></span>
-    <small>Through 07 Dec 2026 · 0.5% costs</small>
-  </a>
   <div id="tmNifty" class="tm-header-card tm-nifty" aria-label="Nifty 50 market price">
     <div class="tm-header-label">NIFTY 50 <span id="tmNiftyMode">CMP</span></div>
     <div class="tm-nifty-values"><strong id="tmNiftyPrice">—</strong><span id="tmNiftyChange">—</span></div>
@@ -143,7 +143,7 @@
   <button id="top4TpBtn" class="tp-active">Extract Top 4 Tight PB</button>
   <span id="hint" style="color:#8b949e; font-size:12px; margin-left:auto;"></span>
 </div>
-<section id="trinityPerformance" class="card" aria-label="Trinity model portfolio performance"></section>
+<section id="trinityPerformance" class="card" aria-label="Portfolio and basket performance"></section>
 <main class="sg-workspace">
 <div id="sgTradeColumn" class="sg-column"></div>
 <div class="sg-column sg-market-column">
@@ -230,7 +230,7 @@
 </main>
 
 <section id="trinityMethodology" class="card tm-methodology" aria-labelledby="tm-method-title">
-  <div class="tm-method-head"><div><div class="tm-eyebrow">TRINITY MOMENTUM · COMPLETE RULEBOOK</div><h2 id="tm-method-title">Every concept behind the Three Gems</h2><p>Source-audited selection gates, inputs, formulae, exceptions and portfolio rules. 12 chapters · 61 detailed rules and notes. Display only; no new trading signal.</p></div><div class="tm-method-controls"><button type="button" id="tmExpand">Expand all</button><button type="button" id="tmCollapse">Collapse all</button></div></div>
+  <div class="tm-method-head"><div><div class="tm-eyebrow">TRINITY MOMENTUM · COMPLETE RULEBOOK</div><h2 id="tm-method-title">Every concept behind the Three Gems</h2><p>Source-audited selection gates, inputs, formulae, exceptions and portfolio rules. 11 chapters. Display only; no new trading signal.</p></div><div class="tm-method-controls"><button type="button" id="tmExpand">Expand all</button><button type="button" id="tmCollapse">Collapse all</button></div></div>
   <div class="tm-method-grid"><details class="tm-method-chapter"><summary><span class="tm-num">01</span><span>Universe &amp; data integrity</span><small>5 points</small></summary><ol><li>Universe: symbols mapped in sectors.csv, using the latest NSE PR market-cap and BH (price-band hit) reports. Market capitalization at least ₹3,000 crore; no more than two BH-report hits over the latest 20 completed sessions. A complete 20-report history is required. Missing market cap fails eligibility; duplicate symbols or price dates are rejected.</li><li>Use adjusted daily close, high and low; require finite positive prices, high ≥ close ≥ low &gt; 0. Invalid HLC is removed; no invented missing price. The scanner requires at least 300 sessions of available market history and valid eligible names. Genuine open is required only for named OHLC patterns; no synthetic open is substituted.</li><li>Relative strength is computed across the mapped price universe before applying the eligibility filter. All peer calculations then use eligible sector members. Current eligibility is also applied retrospectively in research, not historical point-in-time eligibility.</li><li>Completed-session verification: timezone-aware refresh stamp, matching latest received session, no future session or timestamp more than five minutes ahead, refresh at or after 15:30 IST on the session date (or later date), ≥80% of all requested symbols and ≥80% of eligible symbols refreshed, exact per-symbol freshness manifest count. Scanner v9, date, eligibility date and symbol set must agree; eligibility date cannot be later than signal date.</li><li>Each new candidate additionally needs its own valid close and EMA20 on the verified date and membership in the freshness manifest. If data are incomplete, retain last verified snapshot or show older historical preview where available; no new confirmed trade signals. A retained or misaligned feed, or a dashboard update status other than CURRENT when present, blocks new confirmed entries.</li></ol></details>
 <details class="tm-method-chapter"><summary><span class="tm-num">02</span><span>Relative strength, pivots &amp; trend measurements</span><small>5 points</small></summary><ol><li>Long-term relative strength = cross-sectional percentile rank × 100 of weighted adjusted returns: 40% × 63-session return + 20% × 126-session return + 20% × 189-session return + 20% × 252-session return. No filling missing returns. This is a relative ranking, not a forecast probability.</li><li>EMA10, EMA20, EMA50 and EMA200: exponential moving averages of daily adjusted close, adjust=False and minimum history equal to the period. Distances = 100 × (close/EMA − 1). Trend structure uses EMA10 above EMA20, price relative to both EMAs, and five-session EMA slopes.</li><li>Monthly and yearly R1 are traditional floor pivots from the preceding completed calendar period: R1 = 2 × (high + low + close)/3 − low. Require ≥80% of that period's observations and valid final close; exclude initial partial period. Percentage distances to both R1 levels are calculated.</li><li>Fresh monthly R1 breakout = close crosses from below to at/above R1 within last five sessions of the same calendar month; reset when month changes. 52-week high = maximum high over 252 sessions; distance = 100 × (1 − close/high). Recent EMA holding counts use 20 closes at or above EMA10/EMA20, with all 20 close and EMA observations valid.</li><li>One-day EMA20 shakeout/reclaim: close two sessions ago ≥ EMA20, yesterday strictly below, today strictly above. This exception applies only where explicitly specified. Five-session stock return, current and previous peer five-session returns, and 1-day price change for momentum intent are calculated.</li></ol></details>
 <details class="tm-method-chapter"><summary><span class="tm-num">03</span><span>Sector rotation &amp; peer confirmation</span><small>6 points</small></summary><ol><li>Group eligible symbols by sector; minimum four eligible mapped members (candidate + peers). Exclude the candidate from peer counts, returns, median, RS and high-cluster statistics. Required coverage = max(3, ceiling(60% × number of other eligible sector members)).</li><li>Yesterday's five-session return ≥3% AND yesterday's close above EMA20 defines a moving peer. Current health = fraction of currently valid peers above EMA20. Calculate previous/current five-session arithmetic mean peer returns and current mean peer RS.</li><li>Comparable peers must have valid observations for the current, previous and two-sessions-ago five-session returns. Calculate the three medians over the same observed peers. Near-high peer = within 5% of 252-session high; compute valid high coverage and near-high count.</li><li>Strict sector confirmation requires all: prior and current peer coverage and comparable coverage ≥ required; ≥2 movers; ≥30% of observed prior peers moving; ≥60% current peer health; prior mean five-session return ≥2%; current mean ≥1%; mean peer RS ≥60; current and previous medians &gt;0; current median ≥ previous ≥ earlier and current &gt; earlier; high coverage ≥ required, at least two peers near highs and ≥15% of high-valid peers near highs.</li><li>Earlier/emerging rotation requires prior and current coverage ≥ required, finite sector RS and means and stock five-session return; comparable coverage ≥ required; ≥2 movers, ≥20% participation, ≥55% health, mean peer RS ≥55, current peer mean &gt;0, current median &gt;0 and current median &gt; two-sessions-ago median. Strict confirmation must be false.</li><li>Independent leadership still requires observed peers (prior/current coverage and finite sector RS, means and stock five-session return), but strict and emerging confirmation must both fail. Moving-peer minimum is waived only for independent candidates. Stock RS must be ≥90 plus monitoring strength rules.</li></ol></details>
@@ -242,7 +242,7 @@
 <details class="tm-method-chapter"><summary><span class="tm-num">09</span><span>Final selection &amp; exact tie-breakers</span><small>4 points</small></summary><ol><li>Final dashboard_rank filter repeats eligibility and minimum RS 80; Independent additionally requires RS≥90 and no confirmed sector; Emerging requires unconfirmed sector and ≥2 movers; Ready/Watch require confirmed sector and ≥2 movers.</li><li>Sort first by tier: Ready → Early Plan (Emerging with earlyPlan) → Watch → Emerging → Independent. Then descending rotation priority, descending scanner quality, descending RS, ascending symbol as deterministic final tie-breaker.</li><li>Fill only empty slots from the ordered candidates. Maximum three positions, one per distinct sector, no duplicate stock; exclude sectors/symbols already held or selected. Browser tracker excludes a symbol manually sold on or after the feed date. Skip candidates missing a fresh per-symbol quote; preview uses its explicitly marked historical available price. No eligible distinct-sector candidate means cash/wait.</li><li>Existing holdings are not replaced because their rank falls or a stronger candidate appears. Recommendation is not simply the three highest RS scores. A Watch or Independent can legitimately be chosen without the strict entry plan being ready.</li></ol></details>
 <details class="tm-method-chapter"><summary><span class="tm-num">10</span><span>Trade rules &amp; adaptive sizing</span><small>4 points</small></summary><ol><li>Selection at completed daily close; intended purchase at NEXT trading session close, not current CMP or intraday setup trigger. Maximum one-third of portfolio equity per normal new position, capped by available cash in the research simulator; no leverage or forced daily rebalance.</li><li>Exit when a held stock CLOSES strictly below EMA20 (equality is not a break); intended sale at NEXT trading session close. The browser latches an observed break, including a break since purchase that was followed by reclaim, rather than silently changing SELL back to HOLD. Missing/unverified prices yield WAIT; a previously saved exit signal remains visible.</li><li>Five consecutive realized NET losing trades after costs trigger 16.67% target (1/6 of equity) for new positions for ten trading signal sessions including the trigger session; a nonloss resets consecutive loss count, five-loss trigger resets count, subsequent trigger restarts the window. Already-held allocations and exits remain unchanged. Do not count losing mark-to-market days as losing trades.</li><li>Browser uses actual confirmed sales, chronological dates and net P&amp;L to reconstruct the streak and trigger; old history without P&amp;L requires manual initialization, and unknown or unverified sizing history blocks new confirmations. Purchase/sale confirmations are manual; FYERS is read-only. The dashboard is not a portfolio cash/fill simulator or order engine; it does not enforce actual cash cap, next-close execution or transaction costs. Preserve signal-date sizing when executing manually.</li></ol></details>
 <details class="tm-method-chapter"><summary><span class="tm-num">11</span><span>What is not a selection factor</span><small>4 points</small></summary><ol><li>Breadth is the mean of four percentages above EMA10/20/50/200 on the common valid eligible denominator; strong ≥60, selective 45–&lt;60, weak &lt;45. Unknown breadth is excluded by the scanner; otherwise no breadth gate, no breadth-based sizing or liquidation in Trinity Momentum.</li><li>Displayed breadth change, Nifty 50/MidSmallcap 400 charts, sector rank tables, historical replay, current FYERS quotes and TradingView are context. They do not introduce an additional ranking factor or change verified daily signals. Sector 20E/fractal labels, Darvas breakouts and separate scanners are not independent selection gates. Individual RSI intent and stock/peer EMA measures DO enter the scanner as specified above.</li><li>Radar also records historical matured 10-close outcomes by market/sector/stock and breadth regime, using next-close fill and a 10-session cooldown; reference R/R and stop/target checks apply there. Those historical hit statistics are not used by dashboard_rank or rotation_priority. The clean-run composite score is also not directly used.</li><li>No fixed profit target, emergency percentage stop, intraday EMA stop, drawdown brake, fixed holding duration, full trading pause after losses, or automatic broker orders. No separate fundamental earnings/valuation or machine-learning forecast; market-cap screen is the explicit fundamental size input.</li></ol></details>
-<details class="tm-method-chapter"><summary><span class="tm-num">12</span><span>Research interpretation &amp; limitations</span><small>4 points</small></summary><ol><li>Original six-year research reported 69.81% CAGR and −30.83% maximum drawdown at assumed 0.5% round-trip cost and 6% annual return on idle cash. Selected five-loss/ten-session HALF-SIZE variant reported 70.02% CAGR and −27.82% drawdown; at 1% round-trip cost, 60.03% CAGR and −30.23% drawdown. These are historical portfolio results, not individual stock forecasts.</li><li>Research period 7 December 2020–7 December 2026, retrospective current eligibility, adjusted fractional units, precommitted next-close fills, costs split across entry and exit, idle cash assumption not actual fund NAV. Missing fill or mark coverage affects validity. Current live portfolio, cash returns, lot sizes, slippage and execution may differ.</li><li>Alternative-path robustness did not establish uniform superiority of the selected rule: at 0.5% costs 28.4% of paired alternative paths improved both CAGR and drawdown, and 62.6% retained ≥90% baseline CAGR while improving drawdown. No independent holdout established here. Historical CAGR is not a guarantee.</li><li>Source of truth: sector_catchup.py, rotation_patterns.py, clean_runner.py, recommendation_journal.py, top_one_ema20_research.py, stock_eligibility.py, eligible_breadth.py, smart_shortlist.py, strategy_g_panel.py and strategy_g_panel.js; macro_data.py supplies macro returns. This methodology is a readable source audit, not another scoring engine. See each Gem's Why this stock? for actual available component values and blockers.</li></ol></details></div>
+</div>
   <div class="tm-method-foot">Rules are historical and deterministic. No score is a guaranteed probability of profit. This box documents the existing implementation; it does not modify it.</div>
 </section>
 <script>
@@ -264,13 +264,13 @@
 <script src="dashboard_update_status.js"></script>
 <script src="strategy_g_panel_data.js"></script>
 <script src="trinity_performance_data.js"></script>
-<script src="trinity_performance.js?v=a18.8"></script>
-<script src="trinity_actual_portfolio.js?v=a18.13"></script>
-<script src="strategy_g_panel.js?v=a18.13"></script>
-<script src="trinity_fresh_recommendations.js?v=4"></script>
+<script src="trinity_performance.js?v=udit5"></script>
+<script src="trinity_actual_portfolio.js?v=udit5"></script>
+<script src="strategy_g_panel.js?v=udit5"></script>
+<script src="trinity_fresh_recommendations.js?v=udit5"></script>
 <script src="trinity_market_header.js?v=a12"></script>
 <script src="trinity_ema_monitor.js?v=a18.12"></script>
-<script src="trinity_free_quotes.js?v=a18.12"></script>
+<script src="trinity_free_quotes.js?v=udit5"></script>
 <script src="strategy_g_layout.js?v=three-gems-a4"></script>
 <script src="trinity_top_bar_layout.js?v=a18.4"></script>
 <script>
@@ -453,6 +453,8 @@
       if (currentSec) renderStocks(currentSec);
     };
   });
+  const emergingSession=data.daily_dates.at(-1)?.[0];
+  let emergingMounted=false;
   function renderDate(dateId) {
     const b = renderBreadth(dateId);
     let sectors = (data.snapshots[dateId] || []).map(unpackSector).map(sec=>{const stocks=sec.stocks.filter(st=>stockEligibility.allowed(st.symbol));return {...sec,stocks,fb_cnt:stocks.filter(st=>st.fb).length};}).filter(sec=>sec.stocks.length);
@@ -463,18 +465,21 @@
         return (b.fb_cnt - a.fb_cnt) || (b.chg - a.chg);
       });
     }
-    currentSectors = sectors;
-    trinityMarketHeader.displayEmerging(data,dateId,s=>stockEligibility.allowed(s),name=>{
+    const focusSector=sectors.find(s=>s.name===currentSec?.name)||sectors[0];currentSectors = sectors;
+    if (!emergingMounted && emergingSession){
+      emergingMounted=true;
+      trinityMarketHeader.displayEmerging(data,emergingSession,s=>stockEligibility.allowed(s),name=>{
+      mode="daily";populateDates(emergingSession);
       const row=[...document.querySelectorAll(".sec-row")].find(r=>r.querySelector(".sec-name")?.getAttribute("title")===name);
       if(row){row.click();document.getElementById("stockTitle")?.scrollIntoView({behavior:"smooth",block:"start"});}
-    });
+    });}
     hint.textContent = `Bar Replay: ${fmtDate(dateId)}`;
     const pm=data.price_meta;
     if(pm){const r=pm.refresh;hint.textContent+=` | Yahoo cache: ${pm.latest_cache_date}`;if(r?.fetched_at)hint.title=`Yahoo fetch: ${new Date(r.fetched_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST | Updated ${r.updated}/${r.requested}${r.latest_date_count==null?"":` | ${r.latest_date_count} on latest received date`}. Daily bars may be provisional or cached; not streaming quotes.`;else hint.title="Cached daily prices; fetch timestamp unknown.";}
     sectorList.innerHTML = "";
     sectors.forEach((sec, idx) => {
       const div = document.createElement("div");
-      div.className = "sec-row" + (idx === 0 ? " active" : "");
+      div.className = "sec-row" + (sec === focusSector ? " active" : "");
       const badge20 = sec.fresh ? `<span class="badge">20E</span>` : "";
       const badgeSecFb = sec.sec_fb ? `<span class="badge-secfb">SEC FRAC</span>` : "";
       const badgeFb = sec.fb_cnt > 0 ? `<span class="badge-fb">${sec.fb_cnt} BO</span>` : "";
@@ -576,7 +581,7 @@
   };
   renderActionPlan(b, sectors);
     renderHoldSectors(sectors); renderPrDiv(sectors);
-    if (sectors.length) renderStocks(sectors[0]); else renderStocks({name:"No eligible stocks",t0:0,stocks:[]});
+    if (sectors.length) renderStocks(focusSector); else renderStocks({name:"No eligible stocks",t0:0,stocks:[]});
   }
   function renderStocks(sec) {
     currentSec = sec;

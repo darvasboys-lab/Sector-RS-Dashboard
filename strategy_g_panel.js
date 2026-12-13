@@ -429,7 +429,7 @@
             if(answer===null)return;
             if(!answer.trim()||!Number.isFinite(Number(answer))){window.alert("Enter a numeric net P&L.");return;}
             if(!next.riskBase&&next.sold.length===0)next.riskBase={offset:0,streak:0,trigger:null};
-            next.sold.push({symbol:held.symbol,date,netPnl:Number(answer)});
+            next.sold.push({symbol:held.symbol,date,netPnl:Number(answer),bought:held.bought,actualFills:held.actualFills});
             next.slots[i]=null;save(next);draw();
           },!!storageError));
         }else if(r){
@@ -465,13 +465,13 @@
         }
         grid.append(card);
       }
-      section.append(grid,methodCard(),el("div","Trinity Momentum · one stock per sector · normal 1/3, reduced 1/6 after five consecutive net losing trades for ten signal sessions (trigger session included); non-loss resets streak. Buy next session close after selection; sell next session close after EMA20 closing break. No breadth gate or fixed target. Manual confirmations only; no broker orders. Holdings saved in this browser.","sg-note"));
+      section.append(grid);
       updateActualQuotes();
       document.dispatchEvent(new CustomEvent("sectorrs:strategy-g-rendered",{detail:{holdings:storageError?[]:state.slots.filter(Boolean).map(h=>({symbol:h.symbol,bought:h.bought})),date:data.date,usable:usable&&!storageError}}));
     }
     load();draw();importActualFills();importPrivateFile();
     window.addEventListener("hashchange",importActualFills);
-    window.addEventListener("storage",e=>{if(e.key===KEY){load();draw();}});
+    window.addEventListener("storage",e=>{if(!e.key||e.key===KEY){load();draw();}});
   }
   if(typeof module!=="undefined"&&module.exports){module.exports={suggestions,signal,validate,empty,riskFor,explanation,fillTotals,parseFills,applyPrivateFills};}
   else document.addEventListener("DOMContentLoaded",mount);

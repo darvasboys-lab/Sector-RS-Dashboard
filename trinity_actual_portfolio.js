@@ -73,7 +73,7 @@
   const pct=x=>x===null?"—":(x>0?"+":"")+x.toFixed(2)+"%";
   const tone=x=>x===null?"tp-empty":x>0?"tp-up":x<0?"tp-down":"";
   function read(){const raw=localStorage.getItem(KEY);return raw?validate(JSON.parse(raw)):null;}
-  function write(s){validate(s);localStorage.setItem(KEY,JSON.stringify(s));render();}
+  function write(s){validate(s);localStorage.setItem(KEY,JSON.stringify(s));render();window.dispatchEvent(new Event("ledgerChanged"))}
   function askDate(label,def,min){const d=prompt(label,def);if(d===null)return null;if(!validDate(d)||d<min||d>todayISO()){alert("Enter a valid date between "+min+" and today.");return null;}return d;}
   function askNumber(label,def,positive=false){const v=prompt(label,def);if(v===null)return null;const n=Number(v.replace(/,/g,""));if(!v.trim()||!money(n)||(positive&&n<=0)){alert("Enter a valid "+(positive?"positive ":"")+"amount in rupees.");return null;}return n;}
   function button(label,fn){const b=el("button","tp-actual-button",label);b.type="button";b.onclick=()=>{try{fn();}catch(e){alert("Portfolio not saved: "+e.message);}};return b;}
@@ -119,7 +119,7 @@
   document.addEventListener("sectorrs:strategy-g-rendered",renderStock);
   function render(){
     section.replaceChildren();
-    const head=el("div","tp-actual-head");head.append(el("strong","","My Portfolio · Actual valuation"));
+    const head=el("div","tp-actual-head");head.append(el("strong","","Account overview"));
     section.append(head);
     const livePanel=el("div","");livePanel.id="trinityActualStockMarks";section.append(livePanel);renderStock();
     const ledger=el("details","tp-actual-history");ledger.append(el("summary","tp-muted","Account history & cash flows"));section.append(ledger);
@@ -132,13 +132,13 @@
     tile("Net invested",rupee(m.pending?null:m.netCapital),"","Deposits less withdrawals");
     tile("Last confirmed net account value",rupee(m.mark.value),"",m.mark.date);
     tile("Account P&L at saved valuation",rupee(m.pnl),tone(m.pnl));
-    tile("Total return",pct(m.returnPct),tone(m.returnPct),s.flows.length?"See cash-flow-adjusted XIRR":"Since start");
-    tile("Earned "+m.method,pct(m.annual),tone(m.annual),m.days<365?"Annualized · provisional":"Annualized");
+    tile("Total return",pct(m.returnPct),tone(m.returnPct),s.flows.length?"External cash flows recorded":"Since start");
+    if(m.days>=90)tile("Earned "+m.method,pct(m.annual),tone(m.annual),m.days<365?"Annualized · provisional":"Annualized");
     ledger.append(grid,el("div","tp-muted",m.pending?"Cash flow recorded since last valuation: update net value before calculating returns.":"Manual account marks · Include cash, stocks and liabilities · Trades within portfolio do not reset returns · "+(s.flows.length?"XIRR uses dated external cash flows; unavailable if no unique conventional solution.":"CAGR uses starting and latest net values; unavailable on start day.")));
     const history=el("details","tp-actual-history"),summary=el("summary","tp-muted","Valuation & cash-flow history");history.append(summary);
     const rows=[{date:s.startDate,label:"Starting capital",value:s.startAmount},...s.marks.map(v=>({date:v.date,label:"Valuation",value:v.value})),...s.flows.map(f=>({date:f.date,label:f.amount>0?"Deposit":"Withdrawal",value:f.amount}))].sort((a,b)=>b.date.localeCompare(a.date));
     for(const row of rows){const line=el("div","tp-actual-history-row");line.append(el("span","",row.date+" · "+row.label),el("strong","",rupee(row.value)));history.append(line);}
     ledger.append(history);
   }
-  render();window.addEventListener("storage",e=>{if(e.key===KEY)render();else if(e.key==="SectorRS.strategyG.v1")renderStock();});
+  render();window.addEventListener("storage",e=>{if(!e.key||e.key===KEY)render();else if(e.key==="SectorRS.strategyG.v1")renderStock();});
 })();

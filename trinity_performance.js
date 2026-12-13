@@ -15,7 +15,7 @@
   if(!root)return;
   const make=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls;if(txt!==undefined)e.textContent=txt;return e;};
   const header=make("div","tp-header"),caption=make("span","tp-muted","Waiting for confirmed holdings");
-  header.append(make("strong","","My Three Gems"),caption);
+  header.append(make("strong","","Basket price movement"),caption);
   const grid=make("div","tp-grid tp-basket-grid"),note=make("div","tp-muted tp-note");
   const periods=[["Live basket move","live"],["1D price move","move"],["1D held","1d"],["3D held","3d"],["1W held","1w"],["1M held","1m"],["6M held","6m"],["Since buy close","buy"]];
   const tiles=new Map();
@@ -53,17 +53,6 @@
     if(run!==serial)return;
     for(const [,key] of periods)if(key!=="move"&&key!=="live")show(key,rows.map(r=>r[key]),holdings);
   }
-  const data=window.TRINITY_PERFORMANCE_DATA,m=data?.metrics||{},status=window.DASHBOARD_UPDATE_STATUS;
-  const model=make("details","tp-model"),summary=make("summary","tp-model-summary");
-  const latest=data?.rows?.at(-1);
-  summary.append(make("strong","","Research model · separate portfolio"),make("span","tp-muted","Expand to view theoretical model only"));
-  const modelGrid=make("div","tp-grid");
-  for(const [label,key] of [["1D","1d"],["3D","3d"],["1W","1w"],["1M","1m"],["6M","6m"],["Since 8 Dec","since"],["Incept. CAGR","inceptionCagr"],["2027 YTD","yearReturn"],["2027 CAGR","yearCagr"]]){
-    const tile=make("div","tp-tile");tile.append(make("span","tp-muted",label),make("strong",tone(m[key]),fmt(m[key])));modelGrid.append(tile);
-  }
-  const stale=!!data&&(!data.complete||(status?.target&&data.date!==status.target)||status?.state&&status.state!=="CURRENT");
-  const details=make("div","tp-muted tp-note",(!data?.date?"Awaiting verified inception history":(stale?"Last model mark: ":"As of ")+data.date)+(data?.reason?" · "+data.reason:"")+(data?.inceptionSource?.startsWith("Reconstructed")?" · 8 Dec ranking reconstructed from archived inputs":"")+" · 0.5% round-trip costs · assumed 6% cash yield · CAGR provisional before one year · Not actual account P&L");
-  model.append(summary,modelGrid,details);
-  root.replaceChildren(header,grid,note,model);
+  root.replaceChildren(header,grid,note);
   document.addEventListener("sectorrs:strategy-g-rendered",update);
 })();

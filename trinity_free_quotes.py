@@ -14,7 +14,7 @@ INDEX="INDEX:NIFTY50"
 LOCK=threading.Lock()
 CACHE={}; ATTEMPT={}; DAILY={}
 STATIC={urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',(ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
-STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css"})
+STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css","trinity_navigation.css"})
 def num(v):
     try:
         n=float(str(v).replace(",","").strip().rstrip("%"))
@@ -95,10 +95,15 @@ def quotes(wanted):
             g=google(set(due),now,opened);remaining=[s for s in due if s not in g]
             try:y=yahoo(remaining,now,opened) if remaining else {}
             except Exception:y={}
+            received=datetime.now(IST)
             for s,q in {**y,**g}.items():
+                q={**q,"receivedAt":received.isoformat()}
                 old=CACHE.get(s)
                 if not old or not usable(old,now,opened) or stamp(q["quoteAt"])>=stamp(old["quoteAt"]):CACHE[s]=q
-        return {"quotes":{s:CACHE[s] for s in wanted if usable(CACHE.get(s),datetime.now(IST),opened)},"marketOpen":opened,"googleConfigured":bool(os.environ.get("TRINITY_GOOGLE_QUOTES_CSV","").strip())}
+        served=datetime.now(IST)
+        opened=market_open(served)
+        visible={s:CACHE[s] for s in wanted if usable(CACHE.get(s),served,opened)}
+        return {"quotes":visible,"servedAt":served.isoformat(),"marketOpen":opened,"googleConfigured":bool(os.environ.get("TRINITY_GOOGLE_QUOTES_CSV","").strip())}
 # The UI can launch only the fixed local headless refresh, never arbitrary commands.
 VAULT_LOCK=threading.Lock()
 VAULT_JOB=None
