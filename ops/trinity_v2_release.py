@@ -1,0 +1,492 @@
+"""Staged V2 deployment for the existing Trinity VM. Audit is read-only.
+Never publishes research, source trees, private account records, or credentials.
+"""
+import argparse
+from datetime import datetime, timedelta, timezone
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+
+HERE = Path(__file__).resolve().parent
+SRC = HERE.parent
+sys.path.insert(0,str(SRC))
+from trinity_sessions import previous, session_day
+from trinity_fast import pack
+
+BASE=Path.home()/"Trinity"
+OPS=BASE/"operations"
+WEB=Path("/var/www/trinity-live")
+LIVE=WEB/"current"
+OLD=BASE/"source/SectorRS"
+V2=BASE/"v2"
+ACTIVE=V2/"current"
+PY=BASE/".venv311/bin/python"
+IST=timezone(timedelta(hours=5,minutes=30))
+STRATEGY="trinity-v2-rs40-ema30-075"
+SERVICES=("trinity-quotes","trinity-telegram","trinity-refresh")
+MANIFEST="ops/v2-release.json"
+ASSETS=set("""strategy_g_glass.css trinity_performance.css trinity_v2_gold.css trinity_navigation.css
+trinity_status.js trinity_v2_ledger.js trinity_navigation.js rs_leadership_data.js eligibility_data.js
+stock_eligibility.js eligible_breadth_data.js eligible_breadth.js market_index_data.js market_index_charts.js
+price_chart_index.js price_chart.js rsi_mini_chart.js dashboard_update_status.js trinity_v2_panel_data.js
+trinity_v2_performance_data.js trinity_v2_performance.js trinity_v2_actual_portfolio.js trinity_v2_signal.js
+trinity_v2_strategy_g_panel.js trinity_v2_fresh_recommendations.js trinity_market_header.js
+trinity_v2_ema_monitor.js trinity_v2_free_quotes.js strategy_g_layout.js trinity_top_bar_layout.js""".split())
+
+
+def check(ok,msg):
+    if not ok:
+        raise RuntimeError(msg)
+
+
+def run(*cmd,cwd=None):
+    return subprocess.check_output([str(x) for x in cmd],cwd=cwd,text=True,timeout=45).strip()
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+
+def files(root):
+    return {str(p.relative_to(root)):sha(p) for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def verify_code(src):
+    obj=json.loads((src/MANIFEST).read_text())
+    for name,digest in obj["files"].items():
+        p=src/name
+        check(p.resolve().is_relative_to(src.resolve()) and not p.is_symlink() and sha(p)==digest,"Code checksum mismatch: "+name)
+    return obj["files"]
+
+
+def load(app,name,identifier):
+    path=app/(name+".js")
+    check(not path.is_symlink(),"Unexpected linked feed")
+    raw=path.read_text(encoding="utf-8-sig").strip()
+    match=re.fullmatch(r"window\."+re.escape(identifier)+r"\s*=\s*(.*?)\s*;?",raw,re.S)
+    check(match,"Invalid assignment "+name)
+    return json.loads(match[1])
+
+
+def verify_feed(app,now=None):
+    status=load(app,"dashboard_update_status","DASHBOARD_UPDATE_STATUS")
+    panel=load(app,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA")
+    perf=load(app,"trinity_v2_performance_data","TRINITY_PERFORMANCE_DATA")
+    day=status.get("target")
+    check(day and day==panel.get("date")==perf.get("target") and status.get("state")=="CURRENT"
+          and status.get("vault")=="VERIFIED","Unverified dashboard or vault")
+    check(panel.get("strategy")==STRATEGY and panel.get("version")==1 and panel.get("verified") is True and
+          not any(panel.get(k) for k in ("retained","adjustedSymbols","refreshIssue","preview")),"Invalid V2 feed")
+    check(panel.get("prelaunch") is (day<"2026-12-14"),"Launch status mismatch")
+    rows=perf.get("rows",[])
+    if panel["prelaunch"]:
+        check(not rows and not perf.get("complete"),"Unexpected prelaunch investments")
+    else:
+        dates=[r[0] for r in rows]
+        check(perf.get("complete") is True and dates and dates==sorted(set(dates))==panel.get("sessions")
+              and dates[-1]==day==perf.get("date") and dates[0]>="2026-12-14","V2 history mismatch")
+    if now is not None:
+        today=now.date()
+        expected=str(today) if session_day(today) and (now.hour,now.minute)>=(15,45) else previous(today)
+        check(expected==day,"Expected latest completed session "+expected)
+    return day
+
+
+def build_site(app,dest,origin,now=None):
+    check(re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin),"HTTPS origin required")
+    check(not any(dest.iterdir()),"New empty web release required")
+    day=verify_feed(app,now)
+    html=(app/"rs_leadership.html").read_text(encoding="utf-8-sig")
+    tags=re.findall(r'<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"',html)
+    names=[urlsplit(tag).path for tag in tags]
+    check(set(names)==ASSETS and len(names)==len(ASSETS) and all(not urlsplit(t).netloc and not urlsplit(t).scheme for t in tags),
+          "Unknown or duplicate web assets")
+    check(html.count("</head>")==1 and 'id="tmCagr"' not in html,"Unexpected template")
+    html=html.replace("</head>",'<meta name="trinity-account" content="server-v2">\n</head>')
+    for name in sorted(ASSETS|{"trinity_momentum_v2.html"}):
+        src=app/name
+        check(src.is_file() and not src.is_symlink() and src.stat().st_size,"Missing or linked asset "+name)
+        if name!="rs_leadership_data.js":
+            shutil.copyfile(src,dest/name)
+    (dest/"rs_leadership.html").write_text(html)
+    client=dest/"trinity_v2_free_quotes.js"
+    raw=client.read_text()
+    local='location.origin==="http://127.0.0.1:8765"'
+    check(raw.count(local)==1,"Origin guard missing")
+    client.write_text(raw.replace(local,'location.origin==='+json.dumps(origin)))
+    index=load(app,"price_chart_index","PRICE_CHART_INDEX")
+    gen=index["generation"]
+    check(re.fullmatch("g[0-9a-f]{32}",gen) and index["symbols"] and index["dates"][-1]==day,
+          "Stale or invalid price chart generation")
+    cache=app/"price_chart_cache"/gen
+    check(not cache.is_symlink() and not cache.parent.is_symlink(),"Unexpected linked cache")
+    charts=dest/"price_chart_cache"/gen
+    charts.mkdir(parents=True)
+    for i in set(index["symbols"].values()):
+        check(type(i) is int and i>=0,"Invalid chart index")
+        f=cache/(str(i)+".js")
+        check(not f.is_symlink() and f.is_file() and f.stat().st_size,"Missing chart chunk")
+        shutil.copyfile(f,charts/f.name)
+    folder=pack(dest,source=app/"rs_leadership_data.js")
+    check(day in json.loads((dest/folder/"0.js").read_text().split("=",1)[1].rstrip(";"))["snapshots"],"Missing current RS data")
+    for p in dest.rglob("*"):
+        p.chmod(0o755 if p.is_dir() else 0o644)
+    dest.chmod(0o755)
+    return day
+
+
+def switch(link,target):
+    check(target.is_dir() and (link.is_symlink() or not link.exists()),"Unsafe link switch")
+    with tempfile.TemporaryDirectory(dir=link.parent) as tmp:
+        pointer=Path(tmp)/"pointer"
+        pointer.symlink_to(target.resolve())
+        os.replace(pointer,link)
+
+
+def continuation(ops,web):
+    raw=(ops/"trinity_deploy.py").read_text()
+    return {"continuation_files":bool(list(ops.glob("trinity_continuation.py*"))),
+            "publisher_hook":bool(re.search(r"trinity_continuation|TRINITY_STRICT_INSTALL",raw)),
+            "history_db":(ops/"benchmark-58").exists(),"published_history":(web/"trinity-history.html").exists()}
+
+
+def service_state(name):
+    return subprocess.run(["systemctl","is-active","--quiet",name],timeout=10).returncode==0
+
+
+def audit():
+    verify_code(SRC)
+    check(LIVE.is_symlink() and LIVE.resolve(strict=True).parent==WEB,"Review live web layout")
+    markers=continuation(OPS,LIVE)
+    hooks=run("systemctl","show","trinity-refresh.service","-p","OnSuccess","-p","OnFailure","-p","TriggeredBy")
+    print(json.dumps(markers),hooks,sep="\n")
+    check(not any(markers.values()) and "continuation" not in hooks.lower() and re.search(r"^OnSuccess=$",hooks,re.M),
+          "Review Phase 2 before switching services")
+    check(not service_state("trinity-refresh.service"),"Refresh in progress")
+    health()
+
+
+def health():
+    free=shutil.disk_usage(BASE).free
+    memory=int(re.search(r"MemAvailable:\s+(\d+)",Path("/proc/meminfo").read_text())[1])*1024
+    states={n:service_state(n) for n in ("trinity-quotes.service","trinity-telegram.service","trinity-refresh.timer")}
+    print("Free MiB",free//2**20,"Available RAM MiB",memory//2**20,states,flush=True)
+    check(all(states.values()),"Check services and refresh timer")
+    check(memory>=100*2**20 and free>=512*2**20,"Insufficient free resources")
+
+
+def public_origin():
+    origin=(V2/"origin").read_text().strip()
+    check(re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin),"Set the authenticated HTTPS site origin")
+    return origin
+
+
+def config():
+    origin=public_origin()
+    owner=(V2/"owner").read_text().strip()
+    check(re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin) and re.fullmatch(r"[\w.-]{1,80}",owner,re.ASCII),
+          "Set site origin and authenticated owner")
+    check(not (V2/"account.key").is_symlink() and (V2/"account.key").stat().st_size==32
+          and not (V2/"account.key").stat().st_mode & 0o077,"Invalid ledger key")
+    check(not (OPS/"telegram/bot.env").stat().st_mode & 0o077,"Private Telegram configuration required")
+    check(not (V2/"owner.netrc").is_symlink() and not (V2/"owner.netrc").stat().st_mode & 0o077,"Owner probe credentials must be private")
+    return origin,owner
+
+
+def probe(origin,account=False):
+    host=urlsplit(origin)
+    args=["curl","--silent","--show-error","--max-time","12","--noproxy","*",
+          "--resolve",f"{host.hostname}:{host.port or 443}:127.0.0.1"]
+    for path in ("/","/api/free-quotes","/api/trinity-v2/ledger"):
+        check(run(*args,"-o","/dev/null","-w","%{http_code}",origin+path)=="401","Check HTTPS protection for "+path)
+    auth=args+["--netrc-file",V2/"owner.netrc","--fail"]
+    content=run(*auth,origin+"/")
+    check('content="server-v2"' in content if account else bool(content),"Check dashboard access")
+    if account:
+        result=json.loads(run(*auth,"-H","Sec-Fetch-Site: same-origin","-H","X-Trinity-Action: ledger-v2",origin+"/api/trinity-v2/ledger"))
+        check(isinstance(result.get("revision"),int),"Private account probe failed")
+
+
+def verify_seal(app,day):
+    # A legacy vault may exist for the last pre-launch session.
+    if day<"2026-12-14":
+        return
+    import zipfile
+    archive=app/"trinity_data_vault"/day[:4]/day[5:7]/(day+".zip")
+    with zipfile.ZipFile(archive) as z:
+        manifest=json.loads(z.read("manifest.json"))
+        check(manifest.get("strategy")==STRATEGY and manifest.get("date")==day,"V2 vault provenance mismatch")
+        for name,digest in manifest["sha256"].items():
+            check(hashlib.sha256(z.read(name)).hexdigest()==digest,"Corrupt vault entry")
+        sealed=json.loads(z.read("strategy_panel.json"))
+    panel=load(app,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA")
+    check(all(panel.get(k)==sealed.get(k) for k in ("strategy","date","ranked","prices","sessions")),
+          "Sealed V2 readings differ")
+    for date in panel["sessions"]:
+        check(re.fullmatch(r"\d{4}-\d{2}-\d{2}",date),"Invalid session")
+        record=json.loads((app/"trinity_v2_signals"/(date+".json")).read_text())
+        check(record.get("date")==date,"Missing V2 session seal")
+
+
+def stage(app,origin):
+    site=Path(tempfile.mkdtemp(dir=WEB,prefix="release-tmv2-"))
+    try:
+        day=build_site(app,site,origin,datetime.now(IST))
+        verify_seal(app,day)
+        record=dict(site=str(site),day=day,files=files(site))
+        (app.parent/"web.json").write_text(json.dumps(record,sort_keys=True))
+        return site
+    except BaseException:
+        shutil.rmtree(site)
+        raise
+
+
+def rebuild(app):
+    subprocess.run([PY,"-B",app/"open_dashboard.py","--headless"],cwd=app,timeout=7200,check=True)
+
+
+def candidate():
+    origin=public_origin()
+    check(PY.exists() and shutil.which("node") and int(run("node","-p","process.versions.node.split('.')[0]"))>=18,
+          "Python venv and Node 18+ required")
+    run(PY,"-c","import requests,cryptography,pandas,numpy,yfinance; import sys; assert sys.version_info>=(3,11)")
+    src=ACTIVE.resolve(strict=True)/"app" if ACTIVE.is_symlink() else OLD
+    check(src.is_dir() and src.resolve().is_relative_to(BASE.resolve()),"Review private app")
+    check(not any(p.is_symlink() for p in src.rglob("*")),"Review linked app paths")
+    total=sum(p.stat().st_size for p in src.rglob("*") if p.is_file())
+    check(shutil.disk_usage(V2).free>2*total+2**30,"Need space for isolated app and recovery copy")
+    folder=Path(tempfile.mkdtemp(dir=V2,prefix="slot-"))
+    app=folder/"app"
+    shutil.copytree(src,app,ignore=shutil.ignore_patterns(".git","__pycache__"))
+    for name in list(verify_code(SRC))+[MANIFEST]:
+        dst=app/name
+        dst.parent.mkdir(exist_ok=True,parents=True)
+        shutil.copy2(SRC/name,dst)
+    verify_code(app)
+    rebuild(app)
+    verify_code(app)
+    stage(app,origin)
+    return folder
+
+
+def check_stage(folder):
+    verify_code(folder/"app")
+    record=json.loads((folder/"web.json").read_text())
+    site=Path(record["site"])
+    check(site.parent==WEB and site.name.startswith("release-tmv2-") and not site.is_symlink()
+          and files(site)==record["files"],"Staged assets changed")
+    check(verify_feed(site,datetime.now(IST))==record["day"],"Stale release")
+    return site
+
+
+def dropin(service):
+    return Path("/etc/systemd/system")/(service+".service.d")/"90-trinity-v2.conf"
+
+
+def service_files(directory,origin,owner):
+    app=ACTIVE/"app"
+    for name,cmd in zip(SERVICES,("trinity_free_quotes.py",f"trinity_v2_telegram.py --root {LIVE} --state {V2}/trinity-v2.sqlite3",
+                                  "ops/trinity_v2_release.py refresh")):
+        lines=["[Service]",f"WorkingDirectory={app}","UMask=0077",
+               f"Environment=TRINITY_PUBLIC_ORIGIN={origin}",f"Environment=TRINITY_LEDGER_OWNER={owner}",
+               f"Environment=TRINITY_LEDGER_DIR={V2}/private",f"Environment=TRINITY_LEDGER_KEY={V2}/account.key",
+               f"Environment=TRINITY_CALENDAR_DIR={V2}/calendar","ExecStart=",
+               f"ExecStart={PY} -Bu {app}/{cmd}"]
+        if name=="trinity-telegram":
+            lines.insert(2,f"EnvironmentFile={OPS}/telegram/bot.env")
+        (directory/name).write_text("\n".join(lines)+"\n")
+
+
+def ctl(*args):
+    run("sudo","systemctl",*args)
+
+
+def checkpoint(folder):
+    # Both original targets remain in place. Hash all rollback files, including
+    # any pre-existing service overrides, before the first service stop.
+    prior=LIVE.resolve(strict=True)
+    check(prior.parent==WEB and prior.name.startswith("release-"),"Unknown rollback target")
+    app=ACTIVE.resolve(strict=True) if ACTIVE.is_symlink() else None
+    old=folder/"previous"
+    old.mkdir()
+    for name in SERVICES:
+        file=dropin(name)
+        check(not file.is_symlink(),"Linked service override")
+        if file.exists():
+            check(app and file.is_file(),"Unexpected existing service override")
+            shutil.copyfile(file,old/name)
+    record=dict(web=str(prior),slot=str(app) if app else None,files=files(prior),overrides=files(old),
+                code=files((app/"app") if app else OLD))
+    (folder/"rollback.json").write_text(json.dumps(record))
+    return record
+
+
+def verify_rollback(folder,full=False):
+    record=json.loads((folder/"rollback.json").read_text())
+    prior=Path(record["web"])
+    check(prior.parent==WEB and prior.name.startswith("release-") and not prior.is_symlink()
+          and files(prior)==record["files"] and files(folder/"previous")==record["overrides"],"Rollback checksum mismatch")
+    app=Path(record["slot"]) if record["slot"] else None
+    check(not app or app.parent==V2 and app.name.startswith("slot-") and app.is_dir(),"Missing previous app")
+    if full:
+        check(files(app/"app" if app else OLD)==record["code"],"Source checkpoint changed")
+    else:
+        root=app/"app" if app else OLD
+        check(all((root/n).is_file() and sha(root/n)==v for n,v in record["code"].items()
+                  if n.endswith((".py",".html",".css"))),"Rollback application changed")
+    return record
+
+
+def units(directory):
+    for name in SERVICES:
+        src=directory/name
+        if src.is_file():
+            run("sudo","install","-D","-m","0644",src,dropin(name))
+        elif dropin(name).exists():
+            run("sudo","rm","--",dropin(name))
+    ctl("daemon-reload")
+
+
+def stop():
+    ctl("stop","trinity-refresh.timer")
+    if service_state("trinity-refresh.service"):
+        ctl("start","trinity-refresh.timer")
+        raise RuntimeError("Refresh in progress")
+    ctl("stop","trinity-telegram.service","trinity-quotes.service")
+
+
+def start():
+    ctl("start","trinity-quotes.service","trinity-telegram.service","trinity-refresh.timer")
+    time.sleep(3)
+    health()
+
+
+def rollback(folder):
+    info=verify_rollback(folder)
+    stop()
+    if info["slot"]:
+        switch(ACTIVE,Path(info["slot"]))
+    elif ACTIVE.is_symlink():
+        ACTIVE.unlink()
+    units(folder/"previous")
+    switch(LIVE,Path(info["web"]))
+    start()
+    check(LIVE.resolve()==Path(info["web"]),"Check restored website")
+    print("Previous site and services restored. Private V2 state retained.")
+
+
+def deploy():
+    audit()
+    origin,owner=config()
+    run("sudo","nginx","-t")
+    probe(origin)
+    nginx=run("sudo","nginx","-T")
+    check(re.search(r"proxy_set_header\s+X-Trinity-Owner\s+\$remote_user\s*;",nginx),
+          "Configure owner identity forwarding before deployment")
+    for name in SERVICES:
+        check(run("systemctl","show",name+".service","-p","User","--value")==run("id","-un"),
+              "Expected the existing Trinity service user")
+        check(not run("systemctl","show",name+".service","-p","ExecStartPost","--value"),
+              "Review existing post-start actions")
+    slot=candidate()
+    site=check_stage(slot)
+    overrides=slot/"overrides"
+    overrides.mkdir()
+    service_files(overrides,origin,owner)
+    checkpoint(slot)
+    verify_rollback(slot,full=True)
+    print("Verified rollback checkpoint",slot,flush=True)
+    try:
+        stop()
+        switch(ACTIVE,slot)
+        units(overrides)
+        switch(LIVE,site)
+        start()
+        probe(origin,account=True)
+    except BaseException:
+        rollback(slot)
+        raise
+    print("V2 activated. Check the authenticated dashboard and Telegram delivery.")
+
+
+def refresh():
+    check(ACTIVE.resolve()/"app"==SRC and LIVE.is_symlink(),"Not the activated slot")
+    verify_code(SRC)
+    origin,_=config()
+    rebuild(SRC)
+    verify_code(SRC)
+    prior=LIVE.resolve(strict=True)
+    site=stage(SRC,origin)
+    check_stage(ACTIVE.resolve())
+    if not load(site,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA").get("prelaunch"):
+        subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close"],check=True,timeout=90)
+    switch(LIVE,site)
+    try:
+        probe(origin,account=True)
+    except BaseException:
+        switch(LIVE,prior)
+        raise
+    # Remove only older V2 sites created by this slot's successful refreshes.
+    log=ACTIVE/"published.json"
+    records=json.loads(log.read_text()) if log.exists() else []
+    records.append(site.name)
+    while len(records)>3:
+        name=records.pop(0)
+        target=WEB/name
+        if (re.fullmatch("release-tmv2-[a-z0-9_]+",name) and not target.is_symlink()
+                and target.is_dir() and target not in (LIVE.resolve(),prior)):
+            shutil.rmtree(target)
+    tmp=log.with_suffix(".tmp")
+    tmp.write_text(json.dumps(records))
+    tmp.replace(log)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action",nargs="?",default="audit",
+                        choices=["audit","stage","deploy","rollback","refresh","health","verify"])
+    action=parser.parse_args().action
+    os.umask(0o077)
+    if action=="verify":
+        verify_code(SRC)
+        print("Code manifest verified")
+        return
+    if action=="audit":
+        audit()
+        return
+    if action=="health":
+        os.environ["TRINITY_CALENDAR_DIR"]=str(V2/"calendar")
+        health()
+        probe(config()[0],account=True)
+        verify_feed(LIVE.resolve(),datetime.now(IST))
+        return
+    check(V2.is_dir() and not V2.is_symlink() and not V2.stat().st_mode & 0o077 and
+          re.fullmatch(r"/[A-Za-z0-9_./-]+",str(V2)),"Private VM configuration directory required")
+    os.environ["TRINITY_CALENDAR_DIR"]=str(V2/"calendar")
+    with (V2/"release.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if action=="stage":
+            audit()
+            print("Private staging area",candidate())
+        elif action=="deploy":
+            deploy()
+        elif action=="rollback":
+            slot=ACTIVE.resolve(strict=True)
+            check(ACTIVE.is_symlink() and slot.parent==V2 and slot.name.startswith("slot-"),"No V2 activation")
+            rollback(slot)
+        elif action=="refresh":
+            refresh()
+
+
+if __name__=="__main__":
+    main()
