@@ -1,0 +1,11 @@
+const assert=require("node:assert/strict");
+const {mean,expression}=require("./trinity_performance.js");
+assert.equal(mean([1,2,3]),2);
+assert.equal(expression([1,2,3]),"+1.00% + 2.00% + 3.00%");
+assert.equal(mean([.66,1.38,-.52]).toFixed(2),"0.51");
+assert.equal(expression([.66,1.38,-.52]),"+0.66% + 1.38% − 0.52%");
+assert.equal(mean([1,null,3]),null);
+assert.equal(mean([]),null);
+assert.equal(mean([1,3]),2);
+assert.equal(expression([1,undefined]),"—");
+console.log("PASS: equal-weight basket returns, signed components and missing prices");

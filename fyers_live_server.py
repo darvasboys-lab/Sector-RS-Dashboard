@@ -37,6 +37,11 @@ INDEX_KEYS={v:k for k,v in INDEX_SYMBOLS.items()}
 CLOSED_ATTEMPT=0.0
 STATIC={urlsplit(name).path for name in re.findall(r'<script src="([^"]+)"', (ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
 STATIC.update({"rs_leadership.html","strategy_g_glass.css"})
+_V2_PAGE=ROOT/"trinity_momentum_v2.html"
+if _V2_PAGE.exists():
+    STATIC.update({urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',_V2_PAGE.read_text(encoding="utf-8-sig"))})
+    STATIC.update({"trinity_momentum_v2.html","trinity_v2_gold.css","trinity_performance.css"})
+STATIC.add("trinity_v2_gold.css")
 
 class SafeError(Exception):pass
 
