@@ -199,6 +199,16 @@ def seed_bot(backup):
         store.put("strategy","v2")
 
 
+def renew_pending(root):
+    with auth.transaction(root=root) as db:
+        rows=db.execute("SELECT id FROM users WHERE pw IS NULL AND setup IS NOT NULL").fetchall()
+        check({r[0] for r in rows}==set(auth.USERS),"Existing enrollment requires review")
+        codes={u:auth.secret("SETUP") for u in auth.USERS}
+        for user,code in codes.items():
+            db.execute("UPDATE users SET setup=? WHERE id=?",(auth.digest(code),user))
+        return codes
+
+
 def main():
     os.umask(0o077)
     check(os.getuid()!=0 and sys.stdout.isatty(),"Use a private SSH terminal as service user")
@@ -236,11 +246,14 @@ def main():
     prepare_proxy(origin,backup)
     print("HTTPS configuration verified")
     if not (V/"auth/users.sqlite3").exists():
-        for user,code in auth.initialize().items():
-            print("PRIVATE — save once",user,code,flush=True)
+        codes=auth.initialize()
     else:
-        auth.registered()
-        print("Using existing accounts. No setup codes rotated.")
+        codes=renew_pending(V)
+    print("New private setup codes issued. Old codes are invalid.")
+    for user,code in codes.items():
+        print("PRIVATE — save once",user,code,flush=True)
+    input("Save both codes privately, then press Enter to activate: ")
+    print("\033[2J\033[3J\033[H",end="",flush=True)
     signal.signal(signal.SIGHUP,signal.SIG_IGN)
     rel.deploy(before_switch=lambda:seed_bot(backup))
     print("Production switched",origin,"Rollback directory",rel.SRC)

@@ -347,6 +347,26 @@ def ctl(*args):
     run("sudo","systemctl",*args)
 
 
+def override_exists(file):
+    # The service account may lack search permission on a root-only drop-in directory.
+    if file.parent.parent != Path("/etc/systemd/system"):
+        check(not file.is_symlink(),"Linked service override")
+        return file.exists()
+    check(file in [dropin(n) for n in SERVICES],"Unknown override path")
+    for path,kind in ((file.parent,0o040000),(file,0o100000)):
+        result=subprocess.run(["sudo","-n","/usr/bin/stat","-c","%f %u","--",str(path)],
+            capture_output=True,text=True,timeout=10,env=dict(os.environ,LC_ALL="C"))
+        if result.returncode:
+            if result.returncode==1 and result.stderr.rstrip().endswith(": No such file or directory"):
+                return False
+            raise RuntimeError("Cannot inspect "+str(path))
+        bits,uid=result.stdout.split()
+        mode=int(bits,16)
+        check(uid=="0" and mode & 0o170000 == kind and not mode & 0o022,
+              "Unsafe systemd path "+str(path))
+    return True
+
+
 def checkpoint(folder):
     # Both original targets remain in place. Hash all rollback files, including
     # any pre-existing service overrides, before the first service stop.
@@ -357,10 +377,10 @@ def checkpoint(folder):
     old.mkdir()
     for name in SERVICES:
         file=dropin(name)
-        check(not file.is_symlink(),"Linked service override")
-        if file.exists():
-            check(app and file.is_file(),"Unexpected existing service override")
-            shutil.copyfile(file,old/name)
+        if override_exists(file):
+            check(app,"Unexpected existing service override")
+            with (old/name).open("xb") as out:
+                subprocess.run(["sudo","-n","cat","--",file],stdout=out,check=True,timeout=15)
     if two_user_mode():
         access=ACCESS.read_text().strip()
         check(access in (LEGACY,NEW),"Expected dedicated Nginx include")
@@ -390,9 +410,10 @@ def verify_rollback(folder,full=False):
 def units(directory):
     for name in SERVICES:
         src=directory/name
+        exists=override_exists(dropin(name))
         if src.is_file():
             run("sudo","install","-D","-m","0644",src,dropin(name))
-        elif dropin(name).exists():
+        elif exists:
             run("sudo","rm","--",dropin(name))
     ctl("daemon-reload")
 

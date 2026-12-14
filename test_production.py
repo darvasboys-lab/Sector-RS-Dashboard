@@ -141,3 +141,30 @@ class Installer(unittest.TestCase):
                 p.rel.proxy_config(bad)
         with self.assertRaises(RuntimeError):
             p.split_site(SITE[:-1]+api.replace("vault/update","other")+"}","example.org")
+
+    def test_protected_dropin(self):
+        from subprocess import CompletedProcess as R
+        directory=R([],0,"41c0 0","")
+        file=p.rel.dropin("trinity-refresh")
+        for item,expected in [(R([],1,"","stat: path: No such file or directory"),False),
+                              (R([],0,"81a4 0",""),True),(R([],0,"a1ff 0",""),None),
+                              (R([],1,"","Permission denied"),None)]:
+            with patch.object(p.rel.subprocess,"run",side_effect=[directory,item]):
+                if expected is None:
+                    with self.assertRaises(RuntimeError):
+                        p.rel.override_exists(file)
+                else:
+                    self.assertEqual(p.rel.override_exists(file),expected)
+
+    def test_replace_pending(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            old=p.auth.initialize(root)
+            new=p.renew_pending(root)
+            with p.auth.transaction(root=root) as db:
+                for user,h in db.execute("SELECT id,setup FROM users"):
+                    self.assertNotEqual(h,p.auth.digest(old[user]))
+                    self.assertEqual(h,p.auth.digest(new[user]))
+                db.execute("UPDATE users SET pw=x'01',setup=NULL WHERE id='aman'")
+            with self.assertRaises(RuntimeError):
+                p.renew_pending(root)
