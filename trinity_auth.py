@@ -33,6 +33,8 @@ def digest(token):
 
 
 def secret(prefix):
+    if prefix=='SETUP':
+        return ''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(10))
     return prefix+'-'+secrets.token_urlsafe(24)
 
 
@@ -151,7 +153,7 @@ def change(db,action,h,body):
             pair=secret('PAIR')
             db.execute('UPDATE users SET pair=?,until=? WHERE id=?',(digest(pair),now+600,user))
             return 200,{'pair':pair},None
-    if user not in USERS or not 12<=len(value)<=128:
+    if user not in USERS or not (re.fullmatch("[0-9]{8}",value) or 12<=len(value)<=128):
         return fail
     limit=db.execute('SELECT n,until FROM failures WHERE k=?',(user,)).fetchone()
     if limit and limit['until']>now and limit['n']>=5:
@@ -222,7 +224,7 @@ def endpoint(handler,write):
 if __name__=='__main__':
     os.umask(0o077)
     cli=argparse.ArgumentParser()
-    cli.add_argument('command',choices=['init','list','break-glass'])
+    cli.add_argument('command',choices=['init','list','break-glass','pending-codes'])
     cli.add_argument('--user',choices=USERS)
     args=cli.parse_args()
     if args.command=='list':
@@ -231,6 +233,15 @@ if __name__=='__main__':
             print(u,'registered' if u in active else 'pending')
     elif not sys.stdout.isatty():
         sys.exit('Use a private terminal for one-time codes')
+    elif args.command=='pending-codes':
+        codes={}
+        with transaction() as db:
+            for u in USERS:
+                code=secret('SETUP')
+                if db.execute('UPDATE users SET setup=? WHERE id=? AND pw IS NULL AND setup IS NOT NULL',(digest(code),u)).rowcount:
+                    codes[u]=code
+        for u in USERS:
+            print(u,codes.get(u,'already registered'))
     elif args.command=='init':
         for u,c in initialize().items():
             print(u,c)

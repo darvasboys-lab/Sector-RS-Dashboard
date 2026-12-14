@@ -22,7 +22,7 @@ FILES = {
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
     "ops/trinity_v2_release.py": "2a671583e1b7eb851914d4fb5ec53401b72118435074a62ca56ffe7af4b07ad2",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "2e98691ee50e75e91dba34c812c4078e25001cc85786a1a8d50287c8e7c8eb32",
+    "ops/v2-release.json": "3c15c56f0b98e544d9e691428f57f38a41bcb5eff854f13e3f222bde2a448f4c",
     "ops/v2-two-users.nginx.conf": "7cfd3b17420ae38fd06fc10ea111d07e8a1d797d86fc56f101c18c598e44b429",
     "price_chart.js": "a31ca26e44fc1828c2b61834966ee914e9f1a4ef9a9f76d816833f1c7ee69e38",
     "rs_leadership.html": "34af02300a4430842b17d2010a6103b9d4813e9288ca74f7cdfe457b919c32c6",
@@ -50,14 +50,14 @@ FILES = {
     "test_v2_telegram.py": "e16d244c2791848e71385c98e35a8193fc886f4335a1b79ad781a4a3394849ae",
     "trinity_actual_portfolio.js": "d601cd6e8ce61ee065e61c2ba4e564128a811f742ab6408437efa4c34e876578",
     "trinity_actual_portfolio.test.js": "939ed4968e5b9664a2c542306a8369f5b4513162fc177c0a4a535b441c09fb76",
-    "trinity_auth.py": "49d74caf6b25e6fd5abc4cf21707871069e2f3301d4dfd1261b14a8e3c4ccde3",
+    "trinity_auth.py": "48a493aae7219a6875a27081ec648a46a3577d3a65ea0ffa6651e895b204b444",
     "trinity_backup.py": "8fa96bbe3dc0b74e5052921a90e5c708f92b1bfe6ae134ff2e88cf51f7b2fe03",
     "trinity_data_vault.py": "245bfceab52bc9a1c2f9d09e6d9361fc439a768a7fcf8f801aa3b85c2ccb6af7",
     "trinity_ema_monitor.js": "13fffe3b85727fc732b87ab7eabdfb44ab85cde81b2744e68ef52c5b57cd6523",
     "trinity_ema_monitor.test.js": "513a4b513693711b3a25b75d412fdf95843d1770d335acbca3de9793c4378580",
     "trinity_free_quotes.py": "0d367f2748eb826d0a82bcaabc95c4840f907fd350f41955e81bdb4614581d9b",
     "trinity_ledger.py": "75522a5abdb045f6e0be73eec0073dcd9e119ab7b2548350438568579724f1e8",
-    "trinity_login.html": "5c51091787d2979fe7e4bd9b355072a343917ec571c7f99b3f3db00319d890b7",
+    "trinity_login.html": "4db051de5f0889329d6fa393cc06d1adf32799bf867ef61095949af1b8ceab79",
     "trinity_market_header.js": "25a31f1c151cb9f56654f550554bb93fb0d17ad31aa9232f051b8d806eaecb15",
     "trinity_momentum_v2.html": "ea74e6065dc744692bd67ebfbf9813e3dd6dffba579cfdd6eeedd38b78a9de7f",
     "trinity_navigation.css": "bb18b881c3a6b522f26048e16a0c36dbaa21bf285b00cbbf4c937486d2a50cff",
@@ -75,7 +75,7 @@ FILES = {
     "trinity_v2_free_quotes.js": "fd07f47d7448574c4a1ea1adb876ea4d2e1d7834f05cb01bc778d088090dd31e",
     "trinity_v2_fresh_recommendations.js": "0a387c08ecc6755070002c26333352072c9eeffc518ee9abae3a25b21757bb6b",
     "trinity_v2_gold.css": "1cc89776fbd35b5ba4fe7f0a53bb4d63b4aa11bda9b75bbe971af7abaaff067c",
-    "trinity_v2_ledger.js": "6cb70fbce9f60c759a7ab317998be5e35b7f75ab52f813eea12f82e5e99bb150",
+    "trinity_v2_ledger.js": "02681a664122ef2c244edcab7146f0b8a2bdc34dfdf9151dd0970a4e6703ea19",
     "trinity_v2_performance.js": "938cb7a01e49b4c6d901cee35af5f2da12fa20f6d416c0c6d8822a8344c65340",
     "trinity_v2_signal.js": "cae532fc04fb6fdc191268690b967734219e4e4188cd5995fbe267d75f3f88e3",
     "trinity_v2_strategy_g_panel.js": "74e804c880d2174963c243da4fbe3f46f4621775fdabcdad77fc4e3bcd6c41b1",
@@ -111,6 +111,18 @@ def main(rev):
     print("Verified",len(FILES),"files",flush=True)
     os.chdir(work)
     env={k:v for k,v in os.environ.items() if not k.startswith(("NODE_","PYTHON","TRINITY_")) and k not in ("ENV","BASH_ENV")}
+    if sys.argv[2:]==["update-accounts"]:
+        v=base/"v2"
+        if not (v/"current").is_symlink() or not (v/"auth/users.sqlite3").is_file():
+            raise SystemExit("Requires an active V2 installation")
+        env.update(TRINITY_TWO_USER="1",TRINITY_AUTH_DIR=str(v/"auth"),TRINITY_ACCOUNTS_DIR=str(v/"accounts"),
+                   PATH=str(v/"bin")+":"+env["PATH"],PYTHON=str(py))
+        subprocess.run(["bash","ops/test_v2_offline.sh"],env=env,check=True)
+        subprocess.run([py,"-Bu","ops/trinity_v2_release.py","deploy"],env=env,check=True)
+        print("Private registration codes for pending users only. Keep this output private.",flush=True)
+        os.execve(py,[str(py),"-Bu","trinity_auth.py","pending-codes"],env)
+    if len(sys.argv)!=2:
+        raise SystemExit("Unknown installation option")
     os.execve(py,[str(py),"-Bu","ops/production.py"],env)
 
 if __name__=="__main__":

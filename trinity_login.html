@@ -16,7 +16,7 @@ button{cursor:pointer;background:#212233;color:white;border:none;font-weight:600
 <form method="post" action="/login">
 <label>Account<select id="user"><option value="udit">Udit</option><option value="aman">Aman</option></select></label>
 <label hidden><span></span><input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-<label>Password<input id="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password" placeholder="12–128 characters"></label>
+<label>Password<input id="password" type="password" required minlength="8" pattern="[0-9]{8}|.{12,128}" title="Use an 8-digit PIN or 12–128 characters" maxlength="128" autocomplete="current-password" placeholder="8-digit PIN or 12–128 characters"></label>
 <p id="error" role="alert"></p>
 <button disabled>Sign in</button>
 </form>
