@@ -145,6 +145,26 @@ class Accounts(unittest.TestCase):
             self.assertEqual(self.call("ledger",headers=self.login("udit"))["cash"],100000)
             self.assertEqual(ledger.UserLedger("aman").revision(),0)
 
+    def test_personal_report_from_actual_fill(self):
+        from datetime import datetime
+        self.enroll("aman")
+        code=self.call("telegram-pair",{},self.login("aman"))["pair"]
+        self.assertTrue(auth.link(code,"123"))
+        sim=telegram_tests.Alerts()
+        sim.setUp()
+        self.addCleanup(sim.doCleanups)
+        sim.rows=[[day,100,[],100] for day in sim.days]
+        with patch.object(ledger,"datetime",wraps=datetime) as clock:
+            clock.now.return_value=sim.now
+            book=ledger.UserLedger("aman")
+            book.submit(OP)
+            book.submit(dict(id="confirmed-buy-0001",revision=1,event=dict(type="buy",date=sim.days[0],
+                signalDate="2026-12-14",symbol="ABC",sector="Tech",fees=0,quantity=1,price=10000,reference="real1")))
+            sim.check()
+        rows=list(sim.store.db.execute("SELECT k,body FROM outbox WHERE k LIKE 'alert:%'"))
+        self.assertTrue(any(k.startswith("alert:user:aman:123:health:") and "ABC" in v for k,v in rows))
+        self.assertTrue(all(k.startswith("alert:user:aman:123:") for k,v in rows))
+
     def test_private_delivery(self):
         sim=telegram_tests.Alerts()
         sim.setUp()
@@ -159,9 +179,16 @@ class Accounts(unittest.TestCase):
             bot.personal(store,"/linkme "+code,chat,100+int(chat),False)
             self.assertFalse(auth.link(code,"555"))
         with patch.object(bot,"positions",side_effect=lambda u:[dict(symbol="ABC",bought=sim.days[0])] if u=="udit" else []):
-            sim.check()
+            for hour,minute in [(9,20),(12,30),(15,20)]:
+                sim.now=sim.now.replace(hour=hour,minute=minute)
+                sim.check()
+                sim.check()
         rows=list(store.db.execute("SELECT k,body FROM outbox WHERE k LIKE 'alert:%'"))
-        self.assertTrue(any(k.startswith("alert:user:udit:12:") for k,_ in rows))
+        personal=[v for k,v in rows if k.startswith("alert:user:udit:12:health:")]
+        self.assertEqual(len(personal),3)
+        self.assertTrue(all("Confirmed personal" in v and "ABC" in v and "model" not in v for v in personal))
+        self.assertFalse(any(k.startswith("alert:user:aman:") for k,_ in rows))
+        self.assertEqual(sum("Shared model" in v for k,v in rows if k.startswith("alert:group:")),3)
         self.assertFalse(any("udit" in v and not k.startswith("alert:user:udit:12:") for k,v in rows))
         self.call("telegram-unlink",{},self.login("udit"))
         t=Mock()

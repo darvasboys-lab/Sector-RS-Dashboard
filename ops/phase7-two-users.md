@@ -50,3 +50,10 @@ Run `bash ops/phase7.sh browser /absolute/path/to/staged/web` on a QA machine wi
 Use `bash ops/phase7.sh backup-two-user --dest "$HOME/trinity-$(date +%s).enc"` with a dedicated passphrase. Transfer the verified encrypted file off the VM and keep the passphrase separately. No automatic transfer is configured. Use `bash ops/phase7.sh restore-two-user --source /path/to/archive.enc --dest "$HOME/trinity-restore-test"` with a new directory. Check the restored auth and accounts folders privately. Sessions and Telegram links are excluded. After an authorized recovery replace both folders together with services stopped and re-pair Telegram. Avoid restoring obsolete credentials from a stale archive.
 
 Offline tests use simulated accounts and no real orders. VM cutover, real browser layouts, external backup transfer, Telegram delivery and live market checks remain separate.
+
+## Phase 3 and Phase 7 Telegram acceptance
+
+Run `python3 -IB ops/telegram_audit.py` before switching the service. Compare the service start, script modification, current feed and saved opening record. A later restart or a changed release cannot prove the earlier process identity. Repeat after activation. Expect trinity_v2_telegram.py, both account paths, and trinity_v2_performance_data.js. Confirm one poller only.
+
+- Phase 3. Before launch the group receives a waiting notice without stocks. After launch the group receives clearly marked simulated results. Verify 09:20, 12:30 and 15:20 IST, stale prices and one delivery per slot. With no paired group, shared alerts stay unsent in two-user mode.
+- Phase 7. Compare each private report and EMA event against that account's confirmed ledger, including a stock absent from the model. Empty accounts get no automatic holdings alerts. Confirm no other user's stock or model-only stock appears. Unlink a test account and verify queued personal messages stop. Real delivery remains pending until checked on the VM.

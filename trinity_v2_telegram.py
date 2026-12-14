@@ -148,13 +148,15 @@ class Store:
             if key.startswith("alert:group:"):
                 _, _, destination, event = key.split(":", 3)
                 expired |= destination != self.get("group")
+            elif auth.enabled() and key.startswith("alert:") and not key.startswith("alert:user:"):
+                expired = True
             if event.startswith(("live:", "health:")):
                 local = datetime.fromtimestamp(now, IST)
                 expired |= not market_open(local) or now - created >= 180
                 if event.startswith("live:"):
                     expired |= now - int(event.split(":")[1]) > 180
                 else:
-                    _, day, start = event.split(":")
+                    _, day, start = event.split(":")[:3]
                     expired |= str(local.date()) != day or not 0 <= local.hour*60+local.minute-int(start) < 5
                     quote_time = self.get(event+":oldest",created)
                     expired |= not -5 <= now - quote_time <= 180
@@ -236,9 +238,9 @@ def personal(store, text, chat, uid, operator):
     if cmd == "/holdings":
         reply = "Personal holdings\n"+("\n".join(f"{h['symbol']} × {h['quantity']}" for h in positions(user)) or "None")
     if cmd == "/near":
-        reply = (store.get("near:"+user) if 0<=time.time()-store.get("nearTime",0)<180 else None) or "No fresh market readings"
+        reply = (store.get("near:"+user) if 0<=time.time()-store.get("nearTime:"+user,0)<180 else None) or "No fresh market readings"
     if cmd == "/status":
-        reply = store.get("summary","Awaiting dashboard")
+        reply = "Confirmed personal holdings: "+(", ".join(h["symbol"] for h in positions(user)) or "none")
     store.enqueue(f"reply:user:{user}:{chat}:{uid}",reply or "Read only • /holdings /status /near")
 
 
@@ -368,25 +370,30 @@ def command(store, text):
     return holdings(store)
 
 
-def health_report(store, now, model, readings, notify, stamps=None):
+def health_report(store, now, model, readings, notify, stamps=None, user=None, waiting=False):
     if store.get("paused", False) or not market_open(now):
         return
     minute = now.hour * 60 + now.minute
     for start, title in [(560, "Opening"), (750, "Midday"), (920, "Pre-close")]:
         if not start <= minute < start + 5:
             continue
-        key = f"health:{now.date()}:{start}"
+        key = f"health:{now.date()}:{start}" + (":"+user if user else "")
         if store.get(key) or (len(readings) < len(model) and minute < start + 4):
             return
         rows = [f"Trinity V2 • {title} • {now:%d %b %H:%M} IST",
-                "Model holdings • intraday only"]
+                "Confirmed personal holdings • intraday only" if user else
+                "Awaiting first verified V2 close" if waiting else "Shared model • simulated • intraday only"]
         if not model:
-            rows.append("No confirmed V2 model positions. No EMA readings due.")
+            rows.append("No confirmed personal holdings." if user else "No confirmed V2 model positions. No EMA readings due.")
         for symbol in sorted(model):
             rows.append(readings.get(symbol, f"⚪ {symbol} • no fresh reading"))
         notify(key, "\n\n".join(rows))
         store.put(key+":oldest", min(stamps or [int(now.timestamp())]))
         store.put(key, True)
+
+
+def group_ready(store):
+    return not auth.enabled() or bool(store.get("group"))
 
 
 def evaluate(store, root):
@@ -412,7 +419,8 @@ def evaluate(store, root):
                 def waiting(key, body):
                     group = store.get("group")
                     store.enqueue((f"alert:group:{group}:" if group else "alert:")+key,body)
-                health_report(store,now,set(),{},waiting)
+                if group_ready(store):
+                    health_report(store,now,set(),{},waiting,waiting=True)
         return
     if (day<"2026-12-14" or data.get("strategy")!="trinity-v2-rs40-ema30-075" or data.get("prelaunch") is not False
             or data.get("adjustedSymbols") or data.get("refreshIssue")
@@ -460,6 +468,8 @@ def evaluate(store, root):
                 store.enqueue(f"alert:user:{kind}:{users[kind]}:"+key,body)
             return
         if not paused:
+            if shared and not group_ready(store):
+                return
             group = store.get("group") if shared else None
             store.enqueue((f"alert:group:{group}:" if group else "alert:")+key, body)
     summary = (f"Trinity V2 • {day} • verified\nCoverage {update.get('coverage')}% • vault verified"
@@ -495,6 +505,13 @@ def evaluate(store, root):
         store.put("marks",marks)
         store.put("near","")
         store.put("health","Outside session or awaiting quotes")
+    def personal_reports(readings, times):
+        for user, holdings in books.items():
+            symbols = {h["symbol"] for h in holdings}
+            if symbols:
+                health_report(store,now,symbols,readings.get(user,{}),
+                              lambda key,body: notify(key,body,kind=user),times.get(user),user=user)
+
     if during and not model:
         with store.db:
             health_report(store,now,model,{},notify)
@@ -515,7 +532,8 @@ def evaluate(store, root):
     if not market_open(now):
         return
     lines = []
-    private_lines = {u:[] for u in users}
+    personal = {u:{} for u in books}
+    personal_times = {u:[] for u in books}
     readings = {}
     stamps = []
     band = store.get("band",1)
@@ -542,7 +560,11 @@ def evaluate(store, root):
             tick = f"tick:{kind}:{s}:{period}"
             dist = 100*(value/ema-1)
             line = f"{kind} • {s} ₹{value:.2f} • provisional EMA{period} ₹{ema:.2f} ({dist:+.2f}%) • {at:%H:%M IST}"
-            (private_lines[kind] if kind in private_lines else lines).append(line)
+            if kind in personal:
+                personal[kind][s] = line
+                personal_times[kind].append(int(at.timestamp()))
+            else:
+                lines.append(line)
             if kind=="model":
                 label = ("🔴 Below" if dist < 0 else "🟡 Touch" if dist == 0
                          else "🟡 Near" if dist <= band else "🟢 Above")
@@ -566,9 +588,10 @@ def evaluate(store, root):
                 notify(f"live:{stamp}:{kind}:{s}", event+"\n"+line, shared=kind!="private",kind=kind)
             store.put(tick,dict(stamp=stamp,day=today,dist=dist,band=band))
         health_report(store, now, model, readings, notify, stamps)
-        store.put("nearTime",min(stamps) if stamps else int(now.timestamp()))
-        for user,items in private_lines.items():
-            store.put("near:"+user,"\n".join(items))
+        personal_reports(personal,personal_times)
+        for user,items in personal.items():
+            store.put("nearTime:"+user,min(personal_times[user],default=0))
+            store.put("near:"+user,"\n".join(items.values()))
         store.put("near","\n".join(lines))
         store.put("marks",marks)
         store.put("health",f"Fresh EMA readings {len(lines)}/{len(symbols)} • {now:%H:%M IST}")

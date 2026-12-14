@@ -133,6 +133,10 @@ class Alerts(unittest.TestCase):
         messages=self.check()
         self.assertEqual(len(messages),1)
         self.assertIn("No confirmed V2",messages[0])
+        self.assertIn("Trinity V2 • Opening", messages[0])
+        self.assertIn("Awaiting first verified V2 close",messages[0])
+        self.assertNotIn("ABC",messages[0])
+        self.assertNotIn("Model holdings",messages[0])
         self.assertFalse(any("cross" in m or "SELL" in m for m in messages))
 
     def test_holiday_suppresses_intraday(self):
