@@ -227,12 +227,16 @@ os._exit(0)
             (live/"rs_leadership.html").write_text('<meta name="trinity" content="server-v2-auth">')
             def response(body,code="200",redirect=""):
                 return body+"|TRINITY_HTTP|"+code+"|"+redirect+"|END"
-            for protected in (response(login),response("","302","https://example.org/login")):
+            for protected in (response(login),response(login,"302"),response("","302","https://example.org/login")):
                 good=[protected,protected,"401","401","401","401",
                       '{"authenticated":false}',response(login)]
                 with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=good),patch.object(p.rel,"LIVE",live):
                     p.rel.probe("https://example.org",account=True)
             for bad in ([response("dashboard server-v2-auth")],
+                        [response("dashboard server-v2-auth","302")],
+                        [response("","302")],
+                        [response(login,"302"),response("private signal data","302")],
+                        [response("private signal data","302","https://example.org/login")],
                         [response(login),response("private signal data")],
                         [response("redirect","302","https://other.invalid/login")],
                         [response(login),response(login),"200"]):
