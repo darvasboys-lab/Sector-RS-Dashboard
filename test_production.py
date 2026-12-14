@@ -120,3 +120,24 @@ class Installer(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"Unrecognized HTTPS location") as err:
                 p.split_site(SITE[:-1]+"location /other.js {"+directive+"}}","example.org")
             self.assertNotIn("secret",str(err.exception))
+
+    def test_combined_api(self):
+        api="""location ~ ^/api/(free-quotes|vault/status|vault/update)$ {
+            client_max_body_size 1k;
+            limit_req zone=quotes burst=20 nodelay;
+            proxy_read_timeout 20s;
+            proxy_set_header Host $host;
+            proxy_pass http://127.0.0.1:8765;
+        }"""
+        site,old=p.split_site(SITE.replace("location = /api/free-quotes {proxy_pass http://127.0.0.1:8765;}",api),"example.org")
+        self.assertIn(api,old)
+        self.assertNotIn(api,site)
+        block=p.rel.proxy_config(old).split(p.rel.API_ROUTE)[1].split("}")[0]
+        for expected in ("client_max_body_size 1k;","limit_req zone=quotes burst=20 nodelay;",
+                         "proxy_read_timeout 20s;","auth_request /_session;","proxy_set_header Host 127.0.0.1:8765;"):
+            self.assertIn(expected,block)
+        for bad in (old.replace("8765","9999"),old.replace("limit_req","rewrite"),old+old):
+            with self.assertRaises(RuntimeError):
+                p.rel.proxy_config(bad)
+        with self.assertRaises(RuntimeError):
+            p.split_site(SITE[:-1]+api.replace("vault/update","other")+"}","example.org")

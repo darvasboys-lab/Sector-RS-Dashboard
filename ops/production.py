@@ -105,7 +105,7 @@ def split_site(text,host):
                 "deny all" in directives and not keys & {"allow","satisfy","proxy_pass","rewrite","return"})
             if blocked:
                 keep.append(part)
-            elif path in ("/","/api/free-quotes","/api/trinity-v2/ledger","/rs_leadership.html","/favicon.ico"):
+            elif route==rel.API_ROUTE or path in ("/","/api/free-quotes","/api/trinity-v2/ledger","/rs_leadership.html","/favicon.ico"):
                 old.append(part)
             elif (path.startswith(("/price_chart_cache/","/rs-")) or
                   path.endswith((".js",".css",".html")) or
@@ -142,7 +142,7 @@ def prepare_proxy(origin,backup):
     run("sudo","nginx","-t")
     cfg=run("sudo","nginx","-T")
     if "# configuration file "+str(access)+":" in cfg:
-        check(access.read_text().strip()==rel.LEGACY and rel.sha(new)==rel.sha(rel.HERE/new.name),"Unexpected existing proxy")
+        check(access.read_text().strip()==rel.LEGACY and new.read_text()==rel.proxy_config(legacy.read_text()),"Unexpected existing proxy")
         return
     host=urlsplit(origin).hostname
     site=identify(cfg,host)
@@ -155,12 +155,13 @@ def prepare_proxy(origin,backup):
     (backup/"original").write_text(original)
     (backup/"site").write_text(updated)
     (backup/"legacy").write_text(old)
+    (backup/new.name).write_text(rel.proxy_config(old))
     (backup/"pointer").write_text(rel.LEGACY+"\n")
     mode=oct(site.stat().st_mode & 0o777)[2:]
     # No reload until the new app has started. Test both modes first.
     made=[]
     try:
-        for src,path in [(backup/"legacy",legacy),(rel.HERE/new.name,new),(backup/"pointer",access)]:
+        for src,path in [(backup/"legacy",legacy),(backup/new.name,new),(backup/"pointer",access)]:
             install(src,path)
             made.append(path)
         check(site.read_text()==original,"Concurrent site edit")

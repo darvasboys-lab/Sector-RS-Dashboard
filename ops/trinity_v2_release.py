@@ -232,7 +232,7 @@ def probe(origin,account=False):
                 check(code in ("401","403","302"),"Check current access controls")
             return
         same=args+["-H","Sec-Fetch-Site: same-origin","-H","X-Trinity-Action: ledger-v2"]
-        for path,status in (("/","302"),("/trinity_v2_panel_data.js","302"),("/api/free-quotes","401"),("/api/trinity-v2/ledger","401")):
+        for path,status in (("/","302"),("/trinity_v2_panel_data.js","302"),("/api/free-quotes","401"),("/api/vault/status","401"),("/api/vault/update","401"),("/api/trinity-v2/ledger","401")):
             check(run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)==status,"Check protection for "+path)
         check(json.loads(run(*same,"--fail",origin+"/api/trinity-v2/auth/session"))=={"authenticated":False},"Check anonymous session")
         check("TRINITY MOMENTUM" in run(*args,"--fail",origin+"/login"),"Check login")
@@ -416,6 +416,33 @@ LEGACY="include /etc/nginx/snippets/trinity-legacy.conf;"
 NEW="include /etc/nginx/snippets/v2-two-users.nginx.conf;"
 
 
+API_ROUTE = "~ ^/api/(free-quotes|vault/status|vault/update)$"
+
+
+def proxy_config(legacy):
+    template=(HERE/"v2-two-users.nginx.conf").read_text()
+    blocks=re.findall(r"location\s+"+re.escape(API_ROUTE)+r"\s*\{([^{}]*)\}",legacy)
+    check(len(blocks)<=1,"Duplicate legacy quote API")
+    if not blocks:
+        return template
+    limits=[]
+    upstream=[]
+    for directive in re.sub(r"#[^\n]*","",blocks[0]).split(";"):
+        fields=directive.split()
+        if not fields:
+            continue
+        name=fields[0]
+        if name=="proxy_pass":
+            upstream.append(fields[1:])
+        elif name in ("client_max_body_size","limit_req","proxy_read_timeout"):
+            check(re.fullmatch(r"[\w:=. \-]+"," ".join(fields)),"Unexpected API limits")
+            limits.append(" ".join(fields)+";")
+        else:
+            check(name=="proxy_set_header","Unexpected legacy API directive")
+    check(upstream in ([["http://127.0.0.1:8765"]],[["http://localhost:8765"]]),"Unexpected quotes upstream")
+    return template.replace("# Inherited API limits","\n    ".join(limits))
+
+
 def route_access(folder):
     path=folder/"access"
     if path.is_file():
@@ -448,7 +475,7 @@ def deploy(before_switch=None):
     nginx=run("sudo","nginx","-T")
     if two_user_mode():
         check(not ACCESS.is_symlink() and "# configuration file "+str(ACCESS)+":" in nginx,"Check HTTPS access include")
-        check(sha(HERE/"v2-two-users.nginx.conf")==sha(ACCESS.with_name("v2-two-users.nginx.conf")),"Check staged HTTPS snippet")
+        check(proxy_config(ACCESS.with_name("trinity-legacy.conf").read_text())==ACCESS.with_name("v2-two-users.nginx.conf").read_text(),"Check staged HTTPS snippet")
         node=shutil.which("node",path=f"{V2}/bin:/usr/local/bin:/usr/bin:/bin")
         check(node and int(run(node,"-p","process.versions.node.split('.')[0]"))>=18,"Install service Node 18+ first")
     else:
