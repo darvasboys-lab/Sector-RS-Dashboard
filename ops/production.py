@@ -26,16 +26,61 @@ legacy=access.with_name("trinity-legacy.conf")
 new=access.with_name("v2-two-users.nginx.conf")
 
 
+def plain(text):
+    # Mask comments and regex quantifiers without moving server block offsets.
+    return re.sub(r"""'[^'\n]*'|"[^"\n]*"|#[^\n]*|\{\d+(?:,\d*)?\}""",
+                  lambda m:" "*len(m[0]) if m[0].startswith("#") else
+                  m[0].replace("{","_").replace("}","_"),text)
+
+
+def candidates(text,host):
+    clean=plain(text)
+    for b in re.finditer(r"\bserver\s*\{((?:[^{}]|\{[^{}]*\})*)\}",clean):
+        body=b[1]
+        names=re.findall(r"\bserver_name\s+([^;]+);",body)
+        if [n.strip().strip(chr(34)+chr(39)).lower() for n in names]!=[host.lower()]:
+            continue
+        if not re.search(r"\blisten\s+(?:[^;\s]+:)?443\s+[^;]*\bssl\b",body):
+            continue
+        roots=re.findall(r"""\b(?:root|alias)\s+["']?([^"'\s;]+)["']?\s*;""",body)
+        if not roots or not any(Path(p)==rel.LIVE or
+                (Path(p).is_absolute() and Path(p).resolve()==rel.LIVE.resolve()) for p in roots):
+            continue
+        yield b
+
+
+def identify(cfg,host):
+    sections=re.split(r"(?m)^\s*#\s*configuration file\s+(/[^\n]+?):[ \t]*\r?$",cfg)
+    matched=set()
+    counts=[]
+    for p,body in zip(sections[1::2],sections[2::2]):
+        hits=list(candidates(body,host))
+        if hits:
+            matched.add(Path(p).resolve())
+        if "trinity-live" in body or host in body:
+            counts.append(f"{Path(p).name} host={host in body} Trinity={'trinity-live' in body} TLS={'443' in body} matches={len(hits)}")
+    if not matched:
+        # A distribution may format dump headings differently. Require the
+        # exact enabled file to appear in the active dump as well.
+        for folder in (Path("/etc/nginx/sites-enabled"),Path("/etc/nginx/conf.d")):
+            for path in folder.glob("*"):
+                if not path.is_file() or not os.access(path,os.R_OK):
+                    continue
+                text=path.read_text(errors="replace").strip()
+                if text and text in cfg and list(candidates(text,host)):
+                    matched.add(path.resolve())
+    check(len(matched)==1,"HTTPS site selection stopped before edits. "+str(len(matched))+
+          " matching files. "+" | ".join(counts[:8]))
+    return matched.pop()
+
+
 def split_site(text,host):
     # Accept a dedicated TLS vhost with simple locations. Never rewrite a
     # shared host, another application, or complex nested routing.
-    clean=re.sub(r"#[^\n]*","",text)
-    blocks=list(re.finditer(r"\bserver\s*\{((?:[^{}]|\{[^{}]*\})*)\}",clean))
-    targets=[b for b in blocks if re.search(r"\broot\s+/var/www/trinity-live/current/?\s*;",b[1])]
+    targets=list(candidates(text,host))
     check(len(targets)==1,"Expected one dedicated Trinity server")
     b=targets[0]
-    body=b[1]
-    check(re.search(r"\bserver_name\s+"+re.escape(host)+r"\s*;",body),"HTTPS hostname mismatch")
+    body=text[b.start(1):b.end(1)]
     listeners=re.findall(r"\blisten\s+([^;]+);",body)
     check(listeners and all("ssl" in a.split() and re.search(r"(?:^|:)443\b",a) for a in listeners),"Dedicated HTTPS listener required")
     check("auth_basic_user_file" in body and re.search(r"\bssl_certificate\s+",body),"Check legacy authentication and certificate")
@@ -43,12 +88,15 @@ def split_site(text,host):
     old=[]
     remaining=body.strip()
     while remaining:
-        m=re.match(r"location\s+([^{};]+)\{[^{}]*\}|[^{};]+;",remaining)
+        if remaining.startswith("#"):
+            remaining=remaining.partition("\n")[2].strip()
+            continue
+        m=re.match(r"location\s+([^{};]+)\{[^{}]*\}|[^{};]+;",plain(remaining))
         check(m,"Unsupported Nginx nesting")
-        part=m[0]
+        part=remaining[:m.end()]
         name=part.split()[0]
         if name=="location":
-            route=m[1].strip()
+            route=" ".join(m[1].split())
             check(route in ("/","= /","= /api/free-quotes","/api/free-quotes","= /api/trinity-v2/ledger","= /rs_leadership.html","= /favicon.ico")
                   or re.search(r"\b(?:deny\s+all|return\s+40[34])\s*;",part),"Unknown Nginx location")
             if re.search(r"\b(?:deny\s+all|return\s+40[34])\s*;",part):
@@ -64,7 +112,7 @@ def split_site(text,host):
             check(name.startswith(("ssl_","gzip")) or name in ("listen","server_name","http2","access_log","error_log","server_tokens","add_header","client_max_body_size","charset","sendfile","etag","limit_req","limit_conn"),"Unexpected server directive "+name)
             keep.append(part)
         remaining=remaining[m.end():].strip()
-    return clean[:b.start(1)]+"\n"+"\n".join(keep)+f"\ninclude {access};\n"+clean[b.end(1):],"\n".join(old)+"\n"
+    return text[:b.start(1)]+"\n"+"\n".join(keep)+f"\ninclude {access};\n"+text[b.end(1):],"\n".join(old)+"\n"
 
 
 def install(src,dst,mode="0644"):
@@ -80,11 +128,9 @@ def prepare_proxy(origin,backup):
     if "# configuration file "+str(access)+":" in cfg:
         check(access.read_text().strip()==rel.LEGACY and rel.sha(new)==rel.sha(rel.HERE/new.name),"Unexpected existing proxy")
         return
-    sections=re.split(r"^# configuration file ([^\n]+):\n",cfg,flags=re.M)
-    files=[Path(p).resolve() for p,body in zip(sections[1::2],sections[2::2])
-           if re.search(r"\broot\s+/var/www/trinity-live/current/?\s*;",body)]
-    check(len(files)==1,"Cannot identify unique Nginx file")
-    site=files[0]
+    host=urlsplit(origin).hostname
+    site=identify(cfg,host)
+    print("Selected HTTPS site",site,flush=True)
     check(site.parent in [Path("/etc/nginx")/d for d in ("conf.d","sites-enabled","sites-available")]
           and site.stat().st_uid==0 and not site.stat().st_mode & 0o022,"Review site ownership")
     original=site.read_text()
@@ -152,6 +198,7 @@ def main():
     check(not any((V/"private"/name).exists() for name in ("actual-v2.sqlite3","actual-v2.enc")),"Existing server ledger needs explicit mapping")
     backup=Path(tempfile.mkdtemp(dir=V,prefix="before-production-"))
     print("Private backup",backup)
+    os.environ["PATH"]=str(V/"bin")+":"+os.environ["PATH"]
     vm.work=backup
     vm.log=(backup/"node.log").open("a")
     print(vm.node())
@@ -170,6 +217,7 @@ def main():
     check(not (V/"trinity-v2-users.sqlite3").is_symlink(),"Linked state")
     check((rel.OPS/"telegram/alerts.sqlite").is_file(),"Missing old bot state")
     prepare_proxy(origin,backup)
+    print("HTTPS configuration verified")
     if not (V/"auth/users.sqlite3").exists():
         for user,code in auth.initialize().items():
             print("PRIVATE — save once",user,code,flush=True)
@@ -182,4 +230,7 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as exc:
+        raise SystemExit("Installation stopped: "+str(exc)) from None

@@ -83,3 +83,29 @@ class Installer(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"failed HTTPS"):
                 r.deploy()
             mocks["rollback"].assert_called_once_with(slot)
+
+    def test_nginx_dump(self):
+        site=SITE.replace("root /var/www/trinity-live/current;",'root "/var/www/trinity-live/current/"; # live')
+        other=SITE.replace("example.org","second.invalid")
+        def entry(name,body):
+            return "# configuration file /etc/nginx/conf.d/"+name+":\n"+body+"\n"
+        cfg=entry("other.conf",other)+entry("live.conf",site)
+        self.assertEqual(p.identify(cfg,"example.org").name,"live.conf")
+        updated,legacy=p.split_site(site,"example.org")
+        self.assertIn("auth_basic_user_file",legacy)
+        self.assertIn("return 301",updated)
+        with self.assertRaises(RuntimeError):
+            p.identify(cfg+entry("duplicate.conf",site),"example.org")
+        with self.assertRaises(RuntimeError):
+            p.identify(cfg,"missing.invalid")
+
+    def test_nginx_links_and_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file=Path(tmp)/"enabled"
+            real=Path(tmp)/"actual"
+            real.write_text(SITE)
+            file.symlink_to(real)
+            cfg="".join("# configuration file "+str(path)+":\n"+SITE+"\n" for path in (real,file))
+            self.assertEqual(p.identify(cfg,"example.org"),real)
+            text="# leave this block alone\n"+SITE.replace("listen 443 ssl;","listen [::]:443 ssl; # IPv6")
+            self.assertTrue(p.split_site(text,"example.org")[0].startswith("# leave"))

@@ -15,14 +15,14 @@ FILES = {
     "open_dashboard.py": "e763919cf5384a41ac5a28f708ab42eb615f1a7975225112a85b1ca894b346aa",
     "ops/check_v2_vm.py": "9472e98046245d983ae2ad14f6733a16be0746d80244d1b78756c8edce2fad22",
     "ops/phase7.sh": "b19ef16b582bb0958cff2004cadaaa50b1112b31c5ae358b1d45dc3f2ea64f8b",
-    "ops/production.py": "ad1972e980dcd7a22320b2a3f3591e2c5a86f7ecffda68da5b72bf68390851ee",
+    "ops/production.py": "6f01f0bf57dea96e830956280d5f55fb596daca5e2dcc8fb186466ea0f5ccb16",
     "ops/telegram_audit.py": "31c41b67de33012957406127315a4256a5afb5bf9b3854acefd77c54690e05b9",
     "ops/test_v2_browser.py": "8ae854901b17f9c7a0dd5f38a2c9044d275496aacaed75dd05cd99292bd79719",
     "ops/test_v2_offline.sh": "9c64a45bd56f92537d277106272d27473be19be4c8e630ed57d7e37e134aa8b0",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
     "ops/trinity_v2_release.py": "b81ef5efd6d824fefb1c995d4f55bced1ebfa8a583c6e193be78693607956615",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "cd70e6630f9144cc277d1977e0b44f6a9515b6c0d09ea096cecdd921601ff2a3",
+    "ops/v2-release.json": "b7a49469b3841d0a2a81ba9c1cfe46154331a19f893120b04e38265a7622d4d1",
     "ops/v2-two-users.nginx.conf": "59624dec400218ba7ad07c5a2e3f0b31ed3663446ea66d3dd0360d10743c4aa3",
     "price_chart.js": "a31ca26e44fc1828c2b61834966ee914e9f1a4ef9a9f76d816833f1c7ee69e38",
     "rs_leadership.html": "34af02300a4430842b17d2010a6103b9d4813e9288ca74f7cdfe457b919c32c6",
@@ -34,7 +34,7 @@ FILES = {
     "strategy_g_panel.js": "163cd0655c3fe2529f7364cb156aedb8a8ae1d3b4b772b77158544b73201319d",
     "strategy_g_panel.py": "78e529036fba222eaf1832f179e4b8a7eb6487189d2228e55e56126e61d887f1",
     "strategy_g_panel.test.js": "09aadce7eef3332f05cab0f74b3b01173cc219cbacdec18893919bd0c68844df",
-    "test_production.py": "9c291ac0d5f9c34c4de9907bf53e7f5824e8fda6a6bda90c1607c64dbbe5023c",
+    "test_production.py": "faf5e3303fe845d48df7da7ec55c43a567d0871b2bf4307e549c5faf548366b6",
     "test_trinity_auth.py": "72532c6bbc1ecb253584cc3de2478010629ff062620932d7cc42494c8195fcf8",
     "test_trinity_free_quotes.py": "d7a6bbef105acf828d8ab197b6b07337f2d890da1372a2ae9d79265d57c254d8",
     "test_trinity_ledger.py": "fca495cd3acbf28afc990c0f315ad7efcd528c37f1109d1a5022067c70de0a44",
@@ -89,14 +89,23 @@ def main(rev):
     py=base/".venv311/bin/python"
     work=Path(tempfile.mkdtemp(prefix="production-",dir=base))
     (work/"ops").mkdir()
+    prior=[p for p in base.glob("production-*") if p!=work and p.is_dir()
+           and not p.is_symlink() and p.stat().st_uid==os.getuid()]
     def get(name):
+        for folder in prior:
+            source=folder/name
+            if source.is_file() and not source.is_symlink() and source.stat().st_size<2000000:
+                data=source.read_bytes()
+                if hashlib.sha256(data).hexdigest()==FILES[name]:
+                    (work/name).write_bytes(data)
+                    return
         url=f"https://raw.githubusercontent.com/darvasboys-lab/Sector-RS-Dashboard/{rev}/{name}"
         path=work/name
         subprocess.run(["curl","-q","-fsSL","--proto","=https","--proto-redir","=https","--retry","3",
                         "--max-time","90",url,"-o",path],check=True)
         if hashlib.sha256(path.read_bytes()).hexdigest()!=FILES[name]:
             raise RuntimeError("Release checksum mismatch "+name)
-    print("Downloading production package to",work,flush=True)
+    print("Preparing verified production package in",work,flush=True)
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         list(pool.map(get,FILES))
     print("Verified",len(FILES),"files",flush=True)
