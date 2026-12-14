@@ -97,12 +97,28 @@ def split_site(text,host):
         name=part.split()[0]
         if name=="location":
             route=" ".join(m[1].split())
-            check(route in ("/","= /","= /api/free-quotes","/api/free-quotes","= /api/trinity-v2/ledger","= /rs_leadership.html","= /favicon.ico")
-                  or re.search(r"\b(?:deny\s+all|return\s+40[34])\s*;",part),"Unknown Nginx location")
-            if re.search(r"\b(?:deny\s+all|return\s+40[34])\s*;",part):
+            path=re.sub(r"^(?:=|\^~) ","",route).strip("\"'")
+            contents=plain(part).split("{",1)[1].rsplit("}",1)[0]
+            directives=[v.strip() for v in contents.split(";") if v.strip()]
+            keys={d.split()[0] for d in directives}
+            blocked=any(re.fullmatch(r"return\s+40[34]",d) for d in directives) or (
+                "deny all" in directives and not keys & {"allow","satisfy","proxy_pass","rewrite","return"})
+            if blocked:
                 keep.append(part)
-            else:
+            elif path in ("/","/api/free-quotes","/api/trinity-v2/ledger","/rs_leadership.html","/favicon.ico"):
                 old.append(part)
+            elif (path.startswith(("/price_chart_cache/","/rs-")) or
+                  path.endswith((".js",".css",".html")) or
+                  (route.startswith(("~ ","~* ")) and
+                   re.search(r"(?:js|css|html|price_chart_cache|rs-)",route))) and (
+                  keys <= {"try_files","expires","add_header","etag","access_log","log_not_found",
+                           "gzip","gzip_static","default_type","index","sendfile","open_file_cache"}):
+                # V2 serves the same static root via its authenticated catch-all.
+                old.append(part)
+            else:
+                label=re.sub(r"[A-Za-z0-9_-]{26,}","[redacted]",route.split("?")[0])[:90]
+                raise RuntimeError("Unrecognized HTTPS location "+label+" directives "+
+                    ",".join(sorted(k for k in keys if re.fullmatch("[a-z_]+",k))))
         elif name in ("root","index","auth_basic","auth_basic_user_file","try_files","expires"):
             old.append(part)
         elif name=="include":

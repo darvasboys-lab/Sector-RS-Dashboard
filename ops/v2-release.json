@@ -9,7 +9,7 @@
     "open_dashboard.py": "e763919cf5384a41ac5a28f708ab42eb615f1a7975225112a85b1ca894b346aa",
     "ops/check_v2_vm.py": "9472e98046245d983ae2ad14f6733a16be0746d80244d1b78756c8edce2fad22",
     "ops/phase7.sh": "b19ef16b582bb0958cff2004cadaaa50b1112b31c5ae358b1d45dc3f2ea64f8b",
-    "ops/production.py": "6f01f0bf57dea96e830956280d5f55fb596daca5e2dcc8fb186466ea0f5ccb16",
+    "ops/production.py": "838168afa42f0dcf71bc4f962e58401cd581989a7327895c893c427347c4b7f0",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
     "ops/trinity_v2_release.py": "b81ef5efd6d824fefb1c995d4f55bced1ebfa8a583c6e193be78693607956615",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",

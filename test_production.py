@@ -109,3 +109,14 @@ class Installer(unittest.TestCase):
             self.assertEqual(p.identify(cfg,"example.org"),real)
             text="# leave this block alone\n"+SITE.replace("listen 443 ssl;","listen [::]:443 ssl; # IPv6")
             self.assertTrue(p.split_site(text,"example.org")[0].startswith("# leave"))
+
+    def test_static_locations(self):
+        for route in (r"~* \.(js|css)$",r'~ "^/rs-[a-f0-9]{20}/"', "^~ /price_chart_cache/", "= /dashboard_update_status.js"):
+            extra="location "+route+" {expires -1; try_files $uri =404;}"
+            site,legacy=p.split_site(SITE[:-1]+extra+"}","example.org")
+            self.assertIn(extra,legacy)
+            self.assertNotIn(extra,site)
+        for directive in ("proxy_pass http://secret;", "alias /private;", "auth_basic off; # deny all;\n"):
+            with self.assertRaisesRegex(RuntimeError,"Unrecognized HTTPS location") as err:
+                p.split_site(SITE[:-1]+"location /other.js {"+directive+"}}","example.org")
+            self.assertNotIn("secret",str(err.exception))
