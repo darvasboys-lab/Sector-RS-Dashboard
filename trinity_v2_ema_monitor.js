@@ -1,7 +1,11 @@
 /* Informational EMA20 proximity only, never a trade signal. */
 const trinityEmaMonitor=(()=>{
   const good=v=>Number.isFinite(v)&&v>0;
-  const date=v=>new Date(v).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+  const ist=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"});
+  function date(v){
+    const parts=Object.fromEntries(ist.formatToParts(v).map(({type,value})=>[type,value]));
+    return [parts.year,parts.month,parts.day].join("-");
+  }
   function evaluate(s,q,data,update,opened,now=Date.now()){
     const p=data?.prices?.[s];
     if(!data?.verified||data.retained||!p?.fresh||!good(p.ema20)||(update&&(update.state!=="CURRENT"||(update.target&&update.target!==data.date))))return {tone:"muted",label:"Verified daily EMA20 unavailable"};

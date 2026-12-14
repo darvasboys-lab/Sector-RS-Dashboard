@@ -74,33 +74,41 @@ def yahoo(wanted,now,opened):
             if p is None or p<=0:return s,None
             q={"price":p,"changePct":None,"quoteAt":t.isoformat(),"receivedAt":now.isoformat(),"source":"Yahoo Finance"}
             if not usable(q,now,opened):return s,None
-            key=(s,t.date().isoformat());prev=DAILY.get(key)
+            key=(s,t.date().isoformat())
+            with LOCK:prev=DAILY.get(key)
             if prev is None:
                 try:
                     hist=ticker.history(period="5d",interval="1d",auto_adjust=False,timeout=8,raise_errors=True)["Close"].dropna()
                     vals=[num(v) for d,v in hist.items() if d.date()<t.date()]
-                    if vals and vals[-1] and vals[-1]>0:prev=vals[-1];DAILY[key]=prev
+                    if vals and vals[-1] and vals[-1]>0:
+                        with LOCK:prev=DAILY.setdefault(key,vals[-1])
                 except Exception:pass
             if prev:q["changePct"]=(p/prev-1)*100
             return s,q
         except Exception:return s,None
     with ThreadPoolExecutor(max_workers=4) as pool:return {s:q for s,q in pool.map(one,wanted) if q}
 def quotes(wanted):
+    now=datetime.now(IST)
+    opened=market_open(now)
     with LOCK:
-        now=datetime.now(IST);opened=market_open(now);clock=time.monotonic()
-        due=[s for s in wanted if clock-ATTEMPT.get(s,-1e10)>=(60 if opened else 900)]
-        if due:
-            for s in due:ATTEMPT[s]=clock
-            g=google(set(due),now,opened);remaining=[s for s in due if s not in g]
-            try:y=yahoo(remaining,now,opened) if remaining else {}
-            except Exception:y={}
-            received=datetime.now(IST)
-            for s,q in {**y,**g}.items():
-                q={**q,"receivedAt":received.isoformat()}
-                old=CACHE.get(s)
-                if not old or not usable(old,now,opened) or stamp(q["quoteAt"])>=stamp(old["quoteAt"]):CACHE[s]=q
-        served=datetime.now(IST)
-        opened=market_open(served)
+        clock=time.monotonic()
+        due=[s for s in dict.fromkeys(wanted) if clock-ATTEMPT.get(s,-1e10)>=(60 if opened else 900)]
+        for s in due:ATTEMPT[s]=clock
+    fetched={}
+    if due:
+        g=google(set(due),now,opened)
+        remaining=[s for s in due if s not in g]
+        try:y=yahoo(remaining,now,opened) if remaining else {}
+        except Exception:y={}
+        fetched={**y,**g}
+    served=datetime.now(IST)
+    opened=market_open(served)
+    with LOCK:
+        for s,q in fetched.items():
+            if s not in due or ATTEMPT.get(s)!=clock or not usable(q,served,opened):continue
+            old=CACHE.get(s)
+            if not usable(old,served,opened) or stamp(q["quoteAt"])>=stamp(old["quoteAt"]):
+                CACHE[s]={**q,"receivedAt":served.isoformat()}
         visible={s:CACHE[s] for s in wanted if usable(CACHE.get(s),served,opened)}
         return {"quotes":visible,"servedAt":served.isoformat(),"marketOpen":opened,"googleConfigured":bool(os.environ.get("TRINITY_GOOGLE_QUOTES_CSV","").strip())}
 # The UI can launch only the fixed local headless refresh, never arbitrary commands.

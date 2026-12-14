@@ -8,6 +8,7 @@ import math
 import os
 import re
 import sqlite3
+import sys
 import tempfile
 from collections import defaultdict
 from contextlib import closing
@@ -391,6 +392,7 @@ def close_all_accounts(panel,status):
         try:
             close_account(UserLedger(user),panel,status)
         except Exception:
+            print(f"ERROR: EOD close failed for {user} on {panel.get('date')}",file=sys.stderr,flush=True)
             failed.append(user)
     require(not failed,"Closing marks failed for "+",".join(failed))
 
