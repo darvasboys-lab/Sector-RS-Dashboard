@@ -8,6 +8,7 @@ import math
 import os
 import re
 import sqlite3
+import sys
 import tempfile
 from collections import defaultdict
 from contextlib import closing
@@ -364,7 +365,9 @@ class UserLedger(Ledger):
         require(private(self.home) and not self.file.is_symlink() and (not self.file.exists() or private(self.file)))
 
     def connect(self):
+        from trinity_auth import check_sqlite_sidecars
         os.close(os.open(self.file,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600))
+        check_sqlite_sidecars(self.file)
         db=sqlite3.connect(self.file,timeout=10)
         db.execute("CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, id TEXT UNIQUE, body TEXT NOT NULL)")
         return db
@@ -389,6 +392,7 @@ def close_all_accounts(panel,status):
         try:
             close_account(UserLedger(user),panel,status)
         except Exception:
+            print(f"ERROR: EOD close failed for {user} on {panel.get('date')}",file=sys.stderr,flush=True)
             failed.append(user)
     require(not failed,"Closing marks failed for "+",".join(failed))
 
@@ -400,7 +404,7 @@ def private_api(handler, write):
         if not auth.same(h,write) or h.get("X-Trinity-Action")!="ledger-v2":
             return handler.js(403,{})
         try:
-            with auth.transaction() as db:
+            with auth.transaction(read_only=not write) as db:
                 s=auth.session(db,h,True)
                 if not s:
                     return handler.js(401,{})

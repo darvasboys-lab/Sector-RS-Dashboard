@@ -29,7 +29,7 @@ case "$action" in
       (set -C; printf '%s\n' "$origin" > "$base/origin")
     fi
     exec "$PYTHON" -B ops/trinity_v2_release.py stage ;;
-  init|list|break-glass) exec "$PYTHON" -B trinity_auth.py "$action" "$@" ;;
+  init|list|break-glass|pending-codes) exec "$PYTHON" -B trinity_auth.py "$action" "$@" ;;
   backup-two-user|restore-two-user|migrate-single)
     exec "$PYTHON" -B trinity_ledger.py "$action" "$@" ;;
   browser) exec "$PYTHON" -B ops/test_v2_browser.py "$@" ;;

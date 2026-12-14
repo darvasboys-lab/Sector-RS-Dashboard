@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import tempfile
 from threading import Thread
 import unittest
@@ -102,6 +103,67 @@ class Accounts(unittest.TestCase):
             self.call("ledger",headers=h,expected=401)
         for status in [403]*5+[429]:
             self.call("login",dict(user="udit",password=PASSWORD),expected=status)
+
+    def test_rate_limit_isolation(self):
+        self.enroll("udit")
+        a={"X-Trinity-Client-IP":"192.0.2.10"}
+        b={"X-Trinity-Client-IP":"192.0.2.20"}
+        for expected in [403]*5+[429]:
+            self.call("login",dict(user="udit",password=PASSWORD+"wrong"),a,expected)
+        # A different client is not locked out, nor is another action.
+        self.call("login",dict(user="udit",password=PASSWORD),b)
+        self.call("recover",dict(user="udit",password=PASSWORD,code="invalid"),a,403)
+        self.call("login",dict(user="aman",password=PASSWORD),a,403)
+
+    def test_read_only_auth_and_sidecars(self):
+        with auth.transaction() as writer:
+            self.assertEqual(auth.registered(),{})
+            with auth.transaction(read_only=True) as reader:
+                self.assertEqual(reader.execute("PRAGMA query_only").fetchone()[0],1)
+                with self.assertRaises(sqlite3.OperationalError):
+                    reader.execute("DELETE FROM users")
+        path=self.root/"auth/users.sqlite3-wal"
+        path.write_bytes(b"unsafe")
+        path.chmod(0o644)
+        try:
+            with self.assertRaises(PermissionError):
+                auth.registered()
+        finally:
+            path.unlink()
+
+    def test_new_password_policy(self):
+        self.assertEqual(len(self.codes["udit"]),16)
+        self.call("register",dict(user="udit",password="12345678",code=self.codes["udit"]),expected=400)
+        self.enroll("udit")
+        h=self.login("udit")
+        self.call("change-password",dict(current=PASSWORD,password="12345678"),h,400)
+        # Preserve login compatibility for a previously registered PIN.
+        with auth.transaction() as db:
+            salt=os.urandom(16)
+            db.execute("UPDATE users SET salt=?,pw=? WHERE id='udit'",(salt,auth.password("12345678",salt)))
+        self.login("udit","12345678")
+
+    def test_operator_commands_and_unlink_expiry(self):
+        self.enroll("udit")
+        h=self.login("udit")
+        self.call("telegram-pair",{},h)
+        self.call("telegram-unlink",{},h)
+        with auth.transaction(read_only=True) as db:
+            row=db.execute("SELECT pair,until,chat FROM users WHERE id='udit'").fetchone()
+            self.assertEqual(tuple(row),(None,None,None))
+        sim=telegram_tests.Alerts()
+        sim.setUp()
+        self.addCleanup(sim.doCleanups)
+        sim.store.put("summary","Verified shared model")
+        sim.store.put("health","Fresh EMA readings")
+        sim.store.put("watch",["ABC","XYZ"])
+        bot.personal(sim.store,"/health","123",1,True)
+        bot.personal(sim.store,"/watch","123",2,True)
+        bot.personal(sim.store,"/watch","456",3,False)
+        rows=dict(sim.store.db.execute("SELECT k,body FROM outbox"))
+        self.assertIn("Verified shared model",rows["reply:1"])
+        self.assertIn("ABC, XYZ",rows["reply:2"])
+        self.assertNotIn("reply:3",rows)
 
     def test_isolation(self):
         for user in auth.USERS:

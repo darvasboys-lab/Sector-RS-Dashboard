@@ -229,7 +229,7 @@ os._exit(0)
                 return body+"|TRINITY_HTTP|"+code+"|"+redirect+"|END"
             for protected in (response(login),response("","302","https://example.org/login")):
                 good=[protected,protected,"401","401","401","401",
-                      '{"authenticated":false}',response(login)]
+                      '{"authenticated":false}',"404","404",response(login)]
                 with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=good),patch.object(p.rel,"LIVE",live):
                     p.rel.probe("https://example.org",account=True)
             for bad in ([response("dashboard server-v2-auth")],
