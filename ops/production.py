@@ -183,7 +183,11 @@ def seed_bot(backup):
     old=rel.OPS/"telegram/alerts.sqlite"
     dest=V/"trinity-v2-users.sqlite3"
     check(old.is_file() and not old.is_symlink(),"Legacy Telegram state missing")
-    with closing(sqlite3.connect(old.as_uri()+"?mode=ro",uri=True)) as src,closing(sqlite3.connect(backup/"alerts.sqlite")) as copy:
+    # Telegram has been stopped by deploy(). An interrupted DELETE-mode
+    # transaction can leave a hot journal; SQLite must recover it before backup.
+    # mode=rw permits recovery but refuses to create a missing source database.
+    with closing(sqlite3.connect(old.as_uri()+"?mode=rw",uri=True,timeout=15)) as src,closing(sqlite3.connect(backup/"alerts.sqlite",timeout=15)) as copy:
+        check(src.execute("pragma integrity_check").fetchone()==("ok",),"Legacy bot database integrity failed")
         src.backup(copy)
         check(copy.execute("pragma integrity_check").fetchone()==("ok",),"Bot backup failed")
         values={k:json.loads(v) for k,v in copy.execute("SELECT k,v FROM kv WHERE k IN ('owner','offset','group','paused')")}

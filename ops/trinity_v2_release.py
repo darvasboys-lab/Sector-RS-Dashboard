@@ -221,10 +221,38 @@ def config():
     return origin,owner
 
 
-def probe(origin,account=False):
+def probe_args(origin):
     host=urlsplit(origin)
-    args=["curl","--silent","--show-error","--max-time","12","--noproxy","*",
-          "--resolve",f"{host.hostname}:{host.port or 443}:127.0.0.1"]
+    return ["curl","--silent","--show-error","--max-time","12","--noproxy","*",
+            "--resolve",f"{host.hostname}:{host.port or 443}:127.0.0.1"]
+
+
+def wait_for_auth(origin):
+    # A successful nginx reload can return before the new workers accept TLS.
+    # Only retry known not-ready statuses; never waive the final security probe.
+    args=probe_args(origin)+["--max-time","3","-H","Sec-Fetch-Site: same-origin",
+                             "-H","X-Trinity-Action: ledger-v2"]
+    for attempt in range(8):
+        code=run(*args,"-o","/dev/null","-w","%{http_code}",origin+"/api/trinity-v2/auth/session")
+        if code=="200":
+            return
+        check(code in ("401","502","503","504"),"Unexpected auth readiness HTTP "+code)
+        if attempt<7:
+            time.sleep(1)
+    raise RuntimeError("V2 auth endpoint not ready after nginx reload: HTTP "+code)
+
+
+def login_response(args,url):
+    raw=run(*args,"-w","|TRINITY_HTTP|%{http_code}|%{redirect_url}|END",url)
+    body,sep,meta=raw.rpartition("|TRINITY_HTTP|")
+    check(bool(sep),"Invalid HTTPS probe response")
+    code,redirect,end=meta.split("|",2)
+    check(end=="END","Invalid HTTPS probe response")
+    return body.strip(),code,redirect
+
+
+def probe(origin,account=False):
+    args=probe_args(origin)
     if two_user_mode():
         if not account:
             for path in ("/","/api/free-quotes","/api/trinity-v2/ledger"):
@@ -232,17 +260,21 @@ def probe(origin,account=False):
                 check(code in ("401","403","302"),"Check current access controls")
             return
         same=args+["-H","Sec-Fetch-Site: same-origin","-H","X-Trinity-Action: ledger-v2"]
+        expected=(LIVE/"trinity_login.html").read_text().strip()
+        check("TRINITY MOMENTUM" in expected,"Check staged login page")
         for path in ("/","/trinity_v2_panel_data.js"):
-            code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
-            check(code in ("200","302"),"Check protected route "+path)
-        landing=run(*same,"--fail",origin+"/")
-        check("TRINITY MOMENTUM" in landing and "server-v2-auth" not in landing,
-              "Check unauthenticated login page")
+            body,code,redirect=login_response(same,origin+path)
+            # Nginx may serve the login document internally or redirect to it.
+            # Never accept a bare HTTP 200 containing dashboard or signal data.
+            check((code=="200" and body==expected) or
+                  (code=="302" and redirect==origin+"/login"),
+                  "Check unauthenticated login protection for "+path+" (HTTP "+code+")")
         for path in ("/api/free-quotes","/api/vault/status","/api/vault/update","/api/trinity-v2/ledger"):
             code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
             check(code=="401","Check API protection for "+path)
         check(json.loads(run(*same,"--fail",origin+"/api/trinity-v2/auth/session"))=={"authenticated":False},"Check anonymous session")
-        check("TRINITY MOMENTUM" in run(*args,"--fail",origin+"/login"),"Check login")
+        body,code,_=login_response(args,origin+"/login")
+        check(code=="200" and body==expected,"Check login")
         check('content="server-v2-auth"' in (LIVE/"rs_leadership.html").read_text(),"Check account mode")
         return
     for path in ("/","/api/free-quotes","/api/trinity-v2/ledger"):
@@ -533,6 +565,8 @@ def deploy(before_switch=None):
         switch(LIVE,site)
         start()
         route_access(overrides)
+        if two_user_mode():
+            wait_for_auth(origin)
         probe(origin,account=True)
     except BaseException:
         rollback(slot)

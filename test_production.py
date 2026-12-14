@@ -169,16 +169,73 @@ class Installer(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 p.renew_pending(root)
 
+    def test_hot_journal_migration(self):
+        import sqlite3
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp,patch.object(p,"V",Path(tmp)),patch.object(p.rel,"OPS",Path(tmp)):
+            (p.V/"telegram").mkdir()
+            path=p.V/"telegram/alerts.sqlite"
+            old=p.Store(path)
+            with old.db:
+                old.db.execute("PRAGMA journal_mode=DELETE")
+                old.put("group","-998")
+                old.put("owner","13")
+                old.put("offset",44)
+                old.db.execute("CREATE TABLE padding(x BLOB)")
+                old.db.executemany("INSERT INTO padding VALUES(zeroblob(4096))",[()]*100)
+            old.db.close()
+            # Force an interrupted, spilled rollback-journal transaction.
+            script="""import os,sqlite3,sys
+db=sqlite3.connect(sys.argv[1])
+db.execute('PRAGMA cache_size=5')
+db.execute('BEGIN IMMEDIATE')
+db.execute('UPDATE padding SET x=randomblob(4096)')
+db.execute("UPDATE kv SET v='99' WHERE k='owner'")
+os._exit(0)
+"""
+            subprocess.run([sys.executable,"-c",script,str(path)],check=True)
+            self.assertTrue(Path(str(path)+"-journal").is_file())
+            from contextlib import closing
+            with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as db:
+                with self.assertRaises(sqlite3.OperationalError):
+                    db.execute("PRAGMA integrity_check").fetchone()
+            p.seed_bot(p.V)
+            current=p.Store(p.V/"trinity-v2-users.sqlite3")
+            self.assertEqual(current.get("owner"),"13")
+            self.assertEqual(current.get("offset"),44)
+            current.db.close()
+
+    def test_auth_readiness(self):
+        r=p.rel
+        with patch.object(r,"run",side_effect=["401","503","200"]) as run,patch.object(r.time,"sleep") as sleep:
+            r.wait_for_auth("https://example.org")
+            self.assertEqual(run.call_count,3)
+            self.assertEqual(sleep.call_count,2)
+        with patch.object(r,"run",return_value="401"),patch.object(r.time,"sleep"):
+            with self.assertRaisesRegex(RuntimeError,"not ready"):
+                r.wait_for_auth("https://example.org")
+        with patch.object(r,"run",return_value="403") as run,patch.object(r.time,"sleep"):
+            with self.assertRaisesRegex(RuntimeError,"Unexpected auth readiness"):
+                r.wait_for_auth("https://example.org")
+            self.assertEqual(run.call_count,1)
+
     def test_probe_accepts_login_status_and_checks_body(self):
-        from tempfile import TemporaryDirectory
-        with TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             live=Path(tmp)
+            login="TRINITY MOMENTUM login"
+            (live/"trinity_login.html").write_text(login)
             (live/"rs_leadership.html").write_text('<meta name="trinity" content="server-v2-auth">')
-            good=["200","200","TRINITY MOMENTUM login","401","401","401","401",
-                  '{"authenticated":false}',"TRINITY MOMENTUM"]
-            with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=good),patch.object(p.rel,"LIVE",live):
-                p.rel.probe("https://example.org",account=True)
-            bad=["200","200","dashboard server-v2-auth"]
-            with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=bad),patch.object(p.rel,"LIVE",live):
-                with self.assertRaisesRegex(RuntimeError,"unauthenticated login"):
+            def response(body,code="200",redirect=""):
+                return body+"|TRINITY_HTTP|"+code+"|"+redirect+"|END"
+            for protected in (response(login),response("","302","https://example.org/login")):
+                good=[protected,protected,"401","401","401","401",
+                      '{"authenticated":false}',response(login)]
+                with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=good),patch.object(p.rel,"LIVE",live):
                     p.rel.probe("https://example.org",account=True)
+            for bad in ([response("dashboard server-v2-auth")],
+                        [response(login),response("private signal data")],
+                        [response("redirect","302","https://other.invalid/login")],
+                        [response(login),response(login),"200"]):
+                with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=bad),patch.object(p.rel,"LIVE",live):
+                    with self.assertRaisesRegex(RuntimeError,"unauthenticated login protection|API protection"):
+                        p.rel.probe("https://example.org",account=True)
