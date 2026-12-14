@@ -168,3 +168,17 @@ class Installer(unittest.TestCase):
                 db.execute("UPDATE users SET pw=x'01',setup=NULL WHERE id='aman'")
             with self.assertRaises(RuntimeError):
                 p.renew_pending(root)
+
+    def test_probe_accepts_login_status_and_checks_body(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            live=Path(tmp)
+            (live/"rs_leadership.html").write_text('<meta name="trinity" content="server-v2-auth">')
+            good=["200","200","TRINITY MOMENTUM login","401","401","401","401",
+                  '{"authenticated":false}',"TRINITY MOMENTUM"]
+            with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=good),patch.object(p.rel,"LIVE",live):
+                p.rel.probe("https://example.org",account=True)
+            bad=["200","200","dashboard server-v2-auth"]
+            with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=bad),patch.object(p.rel,"LIVE",live):
+                with self.assertRaisesRegex(RuntimeError,"unauthenticated login"):
+                    p.rel.probe("https://example.org",account=True)

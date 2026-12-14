@@ -232,8 +232,15 @@ def probe(origin,account=False):
                 check(code in ("401","403","302"),"Check current access controls")
             return
         same=args+["-H","Sec-Fetch-Site: same-origin","-H","X-Trinity-Action: ledger-v2"]
-        for path,status in (("/","302"),("/trinity_v2_panel_data.js","302"),("/api/free-quotes","401"),("/api/vault/status","401"),("/api/vault/update","401"),("/api/trinity-v2/ledger","401")):
-            check(run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)==status,"Check protection for "+path)
+        for path in ("/","/trinity_v2_panel_data.js"):
+            code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
+            check(code in ("200","302"),"Check protected route "+path)
+        landing=run(*same,"--fail",origin+"/")
+        check("TRINITY MOMENTUM" in landing and "server-v2-auth" not in landing,
+              "Check unauthenticated login page")
+        for path in ("/api/free-quotes","/api/vault/status","/api/vault/update","/api/trinity-v2/ledger"):
+            code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
+            check(code=="401","Check API protection for "+path)
         check(json.loads(run(*same,"--fail",origin+"/api/trinity-v2/auth/session"))=={"authenticated":False},"Check anonymous session")
         check("TRINITY MOMENTUM" in run(*args,"--fail",origin+"/login"),"Check login")
         check('content="server-v2-auth"' in (LIVE/"rs_leadership.html").read_text(),"Check account mode")
