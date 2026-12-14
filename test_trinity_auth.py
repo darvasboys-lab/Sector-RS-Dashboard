@@ -203,12 +203,15 @@ class Accounts(unittest.TestCase):
         release=fixtures.release
         include=self.root/"access.conf"
         include.write_text(release.LEGACY)
+        proxy=self.root/"proxy.conf"
+        proxy.write_text("previous proxy")
         def install(*args):
             if args[:2]==("sudo","install"):
-                self.assertEqual(args[-1],include)
+                self.assertIn(args[-1],(include,proxy))
                 shutil.copyfile(args[-2],args[-1])
-        with patch.object(release,"ACCESS",include),patch.object(release,"run",side_effect=install):
+        with patch.object(release,"ACCESS",include),patch.object(release,"PROXY",proxy),patch.object(release,"run",side_effect=install):
             fixture.test_rollback()
+            self.assertEqual((fixture.root/"slot-unit/previous/proxy.conf").read_text(),"previous proxy")
             self.assertEqual(include.read_text(),release.LEGACY)
             self.assertEqual((fixture.root/"slot-unit/previous/access").read_text(),release.LEGACY)
 

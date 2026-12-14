@@ -267,7 +267,7 @@ def probe(origin,account=False):
             # Nginx may serve the login document internally or redirect to it.
             # Never accept a bare HTTP 200 containing dashboard or signal data.
             check((code=="200" and body==expected) or
-                  (code=="302" and redirect==origin+"/login"),
+                  (code=="302" and redirect in (origin+"/login","/login")),
                   "Check unauthenticated login protection for "+path+" (HTTP "+code+")")
         for path in ("/api/free-quotes","/api/vault/status","/api/vault/update","/api/trinity-v2/ledger"):
             code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
@@ -424,6 +424,7 @@ def checkpoint(folder):
         access=ACCESS.read_text().strip()
         check(access in (LEGACY,NEW),"Expected dedicated Nginx include")
         (old/"access").write_text(access)
+        (old/"proxy.conf").write_text(PROXY.read_text())
     record=dict(web=str(prior),slot=str(app) if app else None,files=files(prior),overrides=files(old),
                 code=files((app/"app") if app else OLD))
     (folder/"rollback.json").write_text(json.dumps(record))
@@ -472,6 +473,7 @@ def start():
 
 
 ACCESS=Path("/etc/nginx/snippets/trinity-access.conf")
+PROXY=ACCESS.with_name("v2-two-users.nginx.conf")
 LEGACY="include /etc/nginx/snippets/trinity-legacy.conf;"
 NEW="include /etc/nginx/snippets/v2-two-users.nginx.conf;"
 
@@ -507,6 +509,10 @@ def route_access(folder):
     path=folder/"access"
     if path.is_file():
         check(path.read_text().strip() in (LEGACY,NEW),"Unexpected Nginx access mode")
+        snippet=folder/"proxy.conf"
+        if snippet.is_file():
+            check(not PROXY.is_symlink() and not snippet.is_symlink(),"Linked proxy snippet")
+            run("sudo","install","-m","0644",snippet,PROXY)
         run("sudo","install","-m","0644",path,ACCESS)
         run("sudo","nginx","-t")
         run("sudo","systemctl","reload","nginx")
@@ -535,7 +541,9 @@ def deploy(before_switch=None):
     nginx=run("sudo","nginx","-T")
     if two_user_mode():
         check(not ACCESS.is_symlink() and "# configuration file "+str(ACCESS)+":" in nginx,"Check HTTPS access include")
-        check(proxy_config(ACCESS.with_name("trinity-legacy.conf").read_text())==ACCESS.with_name("v2-two-users.nginx.conf").read_text(),"Check staged HTTPS snippet")
+        proxy=proxy_config(ACCESS.with_name("trinity-legacy.conf").read_text())
+        old_proxy=proxy.replace("error_page 401 = @trinity_login;\n}\nlocation @trinity_login {\n    absolute_redirect off;\n    return 302 /login;", "error_page 401 =302 /login;")
+        check(not PROXY.is_symlink() and PROXY.read_text() in (proxy,old_proxy),"Check staged HTTPS snippet")
         node=shutil.which("node",path=f"{V2}/bin:/usr/local/bin:/usr/bin:/bin")
         check(node and int(run(node,"-p","process.versions.node.split('.')[0]"))>=18,"Install service Node 18+ first")
     else:
@@ -553,6 +561,7 @@ def deploy(before_switch=None):
     service_files(overrides,origin,owner)
     if two_user_mode():
         (overrides/"access").write_text(NEW)
+        (overrides/"proxy.conf").write_text(proxy)
     checkpoint(slot)
     verify_rollback(slot,full=True)
     print("Verified rollback checkpoint",slot,flush=True)
