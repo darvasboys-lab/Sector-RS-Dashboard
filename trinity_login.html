@@ -39,6 +39,9 @@ function show(next){
   q("#code").required=mode!=="login";
   q("span").textContent=mode==="register"?"Setup code":"Recovery code";
   q("#password").autocomplete=mode==="login"?"current-password":"new-password";
+  q("#password").minLength=mode==="login"?8:12;
+  q("#password").pattern=mode==="login"?"[0-9]{8}|.{12,128}":".{12,128}";
+  q("#password").title=q("#password").placeholder=mode==="login"?"Existing PIN or 12–128 characters":"12–128 characters";
   q("nav").replaceChildren();
   for(const key in names)if(key!==mode){
     const b=document.createElement("button");

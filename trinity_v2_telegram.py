@@ -227,6 +227,15 @@ def personal(store, text, chat, uid, operator):
         if not auth.link(parts[1], chat):
             return
         reply = "Private account linked."
+    elif operator and cmd in ("/health","/watch"):
+        if cmd=="/health":
+            reply=(store.get("summary","Awaiting verified dashboard")+"\n"+
+                   store.get("health","Awaiting market readings"))
+        else:
+            watch=store.get("watch",[])
+            reply="Shared Fresh Gems • "+str(store.get("last","Awaiting first verified close"))+"\n"+(", ".join(watch) if watch else "No verified watchlist")
+        store.enqueue("reply:"+str(uid),reply)
+        return
     elif operator and cmd in ("/pair","/unlink","/pause","/resume","/distance"):
         store.enqueue("reply:"+str(uid),command(store,text))
         return

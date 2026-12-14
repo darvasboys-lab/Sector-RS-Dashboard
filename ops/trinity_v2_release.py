@@ -273,6 +273,9 @@ def probe(origin,account=False):
             code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
             check(code=="401","Check API protection for "+path)
         check(json.loads(run(*same,"--fail",origin+"/api/trinity-v2/auth/session"))=={"authenticated":False},"Check anonymous session")
+        for path in ("/api/trinity-v2/auth/check","/_session"):
+            code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
+            check(code=="404","Check internal auth endpoint protection for "+path)
         body,code,_=login_response(args,origin+"/login")
         check(code=="200" and body==expected,"Check login")
         check('content="server-v2-auth"' in (LIVE/"rs_leadership.html").read_text(),"Check account mode")
@@ -542,8 +545,9 @@ def deploy(before_switch=None):
     if two_user_mode():
         check(not ACCESS.is_symlink() and "# configuration file "+str(ACCESS)+":" in nginx,"Check HTTPS access include")
         proxy=proxy_config(ACCESS.with_name("trinity-legacy.conf").read_text())
-        old_proxy=proxy.replace("error_page 401 = @trinity_login;\n}\nlocation @trinity_login {\n    absolute_redirect off;\n    return 302 /login;", "error_page 401 =302 /login;")
-        check(not PROXY.is_symlink() and PROXY.read_text() in (proxy,old_proxy),"Check staged HTTPS snippet")
+        prior_proxy=proxy.replace("location = /api/trinity-v2/auth/check {\n    return 404;\n}\n","").replace("    proxy_set_header X-Trinity-Client-IP $remote_addr;\n","")
+        old_proxy=prior_proxy.replace("error_page 401 = @trinity_login;\n}\nlocation @trinity_login {\n    absolute_redirect off;\n    return 302 /login;", "error_page 401 =302 /login;")
+        check(not PROXY.is_symlink() and PROXY.read_text() in (proxy,prior_proxy,old_proxy),"Check staged HTTPS snippet")
         node=shutil.which("node",path=f"{V2}/bin:/usr/local/bin:/usr/bin:/bin")
         check(node and int(run(node,"-p","process.versions.node.split('.')[0]"))>=18,"Install service Node 18+ first")
     else:

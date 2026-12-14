@@ -175,9 +175,9 @@
       button(b,"Disconnect Telegram",()=>settings("telegram-unlink"));
       const d=node("details"),f=node("form");
       d.append(node("summary","Change password"),f);b.append(d);
-      const inputs=["Current password","New password (8-digit PIN or 12–128 characters)"].map((label,i)=>{
+      const inputs=["Current password","New password (12–128 characters)"].map((label,i)=>{
         const el=document.createElement("input");
-        el.type="password";el.placeholder=label;el.required=true;el.maxLength=128;el.minLength=8;el.pattern="[0-9]{8}|.{12,128}";
+        el.type="password";el.placeholder=label;el.required=true;el.maxLength=128;el.minLength=i?12:8;el.pattern=i?".{12,128}":"[0-9]{8}|.{12,128}";
         el.setAttribute("aria-label",label);el.autocomplete=i?"new-password":"current-password";
         el.style.cssText="display:block;width:100%;box-sizing:border-box;padding:12px;margin:8px 0;font-size:16px";
         f.append(el);return el;
