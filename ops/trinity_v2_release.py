@@ -264,10 +264,11 @@ def probe(origin,account=False):
         check("TRINITY MOMENTUM" in expected,"Check staged login page")
         for path in ("/","/trinity_v2_panel_data.js"):
             body,code,redirect=login_response(same,origin+path)
-            # Nginx may serve the login document internally or redirect to it.
-            # Never accept a bare HTTP 200 containing dashboard or signal data.
-            check((code=="200" and body==expected) or
-                  (code=="302" and redirect==origin+"/login"),
+            # error_page 401 =302 /login internally serves the login page
+            # with status 302 and no Location header. Verify the entire body.
+            # Do not accept arbitrary dashboard or signal data at any status.
+            check((code in ("200","302") and not redirect and body==expected) or
+                  (code=="302" and redirect==origin+"/login" and not body),
                   "Check unauthenticated login protection for "+path+" (HTTP "+code+")")
         for path in ("/api/free-quotes","/api/vault/status","/api/vault/update","/api/trinity-v2/ledger"):
             code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)
