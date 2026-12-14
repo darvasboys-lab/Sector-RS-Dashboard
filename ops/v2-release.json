@@ -11,7 +11,7 @@
     "ops/phase7.sh": "b19ef16b582bb0958cff2004cadaaa50b1112b31c5ae358b1d45dc3f2ea64f8b",
     "ops/production.py": "691b15f69f5010cdbe5015402c2cbb57f652fa73e27fdaa28393b88bb8322969",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
-    "ops/trinity_v2_release.py": "2a671583e1b7eb851914d4fb5ec53401b72118435074a62ca56ffe7af4b07ad2",
+    "ops/trinity_v2_release.py": "3d03773f2387306195cce1e2330c178045545feb42cd839fe4d6fae4ae151f88",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
     "ops/v2-two-users.nginx.conf": "7cfd3b17420ae38fd06fc10ea111d07e8a1d797d86fc56f101c18c598e44b429",
     "price_chart.js": "a31ca26e44fc1828c2b61834966ee914e9f1a4ef9a9f76d816833f1c7ee69e38",
