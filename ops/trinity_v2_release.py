@@ -335,7 +335,7 @@ def service_files(directory,origin,owner):
                f"ExecStart={PY} -Bu {app}/{cmd}"]
         if two_user_mode():
             lines=[line.replace("trinity-v2.sqlite3","trinity-v2-users.sqlite3") for line in lines if "TRINITY_LEDGER_" not in line]
-            lines.extend(["Environment=PATH=/usr/local/bin:/usr/bin:/bin","Environment=TRINITY_TWO_USER=1",f"Environment=TRINITY_AUTH_DIR={V2}/auth",
+            lines.extend([f"Environment=PATH={V2}/bin:/usr/local/bin:/usr/bin:/bin","Environment=TRINITY_TWO_USER=1",f"Environment=TRINITY_AUTH_DIR={V2}/auth",
                           f"Environment=TRINITY_ACCOUNTS_DIR={V2}/accounts",
                           "UnsetEnvironment=TRINITY_LEDGER_DIR TRINITY_LEDGER_KEY TRINITY_LEDGER_OWNER"])
         if name=="trinity-telegram":
@@ -440,7 +440,7 @@ def rollback(folder):
     print("Previous site and services restored. Private V2 state retained.")
 
 
-def deploy():
+def deploy(before_switch=None):
     audit()
     origin,owner=config()
     run("sudo","nginx","-t")
@@ -449,7 +449,7 @@ def deploy():
     if two_user_mode():
         check(not ACCESS.is_symlink() and "# configuration file "+str(ACCESS)+":" in nginx,"Check HTTPS access include")
         check(sha(HERE/"v2-two-users.nginx.conf")==sha(ACCESS.with_name("v2-two-users.nginx.conf")),"Check staged HTTPS snippet")
-        node=shutil.which("node",path="/usr/local/bin:/usr/bin:/bin")
+        node=shutil.which("node",path=f"{V2}/bin:/usr/local/bin:/usr/bin:/bin")
         check(node and int(run(node,"-p","process.versions.node.split('.')[0]"))>=18,"Install service Node 18+ first")
     else:
         check(re.search(r"proxy_set_header\s+X-Trinity-Owner\s+\$remote_user\s*;",nginx),
@@ -471,6 +471,8 @@ def deploy():
     print("Verified rollback checkpoint",slot,flush=True)
     try:
         stop()
+        if before_switch:
+            before_switch()
         switch(ACTIVE,slot)
         units(overrides)
         switch(LIVE,site)

@@ -1,6 +1,8 @@
 # Trinity Momentum V2.0 — Phase 7: two private portfolios
 
-Approved scope, 2026-12-14. Development only; no production activation or changes to the live VM. Base: reviewed udit-dev commit 5003a14 (0670ae0 release plus browser review tooling). Keep the original nine phases and approved strategy/Gold UI.
+**First production switch** — use the pinned ops/install_production.py bootstrap from a private SSH terminal. It runs the tests, reads the existing origin, prepares the access include and private Node runtime, and invokes deployment automatically. Keep the enrollment codes private. Existing browser holdings remain local. The manual instructions below are for staging or recovery. After a successful switch use bash "$HOME/Trinity/v2/current/app/ops/phase7.sh" rollback to return to the previous release.
+
+Original scope, 2026-12-14. Production installation is a separate operator action. Base: reviewed udit-dev commit 5003a14 (0670ae0 release plus browser review tooling). Keep the original nine phases and approved strategy/Gold UI.
 
 ## User experience
 

@@ -1,0 +1,85 @@
+"""No live files, network, service starts or sudo."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent/"ops"))
+import production as p
+
+SITE="""server {listen 80;return 301 https://$host$request_uri;}
+server {
+listen 443 ssl;
+server_name example.org;
+ssl_certificate /cert;
+ssl_certificate_key /key;
+root /var/www/trinity-live/current;
+index rs_leadership.html;
+auth_basic "Legacy";
+auth_basic_user_file /etc/users;
+location / {try_files $uri $uri/ =404;}
+location = /api/free-quotes {proxy_pass http://127.0.0.1:8765;}
+}"""
+
+
+class Installer(unittest.TestCase):
+    def test_split(self):
+        site,legacy=p.split_site(SITE,"example.org")
+        self.assertIn("ssl_certificate_key /key",site)
+        self.assertIn("return 301",site)
+        self.assertIn(str(p.access),site)
+        self.assertNotIn("auth_basic",site)
+        self.assertIn("auth_basic_user_file",legacy)
+        self.assertIn("proxy_pass",legacy)
+        for bad in [SITE+SITE,SITE.replace("443 ssl","80"),SITE.replace("example.org","other"),
+                    SITE.replace("location /","location /unrelated")]:
+            with self.assertRaises(RuntimeError):
+                p.split_site(bad,"example.org")
+
+    def test_pairing(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(p,"V",Path(tmp)),patch.object(p.rel,"OPS",Path(tmp)):
+            (p.V/"telegram").mkdir()
+            old=p.Store(p.V/"telegram/alerts.sqlite")
+            with old.db:
+                old.put("group","-998")
+                old.put("owner","13")
+                old.put("book",{"ABC":1})
+                old.put("offset",44)
+                old.enqueue("old","do not forward")
+            old.db.close()
+            p.seed_bot(p.V)
+            current=p.Store(p.V/"trinity-v2-users.sqlite3")
+            self.assertEqual(current.get("group"),"-998")
+            self.assertEqual(current.get("offset"),44)
+            self.assertIsNone(current.get("book"))
+            self.assertEqual(current.db.execute("select count(*) from outbox").fetchone()[0],0)
+            current.db.close()
+
+    def test_restore_include(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"access").write_text(p.rel.LEGACY)
+            with patch.object(p.rel,"run") as run:
+                p.rel.route_access(root)
+                self.assertEqual(run.call_args.args,("sudo","systemctl","reload","nginx"))
+                (root/"access").write_text("bad")
+                with self.assertRaises(RuntimeError):
+                    p.rel.route_access(root)
+
+    def test_failed_health_rolls_back(self):
+        from contextlib import ExitStack
+        r=p.rel
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as ctx:
+            slot=Path(tmp)
+            mocks={name:ctx.enter_context(patch.object(r,name)) for name in (
+                "audit","config","run","probe","candidate","check_stage","service_files",
+                "checkpoint","verify_rollback","stop","switch","units","start","route_access","rollback","two_user_mode")}
+            mocks["two_user_mode"].return_value=False
+            mocks["config"].return_value=("https://example.org","legacy")
+            mocks["candidate"].return_value=slot
+            mocks["probe"].side_effect=[None,RuntimeError("failed HTTPS")]
+            mocks["run"].side_effect=lambda *cmd: ("proxy_set_header X-Trinity-Owner $remote_user;"
+                if "-T" in cmd else "" if "ExecStartPost" in cmd else "operator")
+            with self.assertRaisesRegex(RuntimeError,"failed HTTPS"):
+                r.deploy()
+            mocks["rollback"].assert_called_once_with(slot)
