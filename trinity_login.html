@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trinity Momentum · Account</title>
+<style>
+*{box-sizing:border-box}body{background:#faf8f2;color:#242331;margin:0;font:16px/1.5 system-ui;display:grid;place-items:center;min-height:100svh}
+main{width:min(92%,390px);padding:28px;background:white;border:1px solid #dfd6bf;border-radius:20px;box-shadow:0 16px 56px #4633000d}
+strong{color:#876513;font-size:13px;letter-spacing:.11em}h1{font-size:25px;margin:10px 0 18px}
+label{font-size:14px;font-weight:600}input,select,button{display:block;width:100%;min-height:46px;padding:10px 12px;margin:5px 0 14px;font:16px system-ui;border-radius:10px;border:1px solid #d5d0c6;color:inherit;background:white}
+button{cursor:pointer;background:#212233;color:white;border:none;font-weight:600}nav{display:flex;gap:10px}nav button{background:none;color:#75560c;font-size:14px;padding:4px;margin:0}code{display:block;overflow-wrap:anywhere;background:#fff5d8;padding:14px;margin:16px 0}#error{color:#9e301b}[hidden]{display:none}
+</style>
+<main>
+<strong>TRINITY MOMENTUM</strong>
+<h1>Sign in</h1>
+<form method="post" action="/login">
+<label>Account<select id="user"><option value="udit">Udit</option><option value="aman">Aman</option></select></label>
+<label hidden><span></span><input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label>Password<input id="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password" placeholder="12–128 characters"></label>
+<p id="error" role="alert"></p>
+<button disabled>Sign in</button>
+</form>
+<nav></nav>
+<section hidden>Save this recovery code offline. You’ll need it if you forget your password. It appears only once.<code></code><button>I saved my code</button></section>
+</main>
+<script>
+const q=s=>document.querySelector(s),form=q("form"),submit=q("form button"),error=q("#error");
+const names={login:"Sign in",register:"Register",recover:"Forgot password"};
+let mode;
+function show(next){
+  mode=next;
+  form.reset();
+  q("code").textContent=error.textContent="";
+  q("section").hidden=true;
+  form.hidden=false;
+  q("h1").textContent=names[mode];
+  submit.textContent=mode==="recover"?"Reset password":names[mode];
+  q("#code").parentNode.hidden=mode==="login";
+  q("#code").required=mode!=="login";
+  q("span").textContent=mode==="register"?"Setup code":"Recovery code";
+  q("#password").autocomplete=mode==="login"?"current-password":"new-password";
+  q("nav").replaceChildren();
+  for(const key in names)if(key!==mode){
+    const b=document.createElement("button");
+    b.textContent=names[key];b.onclick=()=>show(key);q("nav").append(b);
+  }
+}
+q("section button").onclick=()=>show("login");
+form.onsubmit=async e=>{
+  e.preventDefault();
+  if(location.protocol!=="https:"||submit.disabled)return;
+  submit.disabled=true;q("nav").hidden=true;
+  try{
+    const r=await fetch("/api/trinity-v2/auth/"+mode,{method:"POST",cache:"no-store",redirect:"error",
+      headers:{"Content-Type":"application/json","X-Trinity-Action":"auth-v2"},
+      body:JSON.stringify({user:q("#user").value,password:q("#password").value,code:q("#code").value.trim()})});
+    const data=await r.json();
+    if(!r.ok){error.textContent=data.error||"Please try again.";return;}
+    if("BroadcastChannel" in window)new BroadcastChannel("trinity-session").postMessage("changed");
+    if(mode==="login"){location.replace("/");return;}
+    form.reset();form.hidden=true;q("nav").replaceChildren();
+    q("h1").textContent="Save your recovery code";
+    q("code").textContent=data.recovery;q("section").hidden=false;
+  }catch{error.textContent="Account service unavailable.";}
+  finally{submit.disabled=false;q("nav").hidden=false;}
+};
+window.addEventListener("pagehide",()=>{form.reset();q("code").textContent=""});
+if(location.protocol==="https:"){show("login");submit.disabled=false;}
+else q("main").textContent="Use the secure HTTPS address to sign in.";
+</script>
+</html>

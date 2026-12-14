@@ -36,7 +36,13 @@
     if(!bar||bar.querySelector(".tm-top-customizer"))return;
     const panels=new Map(),mobile=window.matchMedia("(max-width:700px)");
     let state=normalize(null),editing=false,gesture=null,stored=true;
-    try{state=normalize(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(_){stored=false;}
+    const pref=window.trinityLedger?.preferenceKey;
+    let storageKey=pref?null:KEY;
+    if(pref)window.addEventListener("trinityPreferences",()=>{
+      storageKey=pref(KEY);
+      try{state=normalize(JSON.parse(localStorage.getItem(storageKey)||"null"));apply();}catch{}
+    },{once:true});
+    if(!pref)try{state=normalize(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(_){stored=false;}
     const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
     const btn=(txt,label)=>{const n=el("button","",txt);n.type="button";n.title=label;n.setAttribute("aria-label",label);return n;};
     const tools=el("div","tm-top-customizer"),toggle=btn("Customize top bar","Customize top bar order, size and text"),reset=btn("Reset top bar","Reset only top bar customization"),notice=el("span","tm-top-notice",stored?"":"Browser storage unavailable");
@@ -57,7 +63,7 @@
     const profile=()=>mobile.matches?"mobile":"desktop";
     const size=id=>state.sizes[id][profile()];
     function save(){
-      try{localStorage.setItem(KEY,JSON.stringify(state));stored=true;notice.textContent=editing?"Saved automatically":"Top bar saved";}
+      try{if(!storageKey)return;localStorage.setItem(storageKey,JSON.stringify(state));stored=true;notice.textContent=editing?"Saved automatically":"Top bar saved";}
       catch(_){stored=false;notice.textContent="Browser storage unavailable · session only";}
     }
     function applySize(id){
@@ -157,7 +163,7 @@
     toggle.onclick=()=>setEdit(!editing);
     reset.onclick=()=>{if(!window.confirm("Reset top bar order, size and text only? Your other layouts and trading records stay unchanged."))return;finish(true);state=normalize(null);apply();save();};
     mobile.addEventListener("change",()=>{finish(true);apply();});
-    window.addEventListener("storage",e=>{if(e.key!==KEY||gesture)return;try{state=normalize(JSON.parse(e.newValue||"null"));apply();notice.textContent="Top bar synced";}catch(_){}});
+    window.addEventListener("storage",e=>{if(!storageKey||e.key!==storageKey||gesture)return;try{state=normalize(JSON.parse(e.newValue||"null"));apply();notice.textContent="Top bar synced";}catch(_){}});
   }
   if(typeof module!=="undefined"&&module.exports)module.exports={normalize,dims,move,resize};
   else document.addEventListener("DOMContentLoaded",mount);

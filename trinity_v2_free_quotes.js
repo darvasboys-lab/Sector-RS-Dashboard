@@ -3,6 +3,9 @@
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const keys=["SectorRS.trinityV2.actualPortfolio.v1","SectorRS.trinityV2.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
   if(window.trinityLedger?.enabled)keys.splice(0,2);
+  const pref=window.trinityLedger?.preferenceKey;
+  if(pref)keys.splice(0,keys.length-2);
+  const storageKey=k=>pref?pref(k):k;
   const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
   const money=v=>v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
   const pct=v=>Number.isFinite(v)?(v>0?"+":"")+v.toFixed(2)+"%":"—";
@@ -98,8 +101,8 @@
     const refresh=el("button","Refresh quotes"),pause=el("button","Pause quotes"),exp=el("button","Export browser settings"),imp=el("button","Import browser settings"),file=el("input");file.type="file";file.hidden=true;file.accept=".json,application/json";
     refresh.onclick=()=>tick();
     pause.onclick=()=>{enabled=!enabled;emaStates.clear();pause.textContent=enabled?"Pause quotes":"Resume quotes";if(enabled)tick();else render();};
-    exp.onclick=()=>{try{const values={};for(const k of keys){const v=localStorage.getItem(k);if(v!==null)values[k]=v;}const a=el("a");const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,values},null,2)],{type:"application/json"}));a.href=url;a.download="SectorRS-browser-settings.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(_){alert("Browser settings unavailable.");}};
-    imp.onclick=()=>file.click();file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>1000000)return;const d=JSON.parse(await f.text());if(d.version!==1||!d.values)throw Error();if(!confirm("Replace selected browser settings?"))return;for(const k of keys)if(typeof d.values[k]==="string")localStorage.setItem(k,d.values[k]);location.reload();}catch(_){alert("Invalid browser settings file.");}};
+    exp.onclick=()=>{try{const values={};for(const k of keys){const v=localStorage.getItem(storageKey(k));if(v!==null)values[k]=v;}const a=el("a");const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,values},null,2)],{type:"application/json"}));a.href=url;a.download="SectorRS-browser-settings.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(_){alert("Browser settings unavailable.");}};
+    imp.onclick=()=>file.click();file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>1000000)return;const d=JSON.parse(await f.text());if(d.version!==1||!d.values)throw Error();if(!confirm("Replace selected browser settings?"))return;for(const k of keys)if(typeof d.values[k]==="string")localStorage.setItem(storageKey(k),d.values[k]);location.reload();}catch(_){alert("Invalid browser settings file.");}};
     soundButton=el("button","Enable EMA alerts");soundButton.type="button";soundButton.setAttribute("aria-pressed","false");soundButton.onclick=toggleSound;soundButton.title="Enable audio in this tab; a test tone plays. Browser may require enabling again after reload.";
     // Keep primary quote actions visible; secondary actions move into settings.
     for(const action of [pause,exp,imp])action.dataset.tmMenuAction="true";

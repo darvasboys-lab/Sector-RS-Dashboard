@@ -26,4 +26,27 @@ Registration creates a password and displays a high-entropy recovery code once, 
 5. Isolated staging, migration and rollback tested with fake data; update release manifest/checksums and affected Chromium tests. Verify off-VM encrypted backup/restore and HTTPS before activation.
 6. Keep existing site/services and original phase holds unchanged until separate production approval.
 
-Status: specification recorded; implementation, integration and tests are not yet accepted.
+
+## Operator guide
+
+Use the feature branch checkout outside the web root. One Python service at 127.0.0.1:8765 serves quotes, sessions and portfolios. The existing refresh and Telegram services share the two private SQLite accounts. No additional server or identity provider is needed.
+
+### Stage first
+
+Run `bash ops/phase7.sh stage` from the checkout as the existing VM user. This tests the build, audits the VM and creates a separate staged release. If prompted, enter the existing HTTPS origin without a trailing slash. No account setup, service switch, bot start or publication happens here. Use the existing Python 3.11 virtual environment and Node 18+ with full ICU. The wrapper can reuse Node from the prior private review for staging. The older check_v2_vm and stage_v2_vm downloads target an earlier commit.
+
+Run `bash ops/phase7.sh browser /absolute/path/to/staged/web` on a QA machine with Playwright and Chromium. Use PYTHON to select its interpreter. Repeat with `--engine webkit`. Browser fixtures simulate login and API replies. Verify actual HTTPS, proxy access, cookie handling and both accounts on a separate test host before changing production. Check that anonymous dashboard and feed requests redirect to login, quotes and the ledger reject anonymous access and signed-in users can see only their own confirmations across two devices. Verify the rendered login on iPhone. Do not run a second Telegram poller.
+
+### One-time setup on each approved host
+
+1. As the service account in a private terminal, run `bash ops/phase7.sh init` once. Give each person only their own displayed setup code privately. Never log, screenshot or commit codes. Use `bash ops/phase7.sh list` for status. Each person registers, saves the one-time recovery code offline and signs in. Lost password and recovery code together require separately authorized `bash ops/phase7.sh break-glass --user udit` or the equivalent for aman.
+2. If an existing single-owner server ledger must move, pause writes, retain its original encrypted backup and separate key, confirm the owner and use `bash ops/phase7.sh migrate-single --source "$HOME/Trinity/v2/private" --key "$HOME/Trinity/v2/account.key" --owner udit` only if Udit owns it. For Aman specify aman instead. Never repeat for the other account. Browser data stays in the original browser.
+3. Verify Node 18+ at a standard service path, Python dependencies, the refresh pre-start command and the private existing Telegram bot.env. On the dedicated TLS server with auth_request support, preserve the old site locations, root, index and authentication directives together in /etc/nginx/snippets/trinity-legacy.conf. Replace those directives in the server with a single include of /etc/nginx/snippets/trinity-access.conf. Initially that file must contain only `include /etc/nginx/snippets/trinity-legacy.conf;`. Install ops/v2-two-users.nginx.conf unchanged as /etc/nginx/snippets/v2-two-users.nginx.conf. Retain HTTPS certificates and the HTTP redirect. Check nginx -t and verify legacy protection before proceeding. Remove conflicting location blocks. The selected include changes only during the approved deployment.
+4. After explicit approval, `bash ops/phase7.sh deploy` rebuilds, checkpoints and switches the app and access include. Verify with `bash ops/phase7.sh health` and both real logins. The service probe only tests anonymous access and release markers. Use `bash ops/phase7.sh rollback` to restore the previous services, site and access selection. Account databases stay private and are never rolled back automatically. Reconcile any new entries before resuming legacy writes.
+5. In Portfolio → Overview choose Pair private Telegram, then send the displayed /linkme command privately within ten minutes. The new bot state needs separate group pairing by the operator using /pair. Confirm delivery to both private chats and the common group. Check daily closing marks and the next refresh.
+
+### Encrypted backup
+
+Use `bash ops/phase7.sh backup-two-user --dest "$HOME/trinity-$(date +%s).enc"` with a dedicated passphrase. Transfer the verified encrypted file off the VM and keep the passphrase separately. No automatic transfer is configured. Use `bash ops/phase7.sh restore-two-user --source /path/to/archive.enc --dest "$HOME/trinity-restore-test"` with a new directory. Check the restored auth and accounts folders privately. Sessions and Telegram links are excluded. After an authorized recovery replace both folders together with services stopped and re-pair Telegram. Avoid restoring obsolete credentials from a stale archive.
+
+Offline tests use simulated accounts and no real orders. VM cutover, real browser layouts, external backup transfer, Telegram delivery and live market checks remain separate.

@@ -155,10 +155,20 @@ def static_path(path):
     f=(ROOT/name).resolve()
     return f if f.is_relative_to(ROOT) and f.is_file() else None
 class Handler(BaseHTTPRequestHandler):
+    def auth_route(self,write):
+        if self.path.startswith('/api/trinity-v2/auth/'):
+            from trinity_auth import endpoint
+            endpoint(self,write)
+            return True
     def log_message(self,*args):pass
     def send(self,code,body,ctype):
         try:
-            self.send_response(code);self.send_header("Content-Type",ctype);self.send_header("Content-Length",str(len(body)));self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.send_header("X-Frame-Options","DENY");self.send_header("Referrer-Policy","no-referrer");self.end_headers()
+            self.send_response(code);self.send_header("Content-Type",ctype);self.send_header("Content-Length",str(len(body)));self.send_header("Cache-Control","private, no-store")
+            self.send_header("Vary","Cookie")
+            if getattr(self,"cookie",None):
+                self.send_header("Set-Cookie",self.cookie)
+                self.cookie=None
+            self.send_header("X-Content-Type-Options","nosniff");self.send_header("X-Frame-Options","DENY");self.send_header("Referrer-Policy","no-referrer");self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
             # Chrome may cancel an in-flight request on reload or tab close.
@@ -166,6 +176,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection=True
     def js(self,status,data):self.send(status,json.dumps(data,allow_nan=False).encode(),"application/json; charset=utf-8")
     def do_POST(self):
+        if self.auth_route(True):return
         if self.path=="/api/trinity-v2/ledger":
             from trinity_ledger import private_api
             return private_api(self, True)
@@ -181,6 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         try:return self.js(202,start_vault())
         except (OSError,ValueError):return self.js(503,{"error":"Could not start local archive update"})
     def do_GET(self):
+        if self.auth_route(False):return
         if self.path=="/api/trinity-v2/ledger":
             from trinity_ledger import private_api
             return private_api(self, False)

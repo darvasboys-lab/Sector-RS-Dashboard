@@ -15,12 +15,32 @@ EMPTY=dict(revision=0,positions=[],strategy=dict(version=1,slots=[None,None,None
 
 def test(browser,web,width):
     html=(web/"rs_leadership.html").read_text()
-    if 'content="server-v2"' not in html:
+    two='content="server-v2-auth"' in html
+    if not two and 'content="server-v2"' not in html:
         raise RuntimeError("Use the staged V2 web release")
     errors=[]
     ctx=browser.new_context(viewport={"width":width,"height":844},service_workers="block",locale="en-IN")
+    logged_in=False
     def route(r):
+        nonlocal logged_in
         url=urlsplit(r.request.url)
+        if two and url.netloc=="staging.invalid":
+            if url.path=="/login":
+                return r.fulfill(content_type="text/html",body=(web/"trinity_login.html").read_text())
+            if url.path=="/" and not logged_in:
+                return r.fulfill(status=302,headers={"Location":HOST+"/login"},body="")
+            if url.path=="/api/trinity-v2/auth/login" and r.request.method=="POST":
+                logged_in=True
+                return r.fulfill(json={"user":"udit"})
+            if url.path=="/api/trinity-v2/auth/session":
+                return r.fulfill(json={"authenticated":logged_in,"csrf":"mock","user":"udit"})
+            if url.path in ("/api/trinity-v2/auth/logout","/api/trinity-v2/ledger"):
+                if not logged_in or r.request.headers.get("x-trinity-csrf")!="mock":
+                    errors.append("session missing")
+                    return r.fulfill(status=401,json={})
+                if url.path.endswith("/logout"):
+                    logged_in=False
+                    return r.fulfill(json={})
         if url.netloc!="staging.invalid" or r.request.method!="GET":
             errors.append("unexpected network request")
             return r.abort()
@@ -39,7 +59,12 @@ def test(browser,web,width):
     ctx.route("**/*",route)
     page=ctx.new_page()
     page.on("pageerror",lambda e:errors.append(str(e)[:100]))
-    page.goto(HOST+"/",wait_until="load")
+    page.goto(HOST+("/login" if two else "/"),wait_until="load")
+    if two:
+        page.wait_for_url(HOST+"/login")
+        page.fill("#password","Synthetic password only")
+        page.click("form button")
+        page.wait_for_url(HOST+"/")
     page.wait_for_function("window.trinityLedger?.data?.revision===0")
     if page.locator("#tmNav nav button").count()!=5:
         raise RuntimeError("Missing tab")
@@ -61,6 +86,12 @@ def test(browser,web,width):
             if result[:2]!=[1,False] or result[2]>2 or result[3:]!=[name=="home",name in ("discover","screen"),name=="basket"]:
                 errors.append((width,cycle,name,result))
         rows.append(page.evaluate("()=>({nodes:document.querySelectorAll('*').length,heap:performance.memory?.usedJSHeapSize||null})"))
+    if two:
+        page.evaluate("location.hash='account'")
+        page.get_by_text("Sign out",exact=True).click(timeout=5000)
+        page.wait_for_url(HOST+"/login",timeout=5000)
+        if logged_in or page.locator("#uni").count():
+            errors.append("logout failed")
     ctx.close()
     print(json.dumps(dict(width=width,cycles=rows,faults=errors[:6])))
     if errors:

@@ -1,6 +1,8 @@
 # Trinity Momentum V2.0 • development release
 
-14 December 2026 · IST · `udit-dev` · For staging
+14 December 2026 · Phase 7 feature branch · Staging only
+
+**Two-user deployments** use [the Phase 7 guide](phase7-two-users.md) and `bash ops/phase7.sh stage`. The single-owner commands below apply only to legacy installations.
 
 The production branch and VM remain separate. Use the commit reviewed on this branch. Do not merge PR #5 to deploy this build. Its base is `aman-pc`. The earlier Step 18 and continuation installers are outside this release.
 
@@ -14,7 +16,7 @@ The production branch and VM remain separate. Use the commit reviewed on this br
 | 4 · Performance | Replay pack builds two chunks for 50 dates. Repeated route tests check listener and timer counts. Production mobile speed reported corrected for the existing build | Check the V2 release on a phone, measure browser heap, load times and intraday refresh |
 | 5 · WebUI | One dashboard with five tabs and 21 routes. Emerging sectors remain in Discover. Site availability and CMP receipt times are separate. Original price charts retained | Verify populated screens, touch controls, stock detail, original chart history and authentication on staging |
 | 6 · Returns | Actual inception starts at first confirmed buy. Separate model, basket movement and earned returns. Tests cover transfers, cost allocation, XIRR, annualisation after 90 elapsed days and cash-adjusted drawdown | Reconcile real statements and actual end-of-day marks |
-| 7 · Actual portfolio | Single-owner SQLite register, device polling and conflict handling, whole-share partial executions, fees, corrections, duplicate controls, encrypted backup and isolated recovery | Configure private access, verify two devices, save the recovery key separately and rehearse restore |
+| 7 · Actual portfolio | Two fixed accounts, private ledgers, device sync, corrections, fees, personal Telegram alerts and encrypted export | Verify HTTPS, two devices, real delivery and off-VM restore |
 | 8 · V2 | PR #5 engine, signal, scanner and vault sources integrated. Independent synthetic score, sizing and execution checks. Earlier scripts retained for compatibility tests and excluded from the release site | Compare full-precision scores, candidates and decisions with the PC using identical verified data |
 | 9 · Deployment | Code manifest, public asset allowlist, staged feeds, archive validation, HTTPS probes and guarded reversal | Inspect systemd and Nginx, stage on the VM, complete a controlled activation and verify the next refresh before considering a production merge |
 

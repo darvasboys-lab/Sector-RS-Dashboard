@@ -21,13 +21,51 @@
     return {value,equity:account.cash+value,unrealized:value-account.basis};
   }
   if(typeof module!=="undefined"&&module.exports){module.exports={paise,valuation};return;}
-  const enabled=!!document.querySelector('meta[name="trinity-account"][content="server-v2"]');
+  const two=document.querySelector('meta[name="trinity-account"]')?.content==="server-v2-auth";
+  const enabled=two||!!document.querySelector('meta[name="trinity-account"][content="server-v2"]');
   const account=window.trinityLedger={enabled,data:null,error:"",view,trade,monitor};
   if(!enabled)return;
+  if(two)account.preferenceKey=key=>{
+    if(!session||closed)throw Error("Sign in first");
+    return session.user+"."+key;
+  };
   const endpoint="/api/trinity-v2/ledger";
   let busy=false,live=null,lastIntent=null;
   const notify=()=>window.dispatchEvent(new Event("ledgerChanged"));
   const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Kolkata"}).format(new Date());
+  let session=null,closed=false;
+  const channel=two&&"BroadcastChannel" in window?new BroadcastChannel("trinity-session"):null;
+  function clear(){
+    closed=true;
+    account.data=session=live=lastIntent=null;
+    document.body?.replaceChildren();
+  }
+  function leave(){
+    clear();
+    location.replace("/login");
+  }
+  if(two){
+    if(channel)channel.onmessage=leave;
+    window.addEventListener("pagehide",clear);
+    window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
+  }
+  async function settings(path,body={}){
+    if(!session||closed)return;
+    try{
+      const r=await fetch("/api/trinity-v2/auth/"+path,{method:"POST",cache:"no-store",redirect:"error",
+        headers:{"Content-Type":"application/json","X-Trinity-Action":"auth-v2","X-Trinity-CSRF":session.csrf},
+        body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+      if(closed)return;
+      if(r.status===401)return leave();
+      const result=await r.json();
+      if(closed)return;
+      if(!r.ok)return alert(result.error||"Please try again.");
+      if(result.pair)return alert("Send privately to the bot within 10 minutes. Never post in a group.\n/linkme "+result.pair);
+      if(path==="telegram-unlink")return alert("Private Telegram disconnected.");
+      channel?.postMessage("changed");
+      leave();
+    }catch{alert("Account update unconfirmed. Please retry.");}
+  }
   function monitor(symbol,data){
     if(account.error||!account.data)return null;
     const h=account.data.positions.find(p=>p.symbol===symbol);
@@ -39,15 +77,30 @@
     return {period:30,data:{...data,prices:{...data.prices,[symbol]:{...p,ema20:p.ema30,exitPeriod:30}}}};
   }
   async function sync(op){
+    if(closed)return;
     if(busy){if(op)alert("Account sync in progress. Review and retry.");return;}
     busy=true;
     const headers={"X-Trinity-Action":"ledger-v2"};
     if(op)headers["Content-Type"]="application/json";
     else if(account.data&&!account.error)headers["X-Trinity-Revision"]=String(account.data.revision);
     try{
+      if(two){
+        if(!session){
+          const r=await fetch("/api/trinity-v2/auth/session",{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
+          if(!r.ok)throw Error();
+          const current=await r.json();
+          if(closed)return;
+          if(!current.authenticated||!current.csrf)return leave();
+          session=current;
+          window.dispatchEvent(new Event("trinityPreferences"));
+        }
+        headers["X-Trinity-CSRF"]=session.csrf;
+      }
       const response=await fetch(endpoint,{method:op?"POST":"GET",credentials:"same-origin",cache:"no-store",redirect:"error",
         headers,body:op?JSON.stringify(op):undefined,signal:AbortSignal.timeout(12000)});
+      if(two&&response.status===401)return leave();
       const payload=await response.json();
+      if(closed)return;
       if(!response.ok){
         if(op&&[400,409].includes(response.status)){
           alert(payload.error||"Review the register and retry.");
@@ -62,6 +115,7 @@
       notify();
       if(op)alert("Saved to the private register.");
     }catch(_){
+      if(closed)return;
       account.error="Private account unavailable. Confirmations paused until sync succeeds.";
       if(op)alert("Save status uncertain. Check Trades or Cash flows before retrying.");
       account.data=null;notify();
@@ -114,6 +168,26 @@
   function view(p,{box,line,node,action,money}){
     const a=account.data;
     const cash=x=>money(x/100),pct=x=>Number.isFinite(x)?x.toFixed(2)+"%":"—";
+    if(two&&session&&p==="account"){
+      const b=box(session.user==="udit"?"Udit":"Aman");
+      button(b,"Sign out",()=>settings("logout"));
+      button(b,"Pair private Telegram",()=>settings("telegram-pair"));
+      button(b,"Disconnect Telegram",()=>settings("telegram-unlink"));
+      const d=node("details"),f=node("form");
+      d.append(node("summary","Change password"),f);b.append(d);
+      const inputs=["Current password","New password (12–128 characters)"].map((label,i)=>{
+        const el=document.createElement("input");
+        el.type="password";el.placeholder=label;el.required=true;el.maxLength=128;el.minLength=12;
+        el.setAttribute("aria-label",label);el.autocomplete=i?"new-password":"current-password";
+        el.style.cssText="display:block;width:100%;box-sizing:border-box;padding:12px;margin:8px 0;font-size:16px";
+        f.append(el);return el;
+      });
+      f.append(node("button","Save password"));
+      f.onsubmit=e=>{
+        e.preventDefault();
+        settings("change-password",{current:inputs[0].value,password:inputs[1].value});f.reset();
+      };
+    }
     if(!a||account.error){
       const b=box("Private portfolio");
       b.append(node("p",account.error||"Loading confirmed transactions…"));

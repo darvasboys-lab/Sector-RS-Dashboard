@@ -142,7 +142,7 @@ window.addEventListener('load',()=>{
  for(const p of ['alerts','settings','backup','health','research'])views[p]=box(labels[p],node('div'))
  const [pause,exp,imp]=A('[data-tm-menu-action]')
  const move=(p,...nodes)=>nodes.filter(Boolean).forEach(n=>views[p].append(n))
- move('backup',node('p',window.trinityLedger?.enabled?'Exports contain browser preferences only. The server keeps encrypted account backups.':'Back up this browser before changing devices. Keep exported account information private.'),exp,imp)
+ move('backup',node('p',window.trinityLedger?.enabled?'Exports contain browser preferences only. Ask the operator for an encrypted portfolio backup.':'Back up this browser before changing devices. Keep exported account information private.'),exp,imp)
  move('alerts',node('p','Adaptive EMA20/30 · Telegram schedule · 09:20, 12:30 and 15:20 IST. Delivery and holiday handling are unverified.'),node('p','Browser audio requires live quotes. Keep this tab open to monitor prices.'),Q('.tm-quote-alert'))
  move('settings',Q('.tm-apple-menu-body'))
  const info=node('p','Checking website and CMP…');info.id='tmHealth'

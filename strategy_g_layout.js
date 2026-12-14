@@ -49,7 +49,13 @@
     };
     if(IDS.some(id=>!nodes[id]))return;
     let state=normalize(null),savedOK=true,editing=false,gesture=null,gemGesture=null,gemGrid=null,gemObserver=null;
-    try{state=normalize(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(_){savedOK=false;}
+    const pref=window.trinityLedger?.preferenceKey;
+    let storageKey=pref?null:KEY;
+    if(pref)window.addEventListener("trinityPreferences",()=>{
+      storageKey=pref(KEY);
+      try{state=normalize(JSON.parse(localStorage.getItem(storageKey)||"null"));apply();}catch{}
+    },{once:true});
+    if(!pref)try{state=normalize(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(_){savedOK=false;}
     const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
     const button=(txt,label)=>{const n=el("button","",txt);n.type="button";n.title=label;n.setAttribute("aria-label",label);return n;};
     const controls=el("div","sg-layout-tools"),toggle=button("Arrange layout","Toggle dashboard layout editing"),reset=button("Reset layout","Restore default panel sizes and order");
@@ -60,7 +66,7 @@
     const panels=new Map(),mobileView=window.matchMedia("(max-width: 850px)");
     function announce(msg){notice.textContent=msg;}
     function save(){
-      try{localStorage.setItem(KEY,JSON.stringify(state));savedOK=true;announce(editing?"Layout saved automatically":"Layout saved");}
+      try{if(!storageKey)return;localStorage.setItem(storageKey,JSON.stringify(state));savedOK=true;announce(editing?"Layout saved automatically":"Layout saved");}
       catch(_){savedOK=false;announce("Browser storage unavailable · session only");}
     }
     function applySize(id){
@@ -230,7 +236,7 @@
     mobileView.addEventListener("change",()=>{if(gesture)finishGesture(true);if(gemGesture)finishGem(true);for(const id of IDS)applySize(id);applyGemSizes();});
     toggle.onclick=()=>setEdit(!editing);
     reset.onclick=()=>{if(!window.confirm("Reset panel order and sizes only? Your holdings and strategy settings will remain unchanged."))return;state=normalize(null);apply();save();};
-    window.addEventListener("storage",e=>{if(e.key!==KEY||gesture||gemGesture)return;try{state=normalize(JSON.parse(e.newValue||"null"));apply();announce("Layout synced in this browser");}catch(_){}});
+    window.addEventListener("storage",e=>{if(!storageKey||e.key!==storageKey||gesture||gemGesture)return;try{state=normalize(JSON.parse(e.newValue||"null"));apply();announce("Layout synced in this browser");}catch(_){}});
   }
   if(typeof module!=="undefined"&&module.exports)module.exports={normalize,move,sizeAt,gemSize,gemResizeAt};
   else document.addEventListener("DOMContentLoaded",mount);

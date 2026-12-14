@@ -102,6 +102,11 @@ def verify_feed(app,now=None):
     return day
 
 
+def two_user_mode():
+    import trinity_auth
+    return trinity_auth.enabled()
+
+
 def build_site(app,dest,origin,now=None):
     check(re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin),"HTTPS origin required")
     check(not any(dest.iterdir()),"New empty web release required")
@@ -113,6 +118,11 @@ def build_site(app,dest,origin,now=None):
           "Unknown or duplicate web assets")
     check(html.count("</head>")==1 and 'id="tmCagr"' not in html,"Unexpected template")
     html=html.replace("</head>",'<meta name="trinity-account" content="server-v2">\n</head>')
+    if two_user_mode():
+        login=app/"trinity_login.html"
+        check(login.is_file() and not login.is_symlink(),"Missing login page")
+        shutil.copyfile(login,dest/login.name)
+        html=html.replace('content="server-v2"','content="server-v2-auth"')
     for name in sorted(ASSETS|{"trinity_momentum_v2.html"}):
         src=app/name
         check(src.is_file() and not src.is_symlink() and src.stat().st_size,"Missing or linked asset "+name)
@@ -193,6 +203,14 @@ def public_origin():
 
 def config():
     origin=public_origin()
+    if two_user_mode():
+        from trinity_auth import private
+        for name in ("auth","accounts","auth/users.sqlite3"):
+            path=V2/name
+            check(private(path) and (path.stat().st_mode & 0o777)==(0o600 if name.endswith("sqlite3") else 0o700),
+                  "Check private path "+name)
+        check(private(OPS/"telegram/bot.env"),"Check Telegram configuration")
+        return origin,None
     owner=(V2/"owner").read_text().strip()
     check(re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin) and re.fullmatch(r"[\w.-]{1,80}",owner,re.ASCII),
           "Set site origin and authenticated owner")
@@ -207,6 +225,19 @@ def probe(origin,account=False):
     host=urlsplit(origin)
     args=["curl","--silent","--show-error","--max-time","12","--noproxy","*",
           "--resolve",f"{host.hostname}:{host.port or 443}:127.0.0.1"]
+    if two_user_mode():
+        if not account:
+            for path in ("/","/api/free-quotes","/api/trinity-v2/ledger"):
+                code=run(*args,"-o","/dev/null","-w","%{http_code}",origin+path)
+                check(code in ("401","403","302"),"Check current access controls")
+            return
+        same=args+["-H","Sec-Fetch-Site: same-origin","-H","X-Trinity-Action: ledger-v2"]
+        for path,status in (("/","302"),("/trinity_v2_panel_data.js","302"),("/api/free-quotes","401"),("/api/trinity-v2/ledger","401")):
+            check(run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)==status,"Check protection for "+path)
+        check(json.loads(run(*same,"--fail",origin+"/api/trinity-v2/auth/session"))=={"authenticated":False},"Check anonymous session")
+        check("TRINITY MOMENTUM" in run(*args,"--fail",origin+"/login"),"Check login")
+        check('content="server-v2-auth"' in (LIVE/"rs_leadership.html").read_text(),"Check account mode")
+        return
     for path in ("/","/api/free-quotes","/api/trinity-v2/ledger"):
         check(run(*args,"-o","/dev/null","-w","%{http_code}",origin+path)=="401","Check HTTPS protection for "+path)
     auth=args+["--netrc-file",V2/"owner.netrc","--fail"]
@@ -302,6 +333,11 @@ def service_files(directory,origin,owner):
                f"Environment=TRINITY_LEDGER_DIR={V2}/private",f"Environment=TRINITY_LEDGER_KEY={V2}/account.key",
                f"Environment=TRINITY_CALENDAR_DIR={V2}/calendar","ExecStart=",
                f"ExecStart={PY} -Bu {app}/{cmd}"]
+        if two_user_mode():
+            lines=[line.replace("trinity-v2.sqlite3","trinity-v2-users.sqlite3") for line in lines if "TRINITY_LEDGER_" not in line]
+            lines.extend(["Environment=PATH=/usr/local/bin:/usr/bin:/bin","Environment=TRINITY_TWO_USER=1",f"Environment=TRINITY_AUTH_DIR={V2}/auth",
+                          f"Environment=TRINITY_ACCOUNTS_DIR={V2}/accounts",
+                          "UnsetEnvironment=TRINITY_LEDGER_DIR TRINITY_LEDGER_KEY TRINITY_LEDGER_OWNER"])
         if name=="trinity-telegram":
             lines.insert(2,f"EnvironmentFile={OPS}/telegram/bot.env")
         (directory/name).write_text("\n".join(lines)+"\n")
@@ -325,6 +361,10 @@ def checkpoint(folder):
         if file.exists():
             check(app and file.is_file(),"Unexpected existing service override")
             shutil.copyfile(file,old/name)
+    if two_user_mode():
+        access=ACCESS.read_text().strip()
+        check(access in (LEGACY,NEW),"Expected dedicated Nginx include")
+        (old/"access").write_text(access)
     record=dict(web=str(prior),slot=str(app) if app else None,files=files(prior),overrides=files(old),
                 code=files((app/"app") if app else OLD))
     (folder/"rollback.json").write_text(json.dumps(record))
@@ -371,6 +411,20 @@ def start():
     health()
 
 
+ACCESS=Path("/etc/nginx/snippets/trinity-access.conf")
+LEGACY="include /etc/nginx/snippets/trinity-legacy.conf;"
+NEW="include /etc/nginx/snippets/v2-two-users.nginx.conf;"
+
+
+def route_access(folder):
+    path=folder/"access"
+    if path.is_file():
+        check(path.read_text().strip() in (LEGACY,NEW),"Unexpected Nginx access mode")
+        run("sudo","install","-m","0644",path,ACCESS)
+        run("sudo","nginx","-t")
+        run("sudo","systemctl","reload","nginx")
+
+
 def rollback(folder):
     info=verify_rollback(folder)
     stop()
@@ -380,6 +434,7 @@ def rollback(folder):
         ACTIVE.unlink()
     units(folder/"previous")
     switch(LIVE,Path(info["web"]))
+    route_access(folder/"previous")
     start()
     check(LIVE.resolve()==Path(info["web"]),"Check restored website")
     print("Previous site and services restored. Private V2 state retained.")
@@ -391,7 +446,13 @@ def deploy():
     run("sudo","nginx","-t")
     probe(origin)
     nginx=run("sudo","nginx","-T")
-    check(re.search(r"proxy_set_header\s+X-Trinity-Owner\s+\$remote_user\s*;",nginx),
+    if two_user_mode():
+        check(not ACCESS.is_symlink() and "# configuration file "+str(ACCESS)+":" in nginx,"Check HTTPS access include")
+        check(sha(HERE/"v2-two-users.nginx.conf")==sha(ACCESS.with_name("v2-two-users.nginx.conf")),"Check staged HTTPS snippet")
+        node=shutil.which("node",path="/usr/local/bin:/usr/bin:/bin")
+        check(node and int(run(node,"-p","process.versions.node.split('.')[0]"))>=18,"Install service Node 18+ first")
+    else:
+        check(re.search(r"proxy_set_header\s+X-Trinity-Owner\s+\$remote_user\s*;",nginx),
           "Configure owner identity forwarding before deployment")
     for name in SERVICES:
         check(run("systemctl","show",name+".service","-p","User","--value")==run("id","-un"),
@@ -403,6 +464,8 @@ def deploy():
     overrides=slot/"overrides"
     overrides.mkdir()
     service_files(overrides,origin,owner)
+    if two_user_mode():
+        (overrides/"access").write_text(NEW)
     checkpoint(slot)
     verify_rollback(slot,full=True)
     print("Verified rollback checkpoint",slot,flush=True)
@@ -412,6 +475,7 @@ def deploy():
         units(overrides)
         switch(LIVE,site)
         start()
+        route_access(overrides)
         probe(origin,account=True)
     except BaseException:
         rollback(slot)
@@ -429,7 +493,7 @@ def refresh():
     site=stage(SRC,origin)
     check_stage(ACTIVE.resolve())
     if not load(site,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA").get("prelaunch"):
-        subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close"],check=True,timeout=90)
+        subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close-all" if two_user_mode() else "close"],check=True,timeout=90)
     switch(LIVE,site)
     try:
         probe(origin,account=True)
@@ -477,7 +541,9 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if action=="stage":
             audit()
-            print("Private staging area",candidate())
+            slot=candidate()
+            print("Private staging area",slot)
+            print("Browser test directory",check_stage(slot))
         elif action=="deploy":
             deploy()
         elif action=="rollback":

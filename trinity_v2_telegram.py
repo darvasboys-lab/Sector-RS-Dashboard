@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, time as clock
 from pathlib import Path
 
 import requests
+import trinity_auth as auth
 from trinity_free_quotes import IST
 from trinity_sessions import market_open, previous, session_day
 
@@ -79,7 +80,7 @@ def fresh_quote(q, now):
         return False
 
 
-def signals(data, rows, book):
+def signals(data, rows, book, user_books=None):
     # Use the exact PR signal implementation. A new model position starts
     # at the beginning of its last uninterrupted run in verified holdings.
     holdings = []
@@ -91,6 +92,9 @@ def signals(data, rows, book):
         holdings.append(["model", {"symbol":symbol, "bought":bought}])
     for symbol, item in book.items():
         holdings.append(["private", {"symbol":symbol, "bought":item[2]}])
+    for user,positions in (user_books or {}).items():
+        for h in positions:
+            holdings.append([user, {"symbol":h["symbol"], "bought":h["bought"]}])
     if not holdings:
         return {}
     engine = ROOT / "trinity_v2_signal.js"
@@ -138,6 +142,9 @@ class Store:
             destination = None
             event = key.removeprefix("alert:")
             expired = now - created > (86400 if key.startswith("alert:") else 600)
+            if key.startswith(("alert:user:", "reply:user:")):
+                _, _, user, destination, event = key.split(":", 4)
+                expired |= not auth.enabled() or auth.registered().get(user) != destination
             if key.startswith("alert:group:"):
                 _, _, destination, event = key.split(":", 3)
                 expired |= destination != self.get("group")
@@ -204,6 +211,37 @@ class Telegram:
         return self.call("getUpdates", {"offset": offset, "timeout": 0, "limit": 30, "allowed_updates": ["message"]})
 
 
+def positions(user):
+    from trinity_ledger import UserLedger
+    return UserLedger(user).snapshot()["positions"]
+
+
+def personal(store, text, chat, uid, operator):
+    parts = text.split()
+    if not parts:
+        return
+    cmd = parts[0].lower()
+    if cmd == "/linkme" and len(parts)==2:
+        if not auth.link(parts[1], chat):
+            return
+        reply = "Private account linked."
+    elif operator and cmd in ("/pair","/unlink","/pause","/resume","/distance"):
+        store.enqueue("reply:"+str(uid),command(store,text))
+        return
+    else:
+        reply = None
+    user = next((u for u,c in auth.registered().items() if c==chat),None)
+    if not user:
+        return
+    if cmd == "/holdings":
+        reply = "Personal holdings\n"+("\n".join(f"{h['symbol']} × {h['quantity']}" for h in positions(user)) or "None")
+    if cmd == "/near":
+        reply = (store.get("near:"+user) if 0<=time.time()-store.get("nearTime",0)<180 else None) or "No fresh market readings"
+    if cmd == "/status":
+        reply = store.get("summary","Awaiting dashboard")
+    store.enqueue(f"reply:user:{user}:{chat}:{uid}",reply or "Read only • /holdings /status /near")
+
+
 def process_updates(store, telegram):
     for update in telegram.updates(store.get("offset", 0)):
         uid = update["update_id"]
@@ -212,7 +250,11 @@ def process_updates(store, telegram):
                 continue
             msg = update.get("message", {})
             chat = msg.get("chat", {})
-            if (chat.get("type") == "private" and str(chat.get("id")) == telegram.chat
+            sender = str(chat.get("id"))
+            if (auth.enabled() and chat.get("type")=="private" and sender==str(msg.get("from",{}).get("id"))
+                    and isinstance(msg.get("text"),str)):
+                personal(store,msg["text"],sender,uid,sender==telegram.chat)
+            elif (chat.get("type") == "private" and str(chat.get("id")) == telegram.chat
                     and str(msg.get("from", {}).get("id")) == telegram.chat and isinstance(msg.get("text"), str)):
                 reply = command(store, msg["text"])
                 if reply:
@@ -385,7 +427,18 @@ def evaluate(store, root):
     model = set(rows[-1][2])
     watch = set(gems(data))
     book = store.get("book", {})
-    if os.environ.get("TRINITY_LEDGER_DIR"):
+    users = {}
+    books = {}
+    if auth.enabled():
+        book = {}
+        users = auth.registered()
+        for user,chat in users.items():
+            if chat:
+                try:
+                    books[user] = positions(user)
+                except Exception:
+                    LOG.warning("Private ledger unavailable")
+    elif os.environ.get("TRINITY_LEDGER_DIR"):
         from trinity_ledger import Ledger
         ledger=Ledger.configured()
         if ledger.revision()!=store.get("ledgerRevision"):
@@ -395,12 +448,17 @@ def evaluate(store, root):
             with store.db:
                 store.put("book",book)
                 store.put("ledgerRevision",snap["revision"])
-    decisions = signals(data, rows, book)
+    decisions = signals(data, rows, book, books)
     wanted = model | watch | set(book)
+    wanted.update(h["symbol"] for rows_for_user in books.values() for h in rows_for_user)
     paused = store.get("paused", False)
     def names(items):
         return ", ".join(sorted(items)) or "none"
-    def notify(key, body, shared=True):
+    def notify(key, body, shared=True, kind=None):
+        if kind in auth.USERS:
+            if not paused and users.get(kind):
+                store.enqueue(f"alert:user:{kind}:{users[kind]}:"+key,body)
+            return
         if not paused:
             group = store.get("group") if shared else None
             store.enqueue((f"alert:group:{group}:" if group else "alert:")+key, body)
@@ -427,7 +485,9 @@ def evaluate(store, root):
             notify(day+":summary", summary)
             for (kind,s), sig in decisions.items():
                 if sig["label"]=="SELL" and sig["breakDate"]==day:
-                    notify(f"{day}:break:{kind}:{s}", f"TM V2 • {kind} • {s} • {sig['note']} • review next-close exit", shared=kind=="model")
+                    notify(f"{day}:break:{kind}:{s}", f"TM V2 • {kind} • {s} • {sig['note']} • review next-close exit", shared=kind=="model",kind=kind)
+        for user in auth.USERS:
+            store.put("near:"+user,"")
         store.put("summary",summary)
         store.put("model",sorted(model))
         store.put("watch",sorted(watch))
@@ -455,6 +515,7 @@ def evaluate(store, root):
     if not market_open(now):
         return
     lines = []
+    private_lines = {u:[] for u in users}
     readings = {}
     stamps = []
     band = store.get("band",1)
@@ -481,7 +542,7 @@ def evaluate(store, root):
             tick = f"tick:{kind}:{s}:{period}"
             dist = 100*(value/ema-1)
             line = f"{kind} • {s} ₹{value:.2f} • provisional EMA{period} ₹{ema:.2f} ({dist:+.2f}%) • {at:%H:%M IST}"
-            lines.append(line)
+            (private_lines[kind] if kind in private_lines else lines).append(line)
             if kind=="model":
                 label = ("🔴 Below" if dist < 0 else "🟡 Touch" if dist == 0
                          else "🟡 Near" if dist <= band else "🟢 Above")
@@ -502,9 +563,12 @@ def evaluate(store, root):
             duplicate_private = (kind=="private" and not store.get("group")
                     and any(k!="private" and other==s and p==period for k,other,p in targets))
             if event and not duplicate_private:
-                notify(f"live:{stamp}:{kind}:{s}", event+"\n"+line, shared=kind!="private")
+                notify(f"live:{stamp}:{kind}:{s}", event+"\n"+line, shared=kind!="private",kind=kind)
             store.put(tick,dict(stamp=stamp,day=today,dist=dist,band=band))
         health_report(store, now, model, readings, notify, stamps)
+        store.put("nearTime",min(stamps) if stamps else int(now.timestamp()))
+        for user,items in private_lines.items():
+            store.put("near:"+user,"\n".join(items))
         store.put("near","\n".join(lines))
         store.put("marks",marks)
         store.put("health",f"Fresh EMA readings {len(lines)}/{len(symbols)} • {now:%H:%M IST}")
@@ -543,7 +607,7 @@ def main():
         telegram = Telegram(os.environ.get("TRINITY_TELEGRAM_TOKEN", ""), os.environ.get("TRINITY_TELEGRAM_CHAT_ID", ""))
     except ValueError as exc:
         raise SystemExit(str(exc))
-    if args.state.resolve().is_relative_to(args.root.resolve()) or args.state.name != "trinity-v2.sqlite3" or args.state.is_symlink():
+    if args.state.resolve().is_relative_to(args.root.resolve()) or args.state.name != ("trinity-v2-users.sqlite3" if auth.enabled() else "trinity-v2.sqlite3") or args.state.is_symlink():
         raise SystemExit("Use a new private trinity-v2.sqlite3 outside the web root")
     store = Store(args.state)
     if store.get("strategy")!="v2" and (store.db.execute("SELECT 1 FROM kv LIMIT 1").fetchone() or store.db.execute("SELECT 1 FROM outbox LIMIT 1").fetchone()):

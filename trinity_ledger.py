@@ -1,4 +1,4 @@
-"""TM V2 single-owner cash ledger. Whole shares and integer paise throughout.
+"""TM V2 per-account cash ledger. Whole shares and integer paise throughout.
 Events are immutable. An amendment replaces one effective event on replay.
 Only the offline closing job may enter an end-of-session market mark.
 """
@@ -353,7 +353,60 @@ def close_account(ledger, panel, status):
     return ledger.submit(dict(revision=snap["revision"],id=key,event=e),internal=True)
 
 
+class UserLedger(Ledger):
+    def __init__(self,user,base=None):
+        from trinity_auth import USERS,private
+        base=Path(os.environ["TRINITY_ACCOUNTS_DIR"]) if base is None else Path(base)
+        require(user in USERS and private(base))
+        self.home=base/user
+        self.home.mkdir(mode=0o700,exist_ok=True)
+        self.file=self.home/"portfolio.sqlite3"
+        require(private(self.home) and not self.file.is_symlink() and (not self.file.exists() or private(self.file)))
+
+    def connect(self):
+        os.close(os.open(self.file,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600))
+        db=sqlite3.connect(self.file,timeout=10)
+        db.execute("CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, id TEXT UNIQUE, body TEXT NOT NULL)")
+        return db
+
+    def archive(self,log):
+        # Backups are encrypted separately by the operator, never alongside the DB.
+        pass
+
+    def import_events(self,events):
+        expected=replay(events)
+        with closing(self.connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            require(not self.read(db),"Destination already in use")
+            db.executemany("INSERT INTO events(id,body) VALUES(?,?)",[(op["id"],dump(op)) for op in events])
+            require(replay(self.read(db))==expected)
+
+
+def close_all_accounts(panel,status):
+    from trinity_auth import registered
+    failed=[]
+    for user in registered():
+        try:
+            close_account(UserLedger(user),panel,status)
+        except Exception:
+            failed.append(user)
+    require(not failed,"Closing marks failed for "+",".join(failed))
+
+
 def private_api(handler, write):
+    import trinity_auth as auth
+    if auth.enabled():
+        h=handler.headers
+        if not auth.same(h,write) or h.get("X-Trinity-Action")!="ledger-v2":
+            return handler.js(403,{})
+        try:
+            with auth.transaction() as db:
+                s=auth.session(db,h,True)
+                if not s:
+                    return handler.js(401,{})
+                return ledger_request(handler,write,UserLedger(s["user"]))
+        except Exception:
+            return handler.js(503,{})
     """Only for an authenticated reverse proxy which overwrites X-Trinity-Owner."""
     reply=handler.js
     env=os.environ
@@ -369,6 +422,12 @@ def private_api(handler, write):
         ledger=Ledger.configured()
     except Exception:
         return reply(503,{"error":"Private portfolio is unavailable"})
+    return ledger_request(handler,write,ledger)
+
+
+def ledger_request(handler,write,ledger):
+    h=handler.headers
+    reply=handler.js
     try:
         if write:
             lengths=h.get_all("Content-Length",[])
@@ -401,10 +460,22 @@ def private_api(handler, write):
 if __name__=="__main__":
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["close","verify","restore"])
+    parser.add_argument("action",choices=["close","verify","restore","close-all","backup-two-user","restore-two-user","migrate-single"])
     parser.add_argument("--source",type=Path)
+    parser.add_argument("--owner",choices=["udit","aman"])
+    parser.add_argument("--key",type=Path)
+    parser.add_argument("--dest",type=Path)
     args=parser.parse_args()
     os.umask(0o077)
+    if args.action=="close-all":
+        from trinity_v2_telegram import read_feed
+        close_all_accounts(read_feed(ROOT/"trinity_v2_panel_data.js","STRATEGY_G_PANEL_DATA"),
+                           read_feed(ROOT/"dashboard_update_status.js","DASHBOARD_UPDATE_STATUS"))
+        raise SystemExit()
+    if args.action in ("backup-two-user","restore-two-user","migrate-single"):
+        from trinity_backup import operate
+        operate(args)
+        raise SystemExit()
     ledger=Ledger.configured()
     if args.action=="close":
         from trinity_v2_telegram import read_feed
