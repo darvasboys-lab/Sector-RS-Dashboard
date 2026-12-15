@@ -2,13 +2,13 @@
 import argparse, fcntl, hashlib, json, os, re, shutil, stat, subprocess, tempfile
 from pathlib import Path
 
-REV="1d069e19c5ad67aa6d43f90d6b0d406412a0e4ed"
+REV="a9bd74c0b8f394cbbbff3d8a3429ecb29d79b594"
 FILES={
 "trinity_v2_strategy_g_panel.js":(("884f4936497cd666bc7d4bc17045a28b8941ed9dd6dfaab224386fb1a58f99f6","885ca4dde79280d09653dc8ce03d9f0b0d51cc044df3496c0724c8c1658d863d","5d82ff96a41f9023df4a83c68048b0373efba37f1fbe66d93f2a1dc365ba29e5"),"1d6b98fa476f47067645cac39cbf814484fbf189440458f4acddcdb15cf65732"),
 "trinity_v2_free_quotes.js":(("86467120cf0257a9d074f1542c381c81c9eed36b214fc92d03c08497b2592943",),"7d59b5b6ceb5b1b31c1ba8b903619147754f58c66fa27a9e1464e6d0c2dadbb6")}
 BACKEND="trinity_free_quotes.py"
 BACKEND_PATCH="ops/compact_home_backend.py"
-BACKEND_HASH="684eca9aa41b49b16f9773db861bb7c1a2130022330b9b0902cd259e11401bc2"
+BACKEND_BLOB="6ef91a6a1f73eb67e884e5e07967dfb7fa431a14"
 TEST="test_trinity_gem_returns.js"
 TEST_HASH="4d55f66d3b1b89aa0c6ca9b4ca468080ca987459572fdfbdf80253816282ecad"
 LOCAL=b'location.origin==="http://127.0.0.1:8765"'
@@ -70,7 +70,10 @@ def main():
         check(all(marker in panel for marker in ["sg-hero-summary","sg-expand-toggle","sg-mobile-detail","sg-mini-sell","sg-mini-wait","aria-expanded","position:fixed!important;top:auto!important","background:#e3ebe8!important;color:#174c3d!important","backdrop-filter:none!important"]),"Missing mobile safety/layout markers")
         download(TEST,TEST_HASH,folder)
         download("test_trinity_mobile_sort.js","c9d11ec46247d0115ef29ce8364c68c2684f77912512288a08981614cccf0cb4",folder)
-        patchraw=download(BACKEND_PATCH,BACKEND_HASH,folder)
+        patchfile=folder/BACKEND_PATCH;patchfile.parent.mkdir(parents=True,exist_ok=True)
+        subprocess.run(["curl","-q","-fsSL","--proto","=https","--proto-redir","=https","--retry","2","--max-time","45",f"https://raw.githubusercontent.com/darvasboys-lab/Sector-RS-Dashboard/{REV}/{BACKEND_PATCH}","-o",str(patchfile)],check=True)
+        check(subprocess.check_output(["git","hash-object",str(patchfile)],text=True).strip()==BACKEND_BLOB,"Backend patch checksum mismatch")
+        patchraw=patchfile.read_bytes()
         scope={"__name__":"compact_home_backend"}
         exec(compile(patchraw,BACKEND_PATCH,"exec"),scope)
         path=app/BACKEND
