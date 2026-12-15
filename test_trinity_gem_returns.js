@@ -1,0 +1,13 @@
+const assert=require("node:assert/strict");
+const {dailyMark,basketMark}=require("./trinity_v2_strategy_g_panel.js");
+const t=Date.parse("2026-12-15T08:00:00Z"),q={price:102,quoteAt:new Date(t).toISOString()},p={fresh:true,close:100,changePct:1};
+const a=dailyMark(p,q,"2026-12-14",true,t);
+assert.ok(Math.abs(a.pct-2)<1e-9);
+assert.equal(dailyMark(p,q,"2026-12-14",true,t+181000),null);
+assert.equal(dailyMark(p,q,"2026-12-15",true,t),null);
+assert.ok(Math.abs(dailyMark(p,q,"2026-12-15",false,t).pct-1)<1e-9);
+assert.equal(basketMark([{mark:a},{mark:null}],false).pct,null);
+const b={...a,pct:-1,prior:200};
+assert.ok(Math.abs(basketMark([{mark:a,quantity:4},{mark:b,quantity:1}],true).pct-1)<1e-9);
+assert.equal(basketMark([{mark:a,quantity:4},{mark:b}],true).weighted,false);
+assert.equal(basketMark([{mark:a},{mark:{...b,session:"2026-12-14"}}],false).pct,null);
