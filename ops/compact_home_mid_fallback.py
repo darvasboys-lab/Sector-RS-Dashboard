@@ -13,14 +13,17 @@ def yahoo_mid(now,opened):
         import yfinance as yf
         ticker=yf.Ticker("NIFTYMIDSML400.NS")
         expected=expected_mid_session(now)
-        bars=ticker.history(period="5d",interval="1m",auto_adjust=False,prepost=False,timeout=8,raise_errors=True)["Close"].dropna()
+        try:
+            bars=ticker.history(period="5d",interval="1m",auto_adjust=False,prepost=False,timeout=8,raise_errors=True)["Close"].dropna()
+        except Exception:
+            bars=None
         daily=ticker.history(period="5d",interval="1d",auto_adjust=False,timeout=8,raise_errors=True)["Close"].dropna()
         metadata=ticker.get_history_metadata()
         if metadata.get("symbol")!="NIFTYMIDSML400.NS":return {}
         prevs=[num(v) for d,v in daily.items() if d.date().isoformat()<expected]
         prev=prevs[-1] if prevs else None
         if not prev or prev<=0:return {}
-        if not bars.empty and bars.index[-1].tzinfo is not None:
+        if bars is not None and not bars.empty and bars.index[-1].tzinfo is not None:
             t=bars.index[-1].to_pydatetime().astimezone(IST);p=num(bars.iloc[-1])
             if t.date().isoformat()==expected and clocktime(9,15)<=t.time()<=clocktime(15,30) and p and p>0:
                 q={"price":p,"changePct":100*(p/prev-1),"quoteAt":t.isoformat(),"receivedAt":now.isoformat(),"source":"Yahoo Finance"}
@@ -35,6 +38,38 @@ def yahoo_mid(now,opened):
         pass
     return {}
 
+def archive_mid(now,opened):
+    if opened:return {}
+    try:
+        from trinity_sessions import previous
+        day=expected_mid_session(now)
+        if day==now.date().isoformat() and now.time()<clocktime(15,30):return {}
+        prior=str(previous(datetime.fromisoformat(day).date()))
+        def close_for(d):
+            url="https://nsearchives.nseindia.com/content/indices/ind_close_all_"+datetime.fromisoformat(d).strftime("%d%m%Y")+".csv"
+            r=requests.get(url,timeout=(4,6),headers={"User-Agent":"Mozilla/5.0","Accept":"text/csv,*/*"});r.raise_for_status()
+            rows=[]
+            for row in csv.DictReader(io.StringIO(r.text.lstrip(chr(65279)))):
+                row={re.sub(r"[^a-z0-9]","",k.lower()):v for k,v in row.items() if k}
+                ident=re.sub(r"[^A-Z0-9]","",row.get("indexname","").upper())
+                if ident not in ("NIFTYMIDSML400","NIFTYMIDSMALLCAP400"):continue
+                date=row.get("indexdate","").strip()
+                parsed=None
+                for fmt in ("%d-%m-%Y","%d %b %Y","%d-%b-%Y","%d/%m/%Y","%Y-%m-%d"):
+                    try:parsed=datetime.strptime(date,fmt).date().isoformat();break
+                    except ValueError:pass
+                if parsed!=d:continue
+                p=num(row.get("closingindexvalue",row.get("closing",row.get("close"))))
+                if p and p>0:rows.append(p)
+            return rows[0] if len(rows)==1 else None
+        p,prev=close_for(day),close_for(prior)
+        if not p or not prev:return {}
+        t=datetime.fromisoformat(day+"T15:30:00+05:30")
+        q={"price":p,"changePct":100*(p/prev-1),"quoteAt":t.isoformat(),"receivedAt":now.isoformat(),"source":"NSE"}
+        return {MID:q} if usable(q,now,False) else {}
+    except Exception:
+        return {}
+
 def nse_mid(now,opened):
     try:
         r=requests.get("https://www.nseindia.com/api/allIndices",timeout=(3,4),allow_redirects=False,headers={"Accept":"application/json","User-Agent":"Mozilla/5.0"})
@@ -43,7 +78,7 @@ def nse_mid(now,opened):
         if q and q["quoteAt"][:10]==expected_mid_session(now):return {MID:q}
     except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
         pass
-    return yahoo_mid(now,opened)
+    return yahoo_mid(now,opened) or archive_mid(now,opened)
 '''
 
 def transform(raw):
