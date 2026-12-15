@@ -1,0 +1,240 @@
+"""Recover only verified prelaunch personal exit history and refresh the published TM V2 watchlist."""
+import argparse, fcntl, hashlib, json, os, re, shutil, stat, subprocess, tempfile
+from pathlib import Path
+
+FEED_PATCH='''def legacy_purchase_history(root,cache,panel):
+    # Dec 11 was the sole completed session before the Dec 14 V2 launch
+    # relevant to this migration. Never add it to the prospective model.
+    import io, zipfile, hashlib
+    date="2026-12-11"
+    if panel.get("date","")<"2026-12-14":return None
+    archive=root/"trinity_data_vault/2026/12/2026-12-11.zip"
+    try:
+        with zipfile.ZipFile(archive) as z:
+            m=json.loads(z.read("manifest.json"))
+            if m["date"]!=date or set(z.namelist())!=set(m["sha256"])|{"manifest.json"}:return None
+            if any(hashlib.sha256(z.read(n)).hexdigest()!=h for n,h in m["sha256"].items()):return None
+            original=json.loads(z.read("strategy_panel.json"))
+            if original.get("date")!=date or original.get("verified") is not True or any(original.get(k) for k in ("retained","preview","adjustedSymbols")):return None
+            stocks=pd.read_csv(io.BytesIO(z.read("stocks.csv")),index_col="symbol")
+        if not stocks.index.is_unique or not {"close","ema20","ema30","fresh"}.issubset(stocks.columns):return None
+        marks={}
+        c=cache["close"];t=pd.Timestamp(date)
+        for symbol,p in original["prices"].items():
+            if p.get("fresh") is not True or symbol not in stocks.index or symbol not in c or t not in c.index:continue
+            row=stocks.loc[symbol]
+            if str(row["fresh"]).lower()!="true":continue
+            values=[float(row[k]) for k in ("close","ema20","ema30")]
+            if not all(map(good,values)) or not good(c.at[t,symbol]):continue
+            if not math.isclose(values[0],p.get("close",0),rel_tol=1e-6) or not math.isclose(values[1],p.get("ema20",0),rel_tol=1e-6):continue
+            if not math.isclose(values[0],float(c.at[t,symbol]),rel_tol=1e-6):continue
+            marks[symbol]=values
+        return dict(date=date,marks=marks,source="checksum-verified point-in-time vault") if marks else None
+    except (OSError,ValueError,KeyError,TypeError,zipfile.BadZipFile):
+        return None
+
+'''
+def require(ok,msg):
+    if not ok:raise RuntimeError(msg)
+def sha(b):return hashlib.sha256(b).hexdigest()
+def read(p):return p.read_bytes()
+def replace(s,a,b):
+    require(s.count(a)==1,"Unexpected source anchor: "+a[:100])
+    return s.replace(a,b,1)
+def jsread(raw):
+    return json.loads(raw.decode("utf-8-sig").split("=",1)[1].strip().rstrip(";"))
+def atomic(p,b,mode=None):
+    if mode is None:mode=stat.S_IMODE(p.stat().st_mode)
+    fd,tmp=tempfile.mkstemp(dir=p.parent)
+    try:
+        with os.fdopen(fd,"wb") as f:
+            os.fchmod(f.fileno(),mode);f.write(b);f.flush();os.fsync(f.fileno())
+        os.replace(tmp,p)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+def switch(link,dest):
+    with tempfile.TemporaryDirectory(dir=link.parent) as d:
+        p=Path(d)/"pointer";p.symlink_to(dest);os.replace(p,link)
+def transforms(source):
+    feed=source["trinity_v2_feed.py"].decode()
+    feed=replace(feed,"def update(cache,panel):",FEED_PATCH+"def update(cache,panel):")
+    feed=replace(feed,"    if issue:data['retained']=True;data['refreshIssue']=issue","    data['legacyPurchaseHistory']=legacy_purchase_history(ROOT,cache,data)\n    if issue:data['retained']=True;data['refreshIssue']=issue")
+    sig=source["trinity_v2_signal.js"].decode()
+    sig=replace(sig,"    if(!sessions.length||sessions[0]!==h.bought||sessions.at(-1)!==data.date)return wait('Verified purchase-date history unavailable');\n    const rows=new Map((data.history?.[h.symbol]||[]).map(r=>[r[0],r]));",
+'''    const rows=new Map((data.history?.[h.symbol]||[]).map(r=>[r[0],r]));
+    const legacy=data.legacyPurchaseHistory;
+    if(h.bought==="2026-12-11"&&legacy?.date===h.bought&&legacy.source==="checksum-verified point-in-time vault"&&sessions[0]==="2026-12-14"){
+      const values=legacy.marks?.[h.symbol];
+      if(Array.isArray(values)&&values.length===3&&values.every(good)){sessions.unshift(h.bought);rows.set(h.bought,[h.bought,...values]);}
+    }
+    if(!sessions.length||sessions[0]!==h.bought||sessions.at(-1)!==data.date)return wait('Verified purchase-date history unavailable');''')
+    # Keep the existing signal algorithm and model sessions unchanged.
+    oldhash=sha(source["trinity_v2_signal.js"].replace(b"\r\n",b"\n").rstrip()+b"\n")
+    newhash=sha(sig.encode().replace(b"\r\n",b"\n").rstrip()+b"\n")
+    tel=replace(source["trinity_v2_telegram.py"].decode(),oldhash,newhash)
+    q=source["trinity_v2_free_quotes.js"].decode()
+    q=replace(q,'if(!selection){n.textContent="Active exit monitor unavailable / exit latched";n.dataset.tone="muted";if(!watchOnly)emaStates.delete(s);return;}',
+'''if(!selection){
+      const card=host.closest(".sg-card"),status=card?.querySelector(".sg-status"),note=status?.nextElementSibling?.textContent||"";
+      const sold=!watchOnly&&status?.textContent.trim()==="SELL";
+      n.textContent=sold?"EXIT LATCHED · "+note:note?"MONITOR UNAVAILABLE · "+note:"MONITOR UNAVAILABLE · waiting for verified history or account";
+      n.dataset.tone=sold?"down":"muted";if(!watchOnly)emaStates.delete(s);return;}''')
+    panel=source["trinity_v2_strategy_g_panel.js"].decode()
+    panel=replace(panel,'#strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}', '''#strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
+#strategyGPanel .sg-fresh-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#strategyGPanel .sg-fresh-stamp{display:block;margin-top:5px;color:#64748b;font-size:11px;line-height:1.4}
+#strategyGPanel .sg-fresh-refresh{flex:none;border:1px solid #d5e3da!important;background:#e5efe8!important;color:#24543e!important;border-radius:12px!important;padding:8px 10px!important;font-size:11px!important;font-weight:700!important}
+#strategyGPanel .sg-fresh-refresh:disabled{opacity:.55}''')
+    panel=replace(panel,'    function draw(){', '''    let freshRefreshBusy=false,freshRefreshNote="";
+    const rankTime=v=>{const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toLocaleString("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" IST":"";};
+    async function hardFresh(){
+      if(freshRefreshBusy)return;
+      freshRefreshBusy=true;freshRefreshNote="Checking latest published ranking…";draw();
+      try{
+        const read=async(name,key)=>{
+          const r=await fetch("./"+name+"?check="+Date.now(),{cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(15000)});
+          if(!r.ok)throw Error("Feed unavailable");
+          const raw=(await r.text()).trim(),prefix="window."+key+"=";
+          if(!raw.startsWith(prefix))throw Error("Unexpected feed");
+          return JSON.parse(raw.slice(prefix.length).replace(/;$/,""));
+        };
+        const [feed,status]=await Promise.all([read("trinity_v2_panel_data.js","STRATEGY_G_PANEL_DATA"),read("dashboard_update_status.js","DASHBOARD_UPDATE_STATUS")]);
+        const result=window.trinityRecommendationEvidence?.chooseFresh(feed,status);
+        if(!result?.valid||status.vault!=="VERIFIED"||feed.date!==status.target||feed.date<(window.STRATEGY_G_PANEL_DATA?.date||""))throw Error("Latest verified ranking not ready");
+        if(feed.date!==window.STRATEGY_G_PANEL_DATA?.date){
+          const url=new URL(location.href);url.searchParams.set("tmrefresh",String(Date.now()));location.replace(url.href);return;
+        }
+        // Same-session refresh: use the complete newly fetched feed and the exact
+        // existing TM V2 distinct-sector selector. No independent live reranking.
+        window.STRATEGY_G_PANEL_DATA=feed;window.DASHBOARD_UPDATE_STATUS=status;
+        freshRefreshNote="Checked "+rankTime(new Date().toISOString())+" · "+result.picks.length+"/3 verified picks";
+        window.trinityLiveQuotes?.refresh?.();
+      }catch(e){freshRefreshNote="Refresh unavailable · showing saved ranking";}
+      finally{freshRefreshBusy=false;draw();}
+    }
+    function draw(){''')
+    panel=replace(panel,'''      if(count&&freshGrid.children.length){
+        const title=el("div",undefined,"sg-recommendation-heading");
+        title.append(el("span","TODAY'S MARKET WATCHLIST","sg-eyebrow"),el("h2","Fresh Recommendations"));
+        section.append(title,freshGrid);
+      }''','''      if(count){
+        const title=el("div",undefined,"sg-recommendation-heading"),row=el("div",undefined,"sg-fresh-header"),label=el("div");
+        label.append(el("span","TODAY'S MARKET WATCHLIST","sg-eyebrow"),el("h2","Fresh Recommendations"));
+        const refresh=el("button",freshRefreshBusy?"Refreshing…":"↻ Hard refresh","sg-fresh-refresh");refresh.type="button";refresh.disabled=freshRefreshBusy;refresh.onclick=hardFresh;row.append(label,refresh);title.append(row);
+        const stamp=update?.target===data.date?rankTime(update.checkedAt):"";
+        title.append(el("small",(usable?"Verified ranking · ":"Saved / preview ranking · ")+(data.date||"Unavailable")+" · Market close 15:30 IST"+(stamp?" · Feed checked "+stamp:""),"sg-fresh-stamp"));
+        if(freshRefreshNote){const note=el("small",freshRefreshNote,"sg-fresh-stamp");note.setAttribute("role","status");title.append(note);}
+        if(!freshGrid.children.length)title.append(el("small","No qualifying recommendations in this feed.","sg-fresh-stamp"));
+        section.append(title,freshGrid);
+      }''')
+    return {"trinity_v2_feed.py":feed.encode(),"trinity_v2_signal.js":sig.encode(),"trinity_v2_telegram.py":tel.encode(),"trinity_v2_free_quotes.js":q.encode(),"trinity_v2_strategy_g_panel.js":panel.encode()}
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--apply",action="store_true");args=p.parse_args()
+    os.umask(0o077)
+    base=Path.home()/"Trinity/v2";active=base/"current";app=(active/"app").resolve()
+    web=Path("/var/www/trinity-live");live=web/"current";site=live.resolve()
+    manifest=app/"ops/v2-release.json";webrec=app.parent/"web.json";published=app.parent/"published.json"
+    require(os.getuid()!=0 and active.is_symlink() and live.is_symlink() and app.is_relative_to(base.resolve()) and site.parent==web and site.name.startswith("release-tmv2-"),"Unexpected active release")
+    with (base/"release.lock").open("a") as lock,tempfile.TemporaryDirectory(dir=base) as td:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        require(subprocess.run(["systemctl","is-active","--quiet","trinity-refresh.service"]).returncode!=0,"Refresh active; retry after completion")
+        meta=json.loads(read(manifest));original=read(manifest)
+        for name,d in meta["files"].items():
+            f=app/name;require(f.resolve().is_relative_to(app) and not f.is_symlink() and sha(read(f))==d,"Source checksum mismatch: "+name)
+        names=["trinity_v2_feed.py","trinity_v2_signal.js","trinity_v2_telegram.py","trinity_v2_free_quotes.js","trinity_v2_strategy_g_panel.js"]
+        src={n:read(app/n) for n in names};updated=transforms(src)
+        for n in names:
+            require(n in meta["files"],"Untracked runtime: "+n)
+            if n.endswith(".py"):compile(updated[n],n,"exec")
+            else:
+                f=Path(td)/n;f.write_bytes(updated[n]);subprocess.run(["node","--check",str(f)],check=True)
+        panelname="trinity_v2_panel_data.js";rawpanel=read(app/panelname);panel=jsread(rawpanel)
+        require(read(site/panelname)==rawpanel and panel.get("verified") is True and not any(panel.get(k) for k in ("retained","prelaunch","adjustedSymbols","refreshIssue")),"Verified source and published panel must agree")
+        # Use point-in-time EMA30 directly from the checksum-protected stock CSV.
+        import pandas as pd, math, numpy as np
+        ns=dict(pd=pd,math=math,np=np,json=json,good=lambda v:isinstance(v,(int,float,np.number)) and math.isfinite(v) and v>0)
+        exec(FEED_PATCH,ns)
+        legacy=ns["legacy_purchase_history"](app,pd.read_pickle(app/"prices_hlc.pkl"),panel)
+        require(legacy and all(s in legacy["marks"] for s in ["SBC","SAILIFE","SANSERA"]),"Legacy archive missing matched fresh close / EMA20 / EMA30; no changes applied")
+        panel["legacyPurchaseHistory"]=legacy
+        newpanel=("window.STRATEGY_G_PANEL_DATA="+json.dumps(panel,ensure_ascii=True,allow_nan=False)+";").encode()
+        # Compare real holdings using the recovered archive, and assert model
+        # results are unchanged on original vs augmented inputs.
+        code="""const fs=require('fs'),assert=require('node:assert/strict');const [oldPath,newPath]=process.argv.slice(1),old=require(oldPath),next=require(newPath),[before,after]=JSON.parse(fs.readFileSync(0,'utf8'));
+for(const s of ['SBC','SAILIFE','SANSERA']){
+ const h={symbol:s,bought:'2026-12-11'},r=next.signal(h,after,true);
+ console.log(s,JSON.stringify(r));assert.notEqual(r.label,'WAIT');
+ const model={symbol:s,bought:'2026-12-14'};assert.deepEqual(old.signal(model,before,true),next.signal(model,after,true));
+}
+const damaged={...after,legacyPurchaseHistory:null};assert.equal(next.signal({symbol:'SBC',bought:'2026-12-11'},damaged,true).label,'WAIT');
+console.log('PASS: actual archived purchase-day readings; missing-history rejection; unchanged model signals');"""
+        subprocess.run(["node","-e",code,str(app/"trinity_v2_signal.js"),str(Path(td)/"trinity_v2_signal.js")],input=json.dumps([jsread(rawpanel),panel]),text=True,check=True)
+        pub={panelname:newpanel}
+        for n in ["trinity_v2_signal.js","trinity_v2_free_quotes.js","trinity_v2_strategy_g_panel.js"]:
+            old=read(site/n)
+            if n=="trinity_v2_free_quotes.js":
+                local=b'location.origin==="http://127.0.0.1:8765"'
+                matches=re.findall(rb'location\.origin==="https://[A-Za-z0-9.-]+(?::[0-9]+)?"',old)
+                require(len(matches)==1 and src[n].count(local)==1 and updated[n].count(local)==1 and old==src[n].replace(local,matches[0]),"Unexpected quote client origin or local patch")
+                pub[n]=updated[n].replace(local,matches[0])
+            else:
+                require(old==src[n],"Unexpected local website change: "+n);pub[n]=updated[n]
+        # Preserve active Telegram compact overlay and its source-integrity gate.
+        cmd=subprocess.check_output(["systemctl","show","trinity-telegram.service","-p","ExecStart","--value"],text=True)
+        overlay=None;overlay_old=None;overlay_new=None
+        paths=re.findall(r"(/[A-Za-z0-9_./-]+/telegram-compact/compact-[A-Za-z0-9_-]+\.py)",cmd)
+        if paths:
+            require(len(set(paths))==1,"Ambiguous Telegram overlay")
+            overlay=Path(paths[0]);require(overlay.resolve().is_relative_to(base.resolve()) and overlay.is_file() and not overlay.is_symlink(),"Unsafe overlay")
+            overlay_old=read(overlay);oldh=sha(src["trinity_v2_telegram.py"]);newh=sha(updated["trinity_v2_telegram.py"])
+            overlay_new=replace(overlay_old.decode(),'"'+oldh+'"','"'+newh+'"').encode()
+            compile(overlay_new,str(overlay),"exec")
+        else:
+            require("trinity_v2_telegram.py" in cmd,"Unrecognized Telegram launch configuration; no changes")
+        print("PASS: archive, JS syntax, model invariant, source manifests and active Telegram configuration",flush=True)
+        if not args.apply:return
+        require(not any(f.is_symlink() for f in site.rglob("*")),"Unexpected site symlink")
+        size=sum(f.stat().st_size for f in site.rglob("*") if f.is_file())
+        require(shutil.disk_usage(web).free>size+256*1024**2,"Insufficient website backup space")
+        backup=Path(tempfile.mkdtemp(dir=base,prefix="legacy-exit-fresh-backup-"))
+        src[panelname]=rawpanel;updated[panelname]=newpanel
+        for n,v in src.items():(backup/n).write_bytes(v)
+        (backup/"v2-release.json").write_bytes(original)
+        if overlay:(backup/"telegram-overlay.py").write_bytes(overlay_old)
+        priorrec=read(webrec);priorpub=read(published)
+        (backup/"web.json").write_bytes(priorrec);(backup/"published.json").write_bytes(priorpub);(backup/"previous-site.txt").write_text(str(site)+"\n")
+        candidate=Path(tempfile.mkdtemp(dir=web,prefix="release-tmv2-"));switched=False;restart=False
+        try:
+            shutil.copytree(site,candidate,dirs_exist_ok=True);candidate.chmod(0o755)
+            for n,v in pub.items():atomic(candidate/n,v)
+            for n,v in updated.items():
+                atomic(app/n,v)
+                if n in meta["files"]:meta["files"][n]=sha(v)
+            atomic(manifest,(json.dumps(meta,indent=2)+"\n").encode())
+            if overlay:
+                atomic(overlay,overlay_new)
+                subprocess.run([str(Path.home()/"Trinity/.venv311/bin/python"),"-B",str(overlay),"--check"],check=True,timeout=90)
+            subprocess.run([str(Path.home()/"Trinity/.venv311/bin/python"),"-B",str(app/"ops/trinity_v2_release.py"),"verify"],check=True)
+            rec=json.loads(priorrec);rec.update(site=str(candidate),files={str(f.relative_to(candidate)):sha(read(f)) for f in sorted(candidate.rglob("*")) if f.is_file()})
+            atomic(webrec,json.dumps(rec,sort_keys=True).encode())
+            records=json.loads(priorpub)
+            for n in [site.name,candidate.name]:
+                if n not in records:records.append(n)
+            atomic(published,json.dumps(records).encode())
+            switch(live,candidate);switched=True
+            require(all(read(live/n)==v for n,v in pub.items()),"Live asset mismatch")
+            restart=True
+            subprocess.run(["sudo","systemctl","restart","trinity-telegram.service"],check=True)
+            subprocess.run(["systemctl","is-active","--quiet","trinity-telegram.service"],check=True)
+        except BaseException:
+            if switched:switch(live,site)
+            for n,v in src.items():atomic(app/n,v)
+            atomic(manifest,original);atomic(webrec,priorrec);atomic(published,priorpub)
+            if overlay:atomic(overlay,overlay_old)
+            shutil.rmtree(candidate)
+            if restart:subprocess.run(["sudo","systemctl","restart","trinity-telegram.service"],check=True)
+            raise
+        print("SUCCESS: verified legacy exit history and Fresh Recommendations refresh published. Backup:",backup,flush=True)
+        print("No portfolio writes, no broker orders, no ranking or model changes. Reload browser.")
+if __name__=="__main__":main()
