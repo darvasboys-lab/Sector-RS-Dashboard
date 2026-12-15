@@ -54,11 +54,11 @@ function whyFacts(r){
   ],warnings:[...new Set([...(Array.isArray(q.blockers)?q.blockers:[]),...(Array.isArray(q.sectorChecks?.failures)?q.sectorChecks.failures:[])])]};
 }
 function why(r,valid,opts={}){
-  const k=(opts.held?"held:":opts.personal?"personal:":"fresh:")+(opts.symbol||r?.symbol||"");
+  const k=(opts.held?"held:":opts.independent?"independent:":opts.personal?"personal:":"fresh:")+(opts.symbol||r?.symbol||"");
   const d=el("details",undefined,opts.personal?"sg-why":"fresh-why");d.open=expanded.has(k);
   d.addEventListener("toggle",()=>{if(d.open)expanded.add(k);else expanded.delete(k);});
   d.append(el("summary",opts.held?"Why this holding?":"Why recommended?"));
-  d.append(el("small",(opts.held?"Current ranking evidence, not necessarily the original purchase signal. Holdings are retained by active EMA20/30 exit rules, not current rank.":opts.personal?"Ranked candidate for an open portfolio slot.":"Ranked order, one stock per sector; personal holdings not considered.")+(opts.date?" · "+opts.date:"")));
+  d.append(el("small",(opts.held?"Current ranking evidence, not necessarily the original purchase signal. Holdings are retained by active EMA20/30 exit rules, not current rank.":opts.personal&&!opts.independent?"Ranked candidate for an open portfolio slot.":"Ranked order, one stock per sector; personal holdings not considered.")+(opts.date?" · "+opts.date:"")));
   if(!valid)d.append(el("small","Saved / preview evidence only; not a current signal."));
   if(!r?.reason){d.append(el("small","No detailed ranking evidence available for this stock in the current feed. No reasons inferred."));return d;}
   const f=whyFacts(r);d.append(el("strong",f.state));
