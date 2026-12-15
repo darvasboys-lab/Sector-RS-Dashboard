@@ -1,5 +1,11 @@
 /* Display-only free quote service. No strategy calculations are modified. */
 (()=>{
+  // Visual ranking only. Keep DOM order (slot identity, trade controls and saved dimensions).
+  function rankDaily(values){
+    return values.map((v,i)=>({i,v:Number.isFinite(v)?v:-Infinity}))
+      .sort((a,b)=>a.v===b.v?a.i-b.i:a.v>b.v?-1:1).map(x=>x.i);
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily};return;}
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const keys=["SectorRS.trinityV2.actualPortfolio.v1","SectorRS.trinityV2.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
   if(window.trinityLedger?.enabled)keys.splice(0,2);
@@ -61,7 +67,7 @@
     const c=document.getElementById("tmNiftyChange");c.textContent=pct(shown?.changePct);c.dataset.tone=shown?.changePct>0?"up":shown?.changePct<0?"down":"flat";
     document.getElementById("tmNiftyMode").textContent=q?"CMP":saved?"CLOSE":"CMP";
     document.getElementById("tmNiftyDate").textContent=q?source(q)+" · "+time(q):saved?"Saved NSE close · "+saved.date:"Quote unavailable";
-    const rows=[],feed=window.STRATEGY_G_PANEL_DATA,math=window.trinityGemReturns;
+    const rows=[],heldCards=[],feed=window.STRATEGY_G_PANEL_DATA,math=window.trinityGemReturns;
     const basket=document.querySelector("#strategyGPanel .sg-basket");
     document.querySelectorAll("#strategyGPanel .sg-card").forEach(card=>{
       const s=card.querySelector(".sg-link")?.textContent.trim(),host=card.querySelector(".sg-price");if(!s||!host)return;
@@ -73,9 +79,11 @@
       const live=card.querySelector(".sg-live-return");
       if(live){live.textContent=pct(mark?.pct);live.dataset.tone=mark?.pct>0?"up":mark?.pct<0?"down":"flat";live.title=mark?"Session "+mark.session+" · "+time(q)+" · versus verified prior close":"Current session return unavailable";}
       const mode=card.dataset.sgMode;
+      if(mode==="held"&&card.parentElement?.matches("#strategyGPanel > .sg-grid:not(.sg-fresh-grid)"))heldCards.push({card,pct:mark?.pct});
       if(mode===basket?.dataset.mode)rows.push({mark,quantity:Number(card.dataset.sgQuantity)});
       renderMonitor(host,s,q,mode==="fresh");
     });
+    rankDaily(heldCards.map(x=>x.pct)).forEach((i,rank)=>heldCards[i].card.style.setProperty("--sg-today-order",String(rank)));
     if(basket&&math){
       const result=math.basketMark(rows,basket.dataset.mode==="held"),value=basket.querySelector(".sg-basket-value"),note=basket.querySelector(".sg-basket-note");
       const complete=basket.dataset.ready==="true"&&Number.isFinite(result.pct)&&(basket.dataset.mode==="held"||rows.length===3);
@@ -112,6 +120,7 @@
   window.trinityLiveQuotes={refresh:tick,render};
   function mount(){
     const bar=document.querySelector(".top-bar");if(!bar)return;
+    const sortStyle=el("style",`@media(max-width:900px){body[data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) > .sg-grid:not(.sg-fresh-grid) > .sg-card[data-sg-mode=held]{order:var(--sg-today-order,0)}}`);document.head.append(sortStyle);
     const box=el("div");box.id="fyToolbar"; // preserve existing saved top-bar slot
     status=el("span","Free quotes · checking","fy-connection-status");
     const refresh=el("button","Refresh quotes"),pause=el("button","Pause quotes"),exp=el("button","Export browser settings"),imp=el("button","Import browser settings"),file=el("input");file.type="file";file.hidden=true;file.accept=".json,application/json";
