@@ -301,6 +301,14 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layou
 body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-expand-toggle{position:absolute;right:8px;top:30px;bottom:auto;width:30px!important;min-width:30px!important;height:30px;min-height:30px!important;margin:0;padding:0!important;justify-content:center;font-size:0!important;border:0!important;z-index:2}
 body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-expand-toggle::after{font-size:20px}
 }
+/* Fill the remaining Home viewport with the three real holdings. */
+@media(max-width:900px){
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *)>.sg-grid.sg-viewport-fill{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:repeat(3,minmax(min-content,1fr))!important;min-height:var(--sg-viewport-min,0px)!important;align-items:stretch!important;gap:9px!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *)>.sg-grid.sg-viewport-fill>.sg-card[data-sg-mode=held]{align-self:stretch!important;height:auto!important;min-height:0!important;padding:12px 14px!important;justify-content:center!important;box-sizing:border-box}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *)>.sg-grid.sg-viewport-fill>.sg-card>.sg-gem-body{justify-content:center!important;gap:6px!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *)>.sg-grid.sg-viewport-fill+.sg-recommendation-heading{margin-top:var(--sg-recs-offset,18px)!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-expand-toggle{top:auto;bottom:6px}
+}
 #strategyGPanel .sg-recommendation-heading{margin:18px 0 9px}
 #strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
 `;
@@ -461,6 +469,32 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-expand-toggle:
     const expandedGems=new Set();
     let riskExpanded=false;
     const compactHome=()=>window.matchMedia("(max-width:900px)").matches&&document.body.dataset.tmPage==="home"&&!section.closest(".sg-edit-layout");
+    // Fill the actual usable mobile viewport, excluding the fixed navigation.
+    let fitFrame=0;
+    function fitHome(){
+      if(fitFrame)return;
+      fitFrame=requestAnimationFrame(()=>{
+        fitFrame=0;
+        const grid=section.querySelector(":scope > .sg-grid:not(.sg-fresh-grid)");
+        if(!grid)return;
+        const nav=document.querySelector("#tmNav nav"),cards=[...grid.children].filter(n=>n.dataset.sgMode==="held");
+        const active=compactHome()&&cards.length===3&&cards.every(c=>c.dataset.expanded!=="true")&&nav&&nav.getBoundingClientRect().height>0;
+        grid.classList.toggle("sg-viewport-fill",!!active);
+        if(!active){grid.style.removeProperty("--sg-viewport-min");section.style.removeProperty("--sg-recs-offset");return;}
+        const v=window.visualViewport,viewportBottom=(v?.offsetTop||0)+(v?.height||window.innerHeight);
+        const navTop=Math.min(viewportBottom,nav.getBoundingClientRect().top);
+        const gridTop=grid.getBoundingClientRect().top+window.scrollY;
+        const h=Math.max(0,Math.floor(navTop-gridTop-8));
+        const offset=Math.max(12,Math.ceil(viewportBottom-navTop+12));
+        if(grid.style.getPropertyValue("--sg-viewport-min")!==h+"px")grid.style.setProperty("--sg-viewport-min",h+"px");
+        if(section.style.getPropertyValue("--sg-recs-offset")!==offset+"px")section.style.setProperty("--sg-recs-offset",offset+"px");
+      });
+    }
+    window.addEventListener("resize",fitHome);
+    window.visualViewport?.addEventListener("resize",fitHome);
+    window.addEventListener("hashchange",fitHome);
+    document.addEventListener("sectorrs:live-quotes",fitHome);
+    if(typeof ResizeObserver!=="undefined"){const observer=new ResizeObserver(fitHome);observer.observe(section);observer.observe(bar);}
     function draw(){
       const data=window.STRATEGY_G_PANEL_DATA||{};
       const update=window.DASHBOARD_UPDATE_STATUS;
@@ -672,7 +706,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-expand-toggle:
             card.dataset.expanded=String(open);
             toggle.setAttribute("aria-expanded",String(open));
             toggle.textContent=open?"Hide chart & position details":"View chart & position details";
-            if(open)expandedGems.add(symbol);else expandedGems.delete(symbol);
+            if(open)expandedGems.add(symbol);else expandedGems.delete(symbol);fitHome();
           };
           toggle.onclick=e=>{e.stopPropagation();setExpanded(card.dataset.expanded!=="true");};
           if(status){const mini=el("span",status.textContent,"sg-mini-status "+(status.classList.contains("sg-sell")?"sg-mini-sell":status.classList.contains("sg-hold")?"sg-mini-hold":"sg-mini-wait"));mini.title=status.nextElementSibling?.textContent||"";sector?.append(mini);}
@@ -687,7 +721,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-expand-toggle:
         title.append(el("span","TODAY'S MARKET WATCHLIST","sg-eyebrow"),el("h2","Fresh Recommendations"));
         section.append(title,freshGrid);
       }
-      updateActualQuotes();
+      updateActualQuotes();fitHome();
       document.dispatchEvent(new CustomEvent("sectorrs:strategy-g-rendered",{detail:{holdings:storageError?[]:state.slots.filter(Boolean).map(h=>({symbol:h.symbol,bought:h.bought})),date:data.date,usable:usable&&!storageError}}));
     }
     load();draw();
