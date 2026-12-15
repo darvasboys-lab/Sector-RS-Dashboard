@@ -17,7 +17,7 @@ OLD='''        if last and day != last:
             notify(day+":summary", summary)
             for (kind,s), sig in decisions.items():
                 if sig["label"]=="SELL" and sig["breakDate"]==day:
-                    notify(f"{day}:break:{kind}:{s}", f"TM V2 • {kind} • {s} • {sig['note']} • review next-close exit", shared=kind=="model",kind=kind)
+                    notify(f"{day}:break:{kind}:{s}", f"{s} · {sig['note']} · review next-close exit"+(" (model)" if kind=="model" else ""), shared=kind=="model",kind=kind)
 '''
 NEW='''        if day != last:
             # One EOD message per audience; no simulated trade notifications.
@@ -110,7 +110,11 @@ def main():
     anchor="def load():\n"
     if source.count(anchor)!=1 or "TELEGRAM_SINGLE_EOD_V1" in source:raise SystemExit("Unsupported/already patched overlay; no changes")
     insert="# TELEGRAM_SINGLE_EOD_V1\nCHANGES.extend("+repr([(OLD,NEW),(INDEX_OLD,INDEX_NEW)])+")\n\n"
-    updated=source.replace(anchor,insert+anchor).encode()
+    modified=source.replace(anchor,insert+anchor)
+    # Report which exact anchor failed; do not weaken the source check.
+    modified=modified.replace('raise SystemExit("Unexpected source anchor; no changes made.")',
+        'raise SystemExit("Unexpected source anchor; no changes made: "+repr(before[:180]))')
+    updated=modified.encode()
     compile(updated,str(target),"exec")
     with (base/"release.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
