@@ -159,6 +159,15 @@
 #strategyGPanel :is(.sg-live-return,.sg-basket-value)[data-tone="up"]{color:#12834d}
 #strategyGPanel :is(.sg-live-return,.sg-basket-value)[data-tone="down"]{color:#c43b47}
 #strategyGPanel :is(.sg-live-return,.sg-basket-value)[data-tone="flat"]{color:var(--muted,#8b97a8)}
+@media(max-width:900px){
+body[data-tm-page=home] #strategyGPanel .sg-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;column-gap:8px}
+body[data-tm-page=home] #strategyGPanel .sg-head>.sg-gems-heading{grid-column:1;grid-row:1;min-width:0}
+body[data-tm-page=home] #strategyGPanel .sg-head>.sg-basket{grid-column:2;grid-row:1;margin:0;min-width:0;max-width:48vw;gap:1px}
+body[data-tm-page=home] #strategyGPanel .sg-head>.sg-basket .sg-basket-value{font-size:clamp(22px,6vw,30px)}
+body[data-tm-page=home] #strategyGPanel .sg-head>.sg-basket .sg-meta{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+body[data-tm-page=home] #strategyGPanel .sg-head>.sg-meta{justify-self:start;margin-left:0}
+body[data-tm-page=home] #strategyGPanel .sg-head>.sg-action{grid-column:1/-1}
+}
 #strategyGPanel .sg-recommendation-heading{margin:18px 0 9px}
 #strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
 `;
@@ -336,7 +345,7 @@
       const basket=el("div",undefined,"sg-basket");
       basket.dataset.mode=count?"held":"candidate";
       basket.dataset.ready=String(!storageError&&usable);
-      basket.append(el("small",count?"HOLDINGS TODAY":"RECOMMENDATIONS TODAY","sg-meta"),el("strong","—","sg-basket-value"),el("small","Waiting for quotes","sg-basket-note sg-meta"));
+      basket.append(el("small",count?"BASKET TODAY":"RECOMMENDATIONS TODAY","sg-meta"),el("strong","—","sg-basket-value"),el("small","Waiting for quotes","sg-basket-note sg-meta"));
       head.append(basket);
       section.append(head);
       if(privateImportStatus)section.append(el("div",privateImportStatus,"sg-meta"));
