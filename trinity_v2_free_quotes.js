@@ -75,6 +75,8 @@
       const q=quote(s);
       n.replaceChildren(el("span",q?"CMP ₹"+money(q.price):"CMP —"),el("strong",pct(q?.changePct),q?.changePct>0?"fy-up":q?.changePct<0?"fy-down":""),el("small",q?source(q)+" · "+time(q):!enabled?"Paused":!LOCAL?"Open local free quote dashboard":"Quote unavailable · daily close above","fy-received"));
       n.title="Indicative latest available quote only; daily close and EMA20 are unchanged.";
+      const mobileCmp=card.querySelector(".sg-mobile-cmp");
+      if(mobileCmp){mobileCmp.textContent=q?"₹"+money(q.price):"CMP —";mobileCmp.title=q?source(q)+" · "+time(q):"Live price unavailable";mobileCmp.setAttribute("aria-label",q?"Current market price "+money(q.price)+" rupees":"Current market price unavailable");}
       const mark=math&&feed?.verified&&!feed.retained&&!feed.adjustedSymbols?.length?math.dailyMark(feed.prices?.[s],q,feed.date,opened):null;
       const live=card.querySelector(".sg-live-return");
       if(live){live.textContent=pct(mark?.pct);live.dataset.tone=mark?.pct>0?"up":mark?.pct<0?"down":"flat";live.title=mark?"Session "+mark.session+" · "+time(q)+" · versus verified prior close":"Current session return unavailable";}
@@ -87,6 +89,7 @@
     if(basket&&math){
       const result=math.basketMark(rows,basket.dataset.mode==="held"),value=basket.querySelector(".sg-basket-value"),note=basket.querySelector(".sg-basket-note");
       const complete=basket.dataset.ready==="true"&&Number.isFinite(result.pct)&&(basket.dataset.mode==="held"||rows.length===3);
+      basket.dataset.complete=String(complete);
       value.textContent=complete?pct(result.pct):"—";
       value.dataset.tone=complete&&result.pct>0?"up":complete&&result.pct<0?"down":"flat";
       note.textContent=complete?(opened?"Live":"Last session")+" · "+(basket.dataset.mode==="held"?(result.weighted?"value-weighted":"indicative equal-weight"):"equal-weight")+" · "+time({quoteAt:result.t}):basket.dataset.ready!=="true"?"Waiting for verified portfolio / close":result.count+"/"+(basket.dataset.mode==="held"?rows.length:3)+" quotes available";
