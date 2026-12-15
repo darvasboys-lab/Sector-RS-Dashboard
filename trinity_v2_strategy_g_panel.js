@@ -205,6 +205,43 @@ body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{content:""
 @keyframes tm-live-pulse{0%{opacity:.65;transform:scale(1)}75%,100%{opacity:0;transform:scale(1.19)}}
 @media(prefers-reduced-motion:reduce){body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{animation:none;opacity:0}}
 }
+/* Trinity Glass 2.0: compact mobile holdings, real data only. */
+#strategyGPanel :is(.sg-hero-summary,.sg-expand-toggle,.sg-risk-toggle,.sg-mini-status){display:none}
+@media(max-width:900px){
+body[data-tm-page=home]{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;background:radial-gradient(ellipse at 8% 0%,#deebe4 0,transparent 52%),radial-gradient(ellipse at 100% 24%,#edf1f6 0,transparent 60%),#f3f6f4!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:17px 18px;margin:0 0 8px;border-radius:24px;border:1px solid #ffffffd9;background:linear-gradient(145deg,#e3f0e9d9,#ffffff80);box-shadow:0 5px 20px #253b5010,inset 0 1px 0 #fff;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head h2{font:750 22px/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.75px;color:#24392f}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-gems-heading{grid-row:1;grid-column:1/-1}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-basket{grid-row:2;grid-column:1/-1;text-align:left;max-width:none;margin:0}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-value{font-size:clamp(34px,9vw,44px);font-weight:760;letter-spacing:-1.5px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket>.sg-meta{color:#52685b!important;font-size:10px;letter-spacing:.5px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-held-badge{display:none}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-hero-summary{display:block;grid-row:3;grid-column:1;font-size:11px;font-weight:650;color:#405a4c}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-hero-close{grid-row:3;grid-column:2;color:#53665b!important;background:none!important;border:0!important;box-shadow:none!important;font-size:10px!important;justify-self:end;padding:0!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal]{padding:7px 11px;margin:0 0 12px;background:#ffffffa8!important;border:1px solid #ffffffc9!important;box-shadow:none;border-radius:16px!important;align-items:center;gap:4px 7px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal]>strong{font-size:11px;flex:1;color:#315b49}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-expanded=false]>small{display:none}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal]>.sg-risk-toggle{display:block;background:transparent!important;border:0!important;color:#315b49!important;font-size:11px;font-weight:650;padding:7px 4px;min-height:34px;width:auto}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-grid:not(.sg-fresh-grid)>.sg-card[data-sg-mode=held]{height:auto!important;min-height:0!important;max-height:none!important;flex-basis:100%!important;width:100%!important;overflow:visible;gap:7px;padding:14px 16px!important;border-radius:22px!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-grid:not(.sg-fresh-grid)>.sg-card[data-sg-mode=held]>.sg-gem-body{overflow:visible!important;min-height:0!important;gap:6px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held][data-expanded=false] .sg-mobile-detail{display:none!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-top{grid-template-columns:minmax(0,1fr) auto;gap:5px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-top>.sg-name{grid-column:1;grid-row:1;font-size:21px!important;letter-spacing:-.6px;color:#182d25!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-top>.sg-mobile-cmp{grid-column:2;grid-row:1;justify-content:flex-end;align-self:center;gap:4px 6px;color:#263b32;font-size:15px;line-height:1.3;text-align:right}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-inline-return{font-size:14px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-sector-name{display:flex;justify-content:space-between;align-items:center;color:#586a61!important;font-size:12px;font-weight:550}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-mini-status{display:inline-block;padding:3px 7px;border-radius:8px;background:#edf0ee;color:#52635a;font-size:10px;font-weight:700}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-status.sg-mini-sell{background:#fde7e8;color:#a91d32}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-status.sg-mini-hold{background:#e3f3e9;color:#17663f}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card .sg-expand-toggle{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:9px 0 0;margin:2px 0 0;border:0;border-top:1px solid #dce6e1!important;border-radius:0!important;background:transparent!important;color:#4b6256!important;font-size:12px;font-weight:600;text-align:left;width:100%;box-shadow:none!important}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-expand-toggle::after{content:"⌄";font-size:19px;line-height:1;transition:transform .16s}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-expanded=true] .sg-expand-toggle::after{transform:rotate(180deg)}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-recommendation-heading h2{font-size:20px;letter-spacing:-.5px}
+body[data-trinity-v2=true][data-tm-page=home] #tmNav nav button{font-size:10px!important;min-width:0;gap:4px}
+body[data-trinity-v2=true][data-tm-page=home] #tmNav nav button svg{width:20px;height:20px}
+@media(max-width:360px){body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-top>.sg-mobile-cmp{flex-direction:column;align-items:flex-end;gap:1px}}
+@media(prefers-reduced-motion:reduce){body[data-tm-page=home] #strategyGPanel .sg-expand-toggle::after{transition:none}}
+}
 #strategyGPanel .sg-recommendation-heading{margin:18px 0 9px}
 #strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
 `;
@@ -362,6 +399,9 @@ body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{content:""
       }
     }
     document.addEventListener("sectorrs:live-quotes",e=>{lastActualQuotes=e.detail;updateActualQuotes();});
+    const expandedGems=new Set();
+    let riskExpanded=false;
+    const compactHome=()=>window.matchMedia("(max-width:900px)").matches&&document.body.dataset.tmPage==="home"&&!section.closest(".sg-edit-layout");
     function draw(){
       const data=window.STRATEGY_G_PANEL_DATA||{};
       const update=window.DASHBOARD_UPDATE_STATUS;
@@ -377,7 +417,9 @@ body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{content:""
       heading.append(el("span","TRINITY MOMENTUM 2.0 · TOP 3","sg-eyebrow"),el("h2","Three Gems"));
       head.append(heading);
       const count=state.slots.filter(Boolean).length;
-      head.append(el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta sg-held-badge"),el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta"));
+      const heldBadge=el("span",count+"/3 held · 5 losses / 10 sessions","sg-meta sg-held-badge");
+      const closeBadge=el("span","Close: "+(verified?data.date:preview?data.date+" (preview)":"Unavailable"),"sg-meta sg-hero-close");
+      head.append(heldBadge,closeBadge,el("span",count+" holdings · "+(!usable||!risk.known?"Sizing pending":risk.remaining>0?"Reduced exposure":"Normal exposure"),"sg-hero-summary"));
       if(count&&!account)head.append(button("Record actual fills",editActualFills,!!storageError));
       const basket=el("div",undefined,"sg-basket");
       basket.dataset.mode=count?"held":"candidate";
@@ -413,7 +455,10 @@ body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{content:""
           save(next);draw();
         },!usable||!!storageError));
       }
-      section.append(riskbox);
+      const riskToggle=el("button",riskExpanded?"Less":"Sizing details","sg-risk-toggle");riskToggle.type="button";
+      riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));
+      riskToggle.onclick=()=>{riskExpanded=!riskExpanded;riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));riskToggle.textContent=riskExpanded?"Less":"Sizing details";};
+      riskbox.append(riskToggle);section.append(riskbox);
       if(storageError)section.append(el("div",storageError,"sg-note sg-warning"));
       if(data.prelaunch)section.append(el("div","Pre-launch watchlist · first prospective signal from 14 Dec 2026 or later; no historical portfolio imported.","sg-note sg-warning"));
       if(!usable)section.append(el("div",verified?"Last verified close "+data.date+" · saved recommendations; refresh before acting. "+(data.refreshIssue||update?.message||""):preview?"Previous-session preview · "+data.date+" · NOT verified for trading. "+(data.refreshIssue||"")+"":"Completed-session recommendations unavailable. "+(data.reason||"Run open_dashboard.py to refresh completed sessions."),"sg-note sg-warning"));
@@ -456,6 +501,7 @@ body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{content:""
           card.addEventListener("click",event=>{
             if(event.defaultPrevented||event.target.closest("button,a,input,select,textarea,label,details,summary"))return;
             if(window.getSelection()?.toString())return;
+            if(compactHome()&&held){card.querySelector(".sg-expand-toggle")?.click();return;}
             link.click();
           });
         }else top.append(el("span",verified?"CASH":preview?"WAIT":"UNAVAILABLE","sg-name"));
@@ -552,6 +598,26 @@ body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{content:""
           },i<0||!usable||!risk.known||!!storageError));
         }else{
           card.append(el("div",usable?"WAIT / CASH":"WAIT / DATA","sg-status sg-muted"),el("div",usable?"Keep this slot empty until a candidate is available.":"Refresh completed-session data before acting.","sg-meta"));
+        }
+        if(held&&r){
+          // Retain the original DOM and controls (including saved desktop sizing).
+          // Only mobile presentation changes; WAIT/SELL remains visible even collapsed.
+          const symbol=held.symbol,status=card.querySelector(".sg-status");
+          const sector=card.querySelector(".sg-sector-name");
+          for(const child of [...card.children]){
+            if(!child.matches(".sg-top,.sg-sector-name,.sg-status"))child.classList.add("sg-mobile-detail");
+          }
+          const toggle=el("button",undefined,"sg-expand-toggle");toggle.type="button";
+          const setExpanded=open=>{
+            card.dataset.expanded=String(open);
+            toggle.setAttribute("aria-expanded",String(open));
+            toggle.textContent=open?"Hide chart & position details":"View chart & position details";
+            if(open)expandedGems.add(symbol);else expandedGems.delete(symbol);
+          };
+          toggle.onclick=e=>{e.stopPropagation();setExpanded(card.dataset.expanded!=="true");};
+          if(status){const mini=el("span",status.textContent,"sg-mini-status "+(status.classList.contains("sg-sell")?"sg-mini-sell":status.classList.contains("sg-hold")?"sg-mini-hold":"sg-mini-wait"));mini.title=status.nextElementSibling?.textContent||"";sector?.append(mini);}
+          if(status)status.classList.add("sg-mobile-detail");
+          sector?.after(toggle);setExpanded(expandedGems.has(symbol));
         }
         (secondary?freshGrid:grid).append(card);
       }
