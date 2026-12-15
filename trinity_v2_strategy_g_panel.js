@@ -179,6 +179,26 @@ body[data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-top>.sg-
 body[data-tm-page=home] #strategyGPanel .sg-card .fy-card-quote{display:none!important}
 body[data-tm-page=home] #strategyGPanel .sg-basket[data-complete=true] .sg-basket-note{display:none}
 }
+/* Mobile Home frosted glass. Do not alter trade controls or desktop. */
+@media(max-width:900px){
+body[data-tm-page=home]{background:radial-gradient(ellipse at 0 0,#e1eee9 0,transparent 48%),radial-gradient(ellipse at 100% 30%,#f5e6c9 0,transparent 50%),linear-gradient(150deg,#f8faf8,#f0f3f7)!important;background-attachment:fixed!important}
+body[data-tm-page=home] #tmNav{margin:5px 0 10px!important;border:1px solid #ffffffb3!important;border-radius:18px!important;background:#ffffffb8!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 4px 18px #253b5010!important}
+body[data-tm-page=home] #tmNav nav{left:8px;right:8px;bottom:6px;border:1px solid #ffffffb3;border-radius:20px;background:#ffffffd9;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 6px 24px #253b501a}
+body[data-tm-page=home] #tmNav~.top-bar .tm-header-card,body[data-tm-page=home] #strategyGPanel .sg-grid .sg-card{background:linear-gradient(145deg,#ffffffd9,#ffffff80)!important;border:1px solid #ffffffcf!important;border-radius:21px!important;box-shadow:0 5px 18px #253b5012,inset 0 1px 0 #fff!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+body[data-tm-page=home] #strategyGPanel .sg-risk{background:#fff7e4b3!important;border-radius:16px!important}
+body[data-tm-page=home] #strategyGPanel :is(.sg-why,.sg-mini-chart,.sg-action,.sg-status){border-radius:13px!important}
+body[data-tm-page=home] #strategyGPanel .sg-top>.sg-mobile-cmp{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 7px;font-size:15px;font-weight:700}
+body[data-tm-page=home] #strategyGPanel .sg-mobile-cmp .sg-inline-return{font-size:14px;font-weight:800;white-space:nowrap}
+body[data-tm-page=home] #strategyGPanel .sg-mobile-cmp .sg-inline-return[data-tone=up]{color:#12834d}
+body[data-tm-page=home] #strategyGPanel .sg-mobile-cmp .sg-inline-return[data-tone=down]{color:#c43b47}
+body[data-tm-page=home] #strategyGPanel .sg-mobile-cmp .sg-inline-return[data-tone=flat]{color:#65758b}
+body[data-tm-page=home] #strategyGPanel .sg-top>.sg-live-return{display:none}
+body[data-tm-page=home] #strategyGPanel .sg-top>.sg-mobile-cmp{grid-column:1/-1}
+body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]{position:relative;background:#dcfce7!important;color:#166534!important;border-radius:99px;box-shadow:0 0 0 1px #16a34a30}
+body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{content:"";position:absolute;inset:0;border-radius:inherit;border:1px solid #16a34a;pointer-events:none;animation:tm-live-pulse 2s ease-out infinite}
+@keyframes tm-live-pulse{0%{opacity:.65;transform:scale(1)}75%,100%{opacity:0;transform:scale(1.19)}}
+@media(prefers-reduced-motion:reduce){body[data-tm-page=home] #tmNav #tmSite[data-market-pulse=true]::after{animation:none;opacity:0}}
+}
 #strategyGPanel .sg-recommendation-heading{margin:18px 0 9px}
 #strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
 `;
