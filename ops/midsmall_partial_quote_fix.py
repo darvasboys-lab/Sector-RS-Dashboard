@@ -1,0 +1,134 @@
+"""Repair partial MidSmall index quotes without modifying holdings or other providers."""
+import argparse, fcntl, hashlib, json, os, stat, subprocess, tempfile, time
+from pathlib import Path
+
+NEW='''def yahoo_mid(now,opened):
+    try:
+        import yfinance as yf
+        from trinity_sessions import previous
+        ticker=yf.Ticker("NIFTYMIDSML400.NS")
+        expected=expected_mid_session(now)
+        prior_day=previous(datetime.fromisoformat(expected).date())
+        def history(**kw):
+            try:
+                bars=ticker.history(auto_adjust=False,timeout=8,raise_errors=True,**kw)["Close"].dropna()
+                if ticker.get_history_metadata().get("symbol")!="NIFTYMIDSML400.NS":return None
+                return bars
+            except Exception:return None
+        def dated(bars,day):
+            if bars is None:return None
+            vals=[num(v) for d,v in bars.items() if d.date().isoformat()==day]
+            return vals[0] if len(vals)==1 and vals[0] and vals[0]>0 else None
+        # Daily close and previous close are independent fields. Never discard
+        # a current price merely because Yahoo omitted the preceding session.
+        daily=history(period="5d",interval="1d")
+        p=dated(daily,expected)
+        prev=dated(daily,prior_day)
+        t=None
+        if not opened and p and (expected!=now.date().isoformat() or now.time()>=clocktime(15,30)):
+            t=datetime.fromisoformat(expected+"T15:30:00+05:30")
+        else:
+            bars=history(period="1d",interval="1m",prepost=False)
+            if bars is not None and not bars.empty and bars.index[-1].tzinfo is not None:
+                bt=bars.index[-1].to_pydatetime().astimezone(IST);bp=num(bars.iloc[-1])
+                if bt.date().isoformat()==expected and clocktime(9,15)<=bt.time()<=clocktime(15,30) and bp and bp>0:
+                    if opened or bt.time()>=clocktime(15,27):t,p=bt,bp
+        if not t or not p:return {}
+        if not prev:
+            prev=dated(history(start=prior_day,end=expected,interval="1d"),prior_day)
+        if not prev:
+            prev=dated(history(period="1mo",interval="1d"),prior_day)
+        q={"price":p,"changePct":100*(p/prev-1) if prev else None,"quoteAt":t.isoformat(),"receivedAt":now.isoformat(),"source":"Yahoo Finance"}
+        return {MID:q} if usable(q,now,opened) else {}
+    except Exception:
+        return {}
+
+'''
+
+def transform(raw):
+    s=raw.decode("utf-8")
+    start=s.index("def yahoo_mid(now,opened):")
+    end=s.index("def archive_mid(now,opened):",start)
+    old=s[start:end]
+    if old.count('if not prev or prev<=0:return {}')!=1 or old.count('ticker=yf.Ticker("NIFTYMIDSML400.NS")')!=1:
+        raise RuntimeError("Unexpected Yahoo fallback revision; no changes")
+    s=s[:start]+NEW+s[end:]
+    a="    return yahoo_mid(now,opened) or archive_mid(now,opened)"
+    b='''    y=yahoo_mid(now,opened)
+    if y and y[MID].get("changePct") is not None:return y
+    a=archive_mid(now,opened)
+    return a or y'''
+    if s.count(a)!=1:raise RuntimeError("Unexpected NSE fallback revision")
+    s=s.replace(a,b)
+    compile(s,"trinity_free_quotes.py","exec")
+    return s.encode("utf-8")
+
+def digest(b):return hashlib.sha256(b).hexdigest()
+def atomic(path,data):
+    fd,tmp=tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as f:
+            os.fchmod(f.fileno(),stat.S_IMODE(path.stat().st_mode));f.write(data);f.flush();os.fsync(f.fileno())
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--apply",action="store_true");args=p.parse_args()
+    base=Path.home()/"Trinity/v2";app=(base/"current/app").resolve()
+    path=app/"trinity_free_quotes.py";manifest=app/"ops/v2-release.json"
+    if not app.is_relative_to(base.resolve()) or not path.is_file() or path.is_symlink() or manifest.is_symlink():raise RuntimeError("Invalid active release")
+    with (base/"release.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if subprocess.run(["systemctl","is-active","--quiet","trinity-refresh.service"]).returncode==0:raise RuntimeError("Refresh active; retry after completion")
+        raw=path.read_bytes();original=manifest.read_bytes();m=json.loads(original)
+        if m["files"].get(path.name)!=digest(raw):raise RuntimeError("Source checksum mismatch")
+        updated=transform(raw)
+        # Run in isolated namespace with the observed single-row response.
+        import sys,types
+        from datetime import datetime,timedelta,timezone,time as clocktime
+        from unittest.mock import patch
+        import pandas as pd
+        ist=timezone(timedelta(hours=5,minutes=30));now=datetime(2026,12,15,16,44,tzinfo=ist)
+        class Fake:
+            def history(self,**kw):
+                return pd.DataFrame({"Close":[21089.449219]},index=pd.DatetimeIndex([datetime(2026,12,15,tzinfo=ist)]))
+            def get_history_metadata(self):return {"symbol":"NIFTYMIDSML400.NS"}
+        ns=dict(datetime=datetime,clocktime=clocktime,expected_mid_session=lambda n:"2026-12-15",num=float,MID="INDEX:MIDSMALL400",usable=lambda *a:True)
+        exec(NEW,ns)
+        with patch.dict(sys.modules,{"yfinance":types.SimpleNamespace(Ticker=lambda s:Fake()),"trinity_sessions":types.SimpleNamespace(previous=lambda d:"2026-12-14")}):
+            q=ns["yahoo_mid"](now,False)["INDEX:MIDSMALL400"]
+            assert abs(q["price"]-21089.449219)<1e-8 and q["changePct"] is None
+            class Prior(Fake):
+                def history(self,**kw):
+                    if kw.get("start")=="2026-12-14":return pd.DataFrame({"Close":[21000.]},index=pd.DatetimeIndex([datetime(2026,12,14,tzinfo=ist)]))
+                    return super().history(**kw)
+            sys.modules["yfinance"].Ticker=lambda s:Prior()
+            q=ns["yahoo_mid"](now,False)["INDEX:MIDSMALL400"]
+            assert abs(q["changePct"]-100*(21089.449219/21000-1))<1e-8
+        print("PASS: single-row quote retained; exact prior-session return calculation",flush=True)
+        if not args.apply:return
+        backup=Path(tempfile.mkdtemp(dir=base,prefix="midsmall-partial-backup-"));backup.chmod(0o700)
+        (backup/path.name).write_bytes(raw);(backup/"v2-release.json").write_bytes(original)
+        try:
+            atomic(path,updated);m["files"][path.name]=digest(updated)
+            atomic(manifest,(json.dumps(m,indent=2)+"\n").encode())
+            subprocess.run([str(Path.home()/"Trinity/.venv311/bin/python"),"-B",str(app/"ops/trinity_v2_release.py"),"verify"],check=True)
+            subprocess.run(["sudo","systemctl","restart","trinity-quotes.service"],check=True)
+            import socket
+            for _ in range(15):
+                try:
+                    with socket.create_connection(("127.0.0.1",8765),timeout=1):break
+                except OSError:time.sleep(1)
+            else:raise RuntimeError("Quote service failed to listen")
+        except BaseException:
+            atomic(path,raw);atomic(manifest,original)
+            subprocess.run(["sudo","systemctl","restart","trinity-quotes.service"],check=True)
+            raise
+        print("SUCCESS: MidSmall quote fix installed. Backup:",backup,flush=True)
+        try:
+            import urllib.request
+            with urllib.request.urlopen("http://127.0.0.1:8765/api/free-quotes?symbols=INDEX%3AMIDSMALL400",timeout=100) as response:
+                print("MIDSMALL:",json.dumps(json.load(response).get("quotes",{})),flush=True)
+        except Exception as e:print("MIDSMALL probe:",type(e).__name__,flush=True)
+if __name__=="__main__":main()
