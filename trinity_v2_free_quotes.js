@@ -9,7 +9,24 @@
     const ist=new Date(now+330*60000),minute=ist.getUTCHours()*60+ist.getUTCMinutes();
     return open===true&&enabled===true&&Number.isFinite(received)&&now>=received&&now-received<=120000&&minute>=555&&minute<930;
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse};return;}
+  const istDay=t=>new Date(t+330*60000).toISOString().slice(0,10);
+  const istMinute=t=>{const d=new Date(t+330*60000);return d.getUTCHours()*60+d.getUTCMinutes();};
+  function basketSeries(rows,session,weighted){
+    if(!rows.length||!session||rows.some(r=>!r.mark||!Array.isArray(r.bars)))return [];
+    const maps=rows.map(r=>new Map(r.bars.filter(x=>Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[1])&&x[1]>0&&istDay(x[0])===session&&istMinute(x[0])>=555&&istMinute(x[0])<930).map(x=>[Math.floor(x[0]/60000)*60000,x[1]])));
+    const times=[...maps[0].keys()].filter(t=>maps.every(m=>m.has(t))).sort((a,b)=>a-b);
+    const weights=rows.map(r=>weighted?r.quantity*r.mark.prior:1),total=weights.reduce((a,b)=>a+b,0);
+    if(!(total>0))return [];
+    return times.map(t=>[t,rows.reduce((a,r,i)=>a+weights[i]*100*(maps[i].get(t)/r.mark.prior-1),0)/total]).filter(x=>Number.isFinite(x[1]));
+  }
+  function savedMid(raw){
+    const series=raw?.indices?.midsmall400;
+    if(raw?.source!=="NSE Indices historical price index"||series?.name!=="NIFTY MIDSMALLCAP 400")return null;
+    const rows=(series.rows||[]).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r[0])&&Number.isFinite(r[4])&&r[4]>0).slice().sort((a,b)=>a[0].localeCompare(b[0]));
+    const a=rows.at(-1),b=rows.at(-2);
+    return a?{price:a[4],changePct:b?100*(a[4]/b[4]-1):null,date:a[0]}:null;
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid};return;}
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const keys=["SectorRS.trinityV2.actualPortfolio.v1","SectorRS.trinityV2.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
   if(window.trinityLedger?.enabled)keys.splice(0,2);
@@ -65,6 +82,29 @@
     if(transition.alert)beep();
     n.title="Includes provisional active daily EMA updated from CMP. Sound alert uses the last confirmed active EMA; delayed quotes suppress alerts. Neither live reading is a confirmed sell signal.";
   }
+  function midCard(){
+    const nifty=document.getElementById("tmNifty");if(!nifty)return null;
+    let n=document.getElementById("tmMidSmall");
+    if(!n){n=el("div",undefined,"tm-header-card");n.id="tmMidSmall";n.append(el("span","MIDSMALL 400","tm-header-label"),el("strong","—","tm-mid-price"),el("span","—","tm-mid-change"),el("small","Quote unavailable","tm-mid-date"));nifty.after(n);}
+    return n;
+  }
+  const tone=v=>v>0?"up":v<0?"down":"flat";
+  function spark(host,series,value){
+    if(!host)return;
+    const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 160 62");svg.setAttribute("role","img");svg.setAttribute("aria-label","Intraday return of current basket, matched one-minute prices");
+    if(series.length<2){host.replaceChildren(el("span","Intraday chart unavailable"));return;}
+    const lo=Math.min(0,...series.map(x=>x[1])),hi=Math.max(0,...series.map(x=>x[1])),span=Math.max(hi-lo,.01);
+    const session=istDay(series[0][0]),open=Date.parse(session+"T09:15:00+05:30"),close=Date.parse(session+"T15:30:00+05:30");
+    const xy=([t,v])=>[3+154*(t-open)/(close-open),4+54*(hi-v)/span];
+    const colour=value>0?"#12834d":value<0?"#c43b47":"#64748b";
+    const draw=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));svg.append(n);return n;};
+    const zero=xy([open,0])[1];draw("line",{x1:3,x2:157,y1:zero,y2:zero,stroke:"#92a69b","stroke-dasharray":"3 4"});
+    const parts=[];for(const point of series){if(!parts.length||point[0]-parts.at(-1).at(-1)[0]>60000)parts.push([]);parts.at(-1).push(point);}
+    for(const part of parts){const points=part.map(xy),path=points.map((p,i)=>(i?"L":"M")+p.join(" ")).join(" ");if(points.length>1){draw("path",{d:path+" L"+points.at(-1)[0]+" 62 L"+points[0][0]+" 62 Z",fill:colour,"fill-opacity":".10"});draw("path",{d:path,fill:"none",stroke:colour,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"});}}
+    const last=xy(series.at(-1));draw("circle",{cx:last[0],cy:last[1],r:2.8,fill:colour});
+    const times=el("div",undefined,"sg-spark-times"),fmt=t=>new Date(t).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false});times.append(el("span",fmt(series[0][0])),el("span",fmt(series.at(-1)[0])));
+    host.replaceChildren(svg,times);host.title="Actual matched minute bars · current basket composition · no interpolation across missing minutes";
+  }
   function render(){
     const site=document.getElementById("tmSite");if(site)site.dataset.marketPulse=String(livePulse(opened,LOCAL&&enabled&&!lastError,marketReceived));
     const q=quote("INDEX:NIFTY50"),saved=trinityMarketHeader.savedNifty(window.MARKET_INDEX_DATA),shown=q||saved;
@@ -72,6 +112,9 @@
     const c=document.getElementById("tmNiftyChange");c.textContent=pct(shown?.changePct);c.dataset.tone=shown?.changePct>0?"up":shown?.changePct<0?"down":"flat";
     document.getElementById("tmNiftyMode").textContent=q?"CMP":saved?"CLOSE":"CMP";
     document.getElementById("tmNiftyDate").textContent=q?source(q)+" · "+time(q):saved?"Saved NSE close · "+saved.date:"Quote unavailable";
+    const mid=midCard(),mq=quote("INDEX:MIDSMALL400"),ms=savedMid(window.MARKET_INDEX_DATA),midShown=mq||ms;
+    const midSession=mq?istDay(Date.parse(mq.quoteAt)):ms?.date;
+    if(mid){mid.querySelector(".tm-mid-price").textContent=midShown?money(midShown.price):"—";const ch=mid.querySelector(".tm-mid-change");ch.textContent=pct(midShown?.changePct);ch.dataset.tone=tone(midShown?.changePct);mid.querySelector(".tm-mid-date").textContent=mq?(opened?"Live · ":"Quote · ")+time(mq).slice(7):ms?"Close · "+ms.date:"Quote unavailable";}
     const rows=[],heldCards=[],feed=window.STRATEGY_G_PANEL_DATA,math=window.trinityGemReturns;
     const basket=document.querySelector("#strategyGPanel .sg-basket");
     document.querySelectorAll("#strategyGPanel .sg-card").forEach(card=>{
@@ -92,7 +135,7 @@
       if(live){live.textContent=pct(mark?.pct);live.dataset.tone=mark?.pct>0?"up":mark?.pct<0?"down":"flat";live.title=mark?"Session "+mark.session+" · "+time(q)+" · versus verified prior close":"Current session return unavailable";}
       const mode=card.dataset.sgMode;
       if(mode==="held"&&card.parentElement?.matches("#strategyGPanel > .sg-grid:not(.sg-fresh-grid)"))heldCards.push({card,pct:mark?.pct});
-      if(mode===basket?.dataset.mode)rows.push({mark,quantity:Number(card.dataset.sgQuantity)});
+      if(mode===basket?.dataset.mode)rows.push({mark,quantity:Number(card.dataset.sgQuantity),bars:q?.minuteBars});
       renderMonitor(host,s,q,mode==="fresh");
     });
     rankDaily(heldCards.map(x=>x.pct)).forEach((i,rank)=>heldCards[i].card.style.setProperty("--sg-today-order",String(rank)));
@@ -104,6 +147,9 @@
       value.dataset.tone=complete&&result.pct>0?"up":complete&&result.pct<0?"down":"flat";
       note.textContent=complete?(opened?"Live":"Last session")+" · "+(basket.dataset.mode==="held"?(result.weighted?"value-weighted":"indicative equal-weight"):"equal-weight")+" · "+time({quoteAt:result.t}):basket.dataset.ready!=="true"?"Waiting for verified portfolio / close":result.count+"/"+(basket.dataset.mode==="held"?rows.length:3)+" quotes available";
       basket.title="Current stocks' session price movement only; excludes cash, charges and realized P&L; not return since purchase.";
+      spark(basket.querySelector(".sg-basket-spark"),complete?basketSeries(rows,result.session,result.weighted):[],result.pct);
+      const relative=basket.querySelector(".sg-basket-relative");
+      if(relative){const same=complete&&midSession===result.session&&Number.isFinite(midShown?.changePct)&&(!opened||!!mq)&&(!opened||Math.abs(Date.parse(mq.quoteAt)-result.t)<=180000);const diff=same?result.pct-midShown.changePct:null;const label=el("span",diff===null?"Vs MidSmall 400 · unavailable":diff>0?"Outperforming MidSmall 400":diff<0?"Underperforming MidSmall 400":"Matching MidSmall 400"),v=el("strong",diff===null?"—":(diff>0?"+":"")+diff.toFixed(2)+" % points");v.dataset.tone=tone(diff);relative.replaceChildren(label,v);}
     }
     const active=new Set(symbols());for(const s of emaStates.keys())if(!active.has(s))emaStates.delete(s);
     const requested=requestedSymbols(),visible=Object.fromEntries(requested.map(s=>[s,quote(s)]).filter(x=>x[1]));
@@ -115,7 +161,7 @@
     busy=true;
     let failures=0,success=0;
     try{
-      for(const requested of batches(requestedSymbols())){
+      for(const requested of [...batches(requestedSymbols()),["INDEX:MIDSMALL400"]]){
         if(!enabled)break;
         try{
           const r=await fetch("/api/free-quotes?"+new URLSearchParams({symbols:requested.join(",")}),{cache:"no-store",signal:AbortSignal.timeout(45000)});
@@ -123,8 +169,8 @@
           const b=await r.json();
           if(!enabled)return;
           for(const s of requested){if(b.quotes?.[s])quotes[s]=b.quotes[s];else delete quotes[s];}
-          opened=b.marketOpen===true;marketReceived=Date.now();configured=b.googleConfigured===true;success++;
-        }catch(_){failures++;for(const s of requested)delete quotes[s];}
+          if(requested[0]!=="INDEX:MIDSMALL400"){opened=b.marketOpen===true;marketReceived=Date.now();configured=b.googleConfigured===true;success++;}
+        }catch(_){if(requested[0]!=="INDEX:MIDSMALL400")failures++;for(const s of requested)delete quotes[s];}
         lastError=failures?(success?"Some quotes unavailable · retrying":"Quote connection unavailable · retrying"):"";
         render();
       }
