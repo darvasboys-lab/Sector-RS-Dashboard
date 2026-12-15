@@ -43,8 +43,11 @@ def transform(raw):
         source=source.replace(a,b,1)
     replace('INDEX="INDEX:NIFTY50"\n','INDEX="INDEX:NIFTY50"\n'+INDEX_CODE)
     replace('            if not usable(q,now,opened):return s,None\n','            if not usable(q,now,opened):return s,None\n            q["minuteBars"]=minute_bars(bars,t.date())\n')
-    replace('        remaining=[s for s in due if s not in g]','        remaining=[s for s in due if s not in g and s!=MID]')
-    replace('        fetched={**y,**g}','        fetched={**y,**g}\n        if MID in due and MID not in fetched:fetched.update(nse_mid(now,opened))')
+    replace('remaining=[s for s in due if s not in g]','remaining=[s for s in due if s not in g and s!=MID]')
+    if '        fetched={**y,**g}' in source:
+        replace('        fetched={**y,**g}','        fetched={**y,**g}\n        if MID in due and MID not in fetched:fetched.update(nse_mid(now,opened))')
+    else:
+        replace('            for s,q in {**y,**g}.items():','            if MID in due and MID not in g:g.update(nse_mid(now,opened))\n            for s,q in {**y,**g}.items():')
     replace('any(s!=INDEX and not SYMBOL.fullmatch(s) for s in wanted)','any(s not in (INDEX,MID) and not SYMBOL.fullmatch(s) for s in wanted)')
     compile(source,"trinity_free_quotes.py","exec")
     return source.encode("utf-8")
