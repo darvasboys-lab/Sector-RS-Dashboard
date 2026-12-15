@@ -242,6 +242,31 @@ body[data-trinity-v2=true][data-tm-page=home] #tmNav nav button svg{width:20px;h
 @media(max-width:360px){body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-top>.sg-mobile-cmp{flex-direction:column;align-items:flex-end;gap:1px}}
 @media(prefers-reduced-motion:reduce){body[data-tm-page=home] #strategyGPanel .sg-expand-toggle::after{transition:none}}
 }
+#strategyGPanel :is(.sg-compact-exposure,.sg-basket-spark,.sg-basket-relative),#tmMidSmall{display:none}
+@media(max-width:900px){
+body[data-trinity-v2=true][data-tm-page=home] #tmNav~.top-bar:not(.tm-top-editing)>#tmNifty,body[data-trinity-v2=true][data-tm-page=home] #tmNav~.top-bar:not(.tm-top-editing)>#tmMidSmall{display:flex!important;flex:1 1 0!important;width:0!important;max-width:none!important;min-width:0!important;flex-direction:column;justify-content:center;gap:3px}
+body[data-trinity-v2=true][data-tm-page=home] #tmMidSmall .tm-header-label{font-size:10px;color:#53675d;font-weight:650}
+body[data-trinity-v2=true][data-tm-page=home] #tmMidSmall .tm-mid-price{font-size:17px;font-weight:750;color:#20392d;font-variant-numeric:tabular-nums}
+body[data-trinity-v2=true][data-tm-page=home] #tmMidSmall .tm-mid-change{font-size:12px;font-weight:700}
+body[data-trinity-v2=true][data-tm-page=home] #tmMidSmall .tm-mid-date{font-size:9px;color:#64748b}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head{padding:12px 14px;gap:3px 8px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head h2{font-size:20px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-basket{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,43%);gap:2px 8px;align-items:center}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-label{grid-column:1;grid-row:1}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-compact-exposure{display:block;grid-column:1;grid-row:2;font-size:10px;color:#52685b}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-value{grid-column:1;grid-row:3;font-size:clamp(28px,8vw,37px)}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-spark{display:block;grid-column:2;grid-row:1/4;min-width:0;font-size:10px;color:#52685b}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-spark svg{display:block;width:100%;height:55px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-spark-times{display:flex;justify-content:space-between;font-size:9px}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-relative{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;grid-row:5;gap:6px;margin-top:5px;padding-top:6px;border-top:1px solid #91a39845;font-size:10px;color:#405a4c}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-relative strong{white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket-note{grid-column:1/-1;grid-row:4}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-hero-summary{display:none}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-head>.sg-hero-close{display:none}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-expand-toggle{min-height:32px;padding-top:4px}
+body[data-trinity-v2=true][data-tm-page=home] :is(#tmMidSmall .tm-mid-change,#strategyGPanel .sg-basket-relative strong)[data-tone=up]{color:#12834d}
+body[data-trinity-v2=true][data-tm-page=home] :is(#tmMidSmall .tm-mid-change,#strategyGPanel .sg-basket-relative strong)[data-tone=down]{color:#c43b47}
+}
 #strategyGPanel .sg-recommendation-heading{margin:18px 0 9px}
 #strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
 `;
@@ -424,7 +449,8 @@ body[data-trinity-v2=true][data-tm-page=home] #tmNav nav button svg{width:20px;h
       const basket=el("div",undefined,"sg-basket");
       basket.dataset.mode=count?"held":"candidate";
       basket.dataset.ready=String(!storageError&&usable);
-      basket.append(el("small",count?"BASKET TODAY":"RECOMMENDATIONS TODAY","sg-meta"),el("strong","—","sg-basket-value"),el("small","Waiting for quotes","sg-basket-note sg-meta"));
+      basket.append(el("small",count?"BASKET TODAY":"RECOMMENDATIONS TODAY","sg-meta sg-basket-label"),el("strong","—","sg-basket-value"),el("small","Waiting for quotes","sg-basket-note sg-meta"));
+      basket.append(el("small","("+(!usable||!risk.known?"Exposure pending":risk.remaining>0?"Half Exposure":"Normal Exposure")+")","sg-compact-exposure"),el("div",undefined,"sg-basket-spark"),el("div",undefined,"sg-basket-relative"));
       head.append(basket);
       section.append(head);
       if(privateImportStatus)section.append(el("div",privateImportStatus,"sg-meta"));
