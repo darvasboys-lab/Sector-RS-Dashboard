@@ -168,6 +168,17 @@ body[data-tm-page=home] #strategyGPanel .sg-head>.sg-basket .sg-meta{font-size:1
 body[data-tm-page=home] #strategyGPanel .sg-head>.sg-meta{justify-self:start;margin-left:0}
 body[data-tm-page=home] #strategyGPanel .sg-head>.sg-action{grid-column:1/-1}
 }
+#strategyGPanel .sg-mobile-cmp{display:none}
+@media(max-width:900px){
+body[data-tm-page=home] #tmNav #tmCmp{display:none!important}
+body[data-tm-page=home] #strategyGPanel .sg-normal-size{display:none}
+body[data-tm-page=home] #strategyGPanel .sg-top>.sg-name{grid-column:1;grid-row:1;align-self:end}
+body[data-tm-page=home] #strategyGPanel .sg-top>.sg-mobile-cmp{display:block;grid-column:1;grid-row:2;align-self:start;font-size:14px;font-weight:650;color:#526176;font-variant-numeric:tabular-nums;line-height:1.3}
+body[data-tm-page=home] #strategyGPanel .sg-top>.sg-live-return{grid-column:2;grid-row:1/3;align-self:center}
+body[data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-top>.sg-meta{display:none}
+body[data-tm-page=home] #strategyGPanel .sg-card .fy-card-quote{display:none!important}
+body[data-tm-page=home] #strategyGPanel .sg-basket[data-complete=true] .sg-basket-note{display:none}
+}
 #strategyGPanel .sg-recommendation-heading{margin:18px 0 9px}
 #strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
 `;
@@ -354,7 +365,13 @@ body[data-tm-page=home] #strategyGPanel .sg-head>.sg-action{grid-column:1/-1}
       riskbox.dataset.tone=!usable||!risk.known?"warning":risk.remaining>0?"reduced":"normal";
       const riskText=(!usable?"PREVIEW ONLY · ":"")+(!risk.known?"SIZING UNKNOWN · "+risk.reason:
         (risk.remaining>0?"HALF SIZE · 16.67% / new stock · "+risk.remaining+" signal sessions remaining (including "+data.date+")":"NORMAL SIZE · 33.33% / new stock")+" · Loss streak "+risk.streak+"/5"+(risk.trigger?" · Last trigger "+risk.trigger:""));
-      riskbox.append(el("strong",riskText),el("small","Existing holdings follow the active EMA20/30 exit. Sizing is based on confirmed net P&L, at completed-session close.","sg-meta"));
+      const riskLabel=el("strong");
+      const normalSize=" · 33.33% / new stock";
+      if(riskText.includes(normalSize)){
+        const [before,after]=riskText.split(normalSize);
+        riskLabel.append(document.createTextNode(before),el("span",normalSize,"sg-normal-size"),document.createTextNode(after));
+      }else riskLabel.textContent=riskText;
+      riskbox.append(riskLabel,el("small","Existing holdings follow the active EMA20/30 exit. Sizing is based on confirmed net P&L, at completed-session close.","sg-meta"));
       if(!state.riskBase&&state.sold.length){
         riskbox.append(button("Initialize actual loss history",()=>{
           load();if(storageError)return;
@@ -407,7 +424,7 @@ body[data-tm-page=home] #strategyGPanel .sg-head>.sg-action{grid-column:1/-1}
           link.target="_blank";link.rel="noopener noreferrer";
           link.title="Open sector peers here and "+r.symbol+" on TradingView";
           link.onclick=()=>openPeers(r,data.date);
-          top.append(link);
+          top.append(link,el("span","CMP —","sg-mobile-cmp"));
           card.classList.add("sg-clickable");
           card.title="Click to open sector peers and TradingView";
           card.addEventListener("click",event=>{
