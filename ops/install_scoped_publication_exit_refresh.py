@@ -314,7 +314,7 @@ def main():
         ns=dict(pd=pd,math=math,np=np,json=json,good=lambda v:isinstance(v,(int,float,np.number)) and math.isfinite(v) and v>0)
         exec(FEED_PATCH,ns)
         legacy=ns["legacy_purchase_history"](app,pd.read_pickle(app/"prices_hlc.pkl"),panel)
-        require(legacy and all(s in legacy["marks"] for s in ["SBC","SAILIFE","SANSERA"]),"Legacy archive missing matched fresh close / EMA20 / EMA30; no changes applied")
+        require(legacy and all(s in legacy["marks"] for s in ["SBC","SAILIFE","SANSERA"]),"Legacy archive missing matched fresh purchase close / EMA20; no changes applied")
         panel["legacyPurchaseHistory"]=legacy
         newpanel=("window.STRATEGY_G_PANEL_DATA="+json.dumps(panel,ensure_ascii=True,allow_nan=False)+";").encode()
         # Compare real holdings using the recovered archive, and assert model
@@ -397,13 +397,28 @@ console.log('PASS: actual archived readings; model unchanged; EMA30 permanent sw
             # HTML may contain the locally installed Executor tab. It is
             # already the authenticated public template, so preserve it byte-for-byte.
             require(b'content="server-v2-auth"' in read(site/"rs_leadership.html") or b'content="server-v2"' in read(site/"rs_leadership.html"),"Unexpected public auth template")
-            atomic(candidate/"rs_leadership.html",read(site/"rs_leadership.html"))
+            oldhtml=read(site/"rs_leadership.html")
+            newhtml=read(candidate/"rs_leadership.html")
+            oldrs=re.findall(rb'<script src="(rs-[a-f0-9]{20}/0\.js)"></script>',oldhtml)
+            newrs=re.findall(rb'<script src="(rs-[a-f0-9]{20}/0\.js)"></script>',newhtml)
+            require(len(oldrs)==len(newrs)==1 and (candidate/newrs[0].decode()).is_file(),"Cannot reconcile packed RS assets")
+            oldhtml=oldhtml.replace(oldrs[0],newrs[0],1)
+            atomic(candidate/"rs_leadership.html",oldhtml)
             # Preserve existing non-generated public local extras only (not
             # older RS chunks, price-chart generations or strategy data).
             for f in site.iterdir():
                 if f.is_file() and not (candidate/f.name).exists() and f.name not in release.ASSETS:
                     require(f.suffix in (".js",".css",".html",".png",".svg",".ico",".webp",".jpg"),"Unexpected local public asset "+f.name)
                     shutil.copy2(f,candidate/f.name)
+            for f in site.iterdir():
+                if f.is_dir() and not (candidate/f.name).exists() and not (f.name=="price_chart_cache" or re.fullmatch(r"rs-[a-f0-9]{20}",f.name)):
+                    require(f.name.startswith(("executor","trinity-executor")),"Unexpected local public directory "+f.name)
+                    shutil.copytree(f,candidate/f.name)
+            from urllib.parse import urlsplit
+            for tag in re.findall(r'<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"',oldhtml.decode("utf-8-sig")):
+                u=urlsplit(tag)
+                if not u.scheme and not u.netloc and not u.path.startswith("/"):
+                    require((candidate/u.path).is_file(),"Missing referenced public asset "+u.path)
             rec=json.loads(priorrec);rec.update(site=str(candidate),day=day,files=release.files(candidate))
             atomic(webrec,json.dumps(rec,sort_keys=True).encode())
             records=json.loads(priorpub)
