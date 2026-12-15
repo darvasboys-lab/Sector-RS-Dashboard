@@ -34,6 +34,13 @@ CHANGES=[
     ("        store.put(\"near\",\"\\n\".join(lines))", "        store.put(\"near\",compact_header(now,index)+\"\\n\"+\"\\n\".join(lines) if lines else \"\")"),
 ]
 
+# Overview only: personal data stays in per-user delivery routes.
+CHANGES += [
+    ("def health_report(store, now, model, readings, notify, stamps=None, user=None, waiting=False, index=None, watchlist=False):", "def overview_mark(data,qmap,s,now,period=None):\n    q=qmap.get(s,{})\n    p=price(data,s)\n    if not p or not fresh_quote(q,now):\n        return None\n    v=q[\"price\"]; prior=p[\"close\"]; delta=q.get(\"changePct\")\n    if isinstance(delta,(int,float)) and (not math.isfinite(delta) or delta<=-100 or abs(v/(1+delta/100)/prior-1)>.01):\n        return None\n    ema=provisional(v,p[\"ema\"+str(period)],period) if period in (20,30) and positive(p.get(\"ema\"+str(period))) else None\n    return dict(price=v,prior=prior,pct=100*(v/prior-1),ema=ema,stamp=int(datetime.fromisoformat(q[\"quoteAt\"]).timestamp()))\n\ndef overview_pct(v):\n    if v is None or not math.isfinite(v):\n        return \"⚪ —\"\n    v=round(v,2)\n    return (\"🟢 \" if v>0 else \"🔴 \" if v<0 else \"🟡 \")+(f\"{v:+.2f}%\" if v else \"0.00%\")\n\ndef overview_line(s,m):\n    if m is None:\n        return f\"⚪ {s} —\"\n    colour,change=overview_pct(m[\"pct\"]).split(\" \",1)\n    ema=f\" ({m['ema']:.2f})\" if m[\"ema\"] is not None else \" (EMA WAIT)\"\n    return f\"{colour} {s} {m['price']:.2f}{ema} {change}\"\n\ndef overview_basket(items,weighted):\n    if not items or any(m is None or (weighted and not positive(q)) for _,m,q in items):\n        return None\n    if not weighted:\n        return sum(m[\"pct\"] for _,m,_ in items)/len(items)\n    prior=sum(q*m[\"prior\"] for _,m,q in items)\n    return 100*(sum(q*m[\"price\"] for _,m,q in items)/prior-1)\n\ndef overview(data,qmap,now,index,holdings,watch,decisions,user):\n    held=[]; rec=[]\n    for h in holdings:\n        s=h[\"symbol\"]; sig=decisions.get((user,s),{})\n        period=sig.get(\"ema\") if sig.get(\"label\")==\"HOLD\" else None\n        held.append((s,overview_mark(data,qmap,s,now,period),h.get(\"quantity\")))\n    for s in watch:\n        rec.append((s,overview_mark(data,qmap,s,now,20),1))\n    rows=[compact_header(now,index)]\n    if user is not None:\n        rows.append(\"\")\n        rows.append(\"HOLDINGS · \"+overview_pct(overview_basket(held,True)) if held else \"HOLDINGS · None\")\n        rows.extend(overview_line(s,m) for s,m,_ in held)\n    rows.append(\"\")\n    rows.append(\"RECOMMENDATIONS · \"+overview_pct(overview_basket(rec,False)) if len(rec)==3 else \"RECOMMENDATIONS · —\")\n    rows.extend(overview_line(s,m) for s,m,_ in rec)\n    if not rec: rows.append(\"No verified recommendations\")\n    all_items=held+rec\n    stamps=[m[\"stamp\"] for _,m,_ in all_items if m is not None]\n    return \"\\n\".join(rows),stamps,len(all_items)\n\ndef overview_report(store,now,body,stamps,total,notify,user=None):\n    if store.get(\"paused\",False) or not market_open(now): return\n    minute=now.hour*60+now.minute\n    for start in (560,750,920):\n        if not start<=minute<start+5: continue\n        key=f\"health:{now.date()}:{start}\"+(\":\"+user if user else \"\")\n        if store.get(key) or (len(stamps)<total and minute<start+4): return\n        notify(key,body)\n        store.put(key+\":oldest\",min(stamps or [int(now.timestamp())]))\n        store.put(key,True)\n\ndef health_report(store, now, model, readings, notify, stamps=None, user=None, waiting=False, index=None, watchlist=False):"),
+    ("    if during and not model and not watch:\n        with store.db:\n            health_report(store,now,set(),{},notify,index=index,watchlist=True)\n", "    if during and not wanted:\n        with store.db:\n            health_report(store,now,set(),{},notify,index=index,watchlist=True)\n"),
+    ("        health_report(store, now, model or watch, readings, notify, stamps,index=index,watchlist=not model)\n        personal_reports(personal,personal_times)\n        for user,items in personal.items():\n            store.put(\"nearTime:\"+user,min(personal_times[user],default=0))\n            store.put(\"near:\"+user,compact_header(now,index)+\"\\n\"+\"\\n\".join(items.values()) if items else \"\")\n        store.put(\"near\",compact_header(now,index)+\"\\n\"+\"\\n\".join(lines) if lines else \"\")", "        ordered_watch=gems(data)\n        body,at,total=overview(data,qmap,now,index,[],ordered_watch,decisions,None)\n        overview_report(store,now,body,at,total,notify)\n        store.put(\"near\",body if at else \"\")\n        for user,holdings in books.items():\n            body,at,total=overview(data,qmap,now,index,holdings,ordered_watch,decisions,user)\n            overview_report(store,now,body,at,total,lambda key,msg: notify(key,msg,kind=user),user=user)\n            store.put(\"nearTime:\"+user,min(at,default=0))\n            store.put(\"near:\"+user,body if at else \"\")"),
+]
+
 def load():
     raw=SOURCE.read_bytes()
     if hashlib.sha256(raw).hexdigest() not in ALLOWED:
@@ -73,7 +80,26 @@ def check(scope):
             scope["health_report"](store,now,{"ABC"},{"ABC":fmt("ABC",110,105,100)},lambda k,b:messages.append(b),user="aman",index=1.0)
     assert len(messages)==1 and messages[0]==header(now,1.0)+"\n🟢 ABC 110.00 (105.00) +10.00%"
     store.db.close()
-    print("PASS: pinned source, compilation, compact messages, index identity/freshness, daily return, report deduplication")
+    overview=scope["overview"]; basket=scope["overview_basket"]; color=scope["overview_pct"]
+    assert color(0)=="🟡 0.00%" and color(-0.001)=="🟡 0.00%" and color(None)=="⚪ —"
+    data={"prices":{s:{"fresh":True,"close":100,"ema20":99} for s in ["A","B","C","D","E"]}}
+    qmap={s:{"price":v,"quoteAt":now.isoformat(),"changePct":v-100} for s,v in [("A",110),("B",95),("C",100),("D",103),("E",102)]}
+    body,at,total=overview(data,qmap,now,0,[{"symbol":"A","quantity":2},{"symbol":"B","quantity":1},{"symbol":"C","quantity":1}],["C","D","E"],{},"aman")
+    assert total==6 and len(at)==6 and "HOLDINGS · 🟢 +3.75%" in body and "RECOMMENDATIONS · 🟢 +1.67%" in body
+    assert body.count("🟡 C ")==2 and "EMA WAIT" in body
+    shared,_,n=overview(data,qmap,now,0,[],["C","D","E"],{},None)
+    assert n==3 and "HOLDINGS" not in shared and "A 110" not in shared
+    qmap.pop("A")
+    incomplete,_,_=overview(data,qmap,now,0,[{"symbol":"A","quantity":2}],["C","D","E"],{},"aman")
+    assert "HOLDINGS · ⚪ —" in incomplete and "⚪ A —" in incomplete
+    messages=[]; store=scope["Store"](":memory:")
+    with patch.dict(scope,{"market_open":lambda now:True}):
+        with store.db:
+            for _ in range(2):
+                scope["overview_report"](store,now,body,[int(now.timestamp())]*6,6,lambda k,b:messages.append(b),user="aman")
+    assert messages==[body]
+    store.db.close()
+    print("PASS: pinned source, compact messages, six-stock overview, basket math, flat dots, private routing shape and report deduplication")
 
 if __name__=="__main__":
     mode=sys.argv.pop(1) if len(sys.argv)>1 else ""
