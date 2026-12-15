@@ -5,7 +5,11 @@
     return values.map((v,i)=>({i,v:Number.isFinite(v)?v:-Infinity}))
       .sort((a,b)=>a.v===b.v?a.i-b.i:a.v>b.v?-1:1).map(x=>x.i);
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily};return;}
+  function livePulse(open,enabled,received,now=Date.now()){
+    const ist=new Date(now+330*60000),minute=ist.getUTCHours()*60+ist.getUTCMinutes();
+    return open===true&&enabled===true&&Number.isFinite(received)&&now>=received&&now-received<=120000&&minute>=555&&minute<930;
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse};return;}
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const keys=["SectorRS.trinityV2.actualPortfolio.v1","SectorRS.trinityV2.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
   if(window.trinityLedger?.enabled)keys.splice(0,2);
@@ -19,7 +23,7 @@
   const freshSymbols=()=>window.trinityRecommendationEvidence?.chooseFresh(window.STRATEGY_G_PANEL_DATA,window.DASHBOARD_UPDATE_STATUS).picks.map(x=>x.r.symbol)||[];
   const requestedSymbols=()=>[...new Set(["INDEX:NIFTY50",...symbols(),...freshSymbols()])].filter(s=>s==="INDEX:NIFTY50"||/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s));
   function batches(items){const out=[];for(let i=0;i<items.length;i+=4)out.push(items.slice(i,i+4));return out;}
-  let quotes={},opened=false,enabled=true,busy=false,configured=false,status=null,lastError="";
+  let quotes={},opened=false,enabled=true,busy=false,configured=false,status=null,lastError="",marketReceived=0;
   const emaStates=new Map();let audio=null,sound=false,soundButton=null;
   function beep(){
     if(!sound||!audio||audio.state!=="running")return;
@@ -62,6 +66,7 @@
     n.title="Includes provisional active daily EMA updated from CMP. Sound alert uses the last confirmed active EMA; delayed quotes suppress alerts. Neither live reading is a confirmed sell signal.";
   }
   function render(){
+    const site=document.getElementById("tmSite");if(site)site.dataset.marketPulse=String(livePulse(opened,LOCAL&&enabled&&!lastError,marketReceived));
     const q=quote("INDEX:NIFTY50"),saved=trinityMarketHeader.savedNifty(window.MARKET_INDEX_DATA),shown=q||saved;
     document.getElementById("tmNiftyPrice").textContent=shown?money(shown.price):"—";
     const c=document.getElementById("tmNiftyChange");c.textContent=pct(shown?.changePct);c.dataset.tone=shown?.changePct>0?"up":shown?.changePct<0?"down":"flat";
@@ -76,8 +81,13 @@
       n.replaceChildren(el("span",q?"CMP ₹"+money(q.price):"CMP —"),el("strong",pct(q?.changePct),q?.changePct>0?"fy-up":q?.changePct<0?"fy-down":""),el("small",q?source(q)+" · "+time(q):!enabled?"Paused":!LOCAL?"Open local free quote dashboard":"Quote unavailable · daily close above","fy-received"));
       n.title="Indicative latest available quote only; daily close and EMA20 are unchanged.";
       const mobileCmp=card.querySelector(".sg-mobile-cmp");
-      if(mobileCmp){mobileCmp.textContent=q?"₹"+money(q.price):"CMP —";mobileCmp.title=q?source(q)+" · "+time(q):"Live price unavailable";mobileCmp.setAttribute("aria-label",q?"Current market price "+money(q.price)+" rupees":"Current market price unavailable");}
       const mark=math&&feed?.verified&&!feed.retained&&!feed.adjustedSymbols?.length?math.dailyMark(feed.prices?.[s],q,feed.date,opened):null;
+      if(mobileCmp){
+        const change=el("strong",pct(mark?.pct),"sg-inline-return");change.dataset.tone=mark?.pct>0?"up":mark?.pct<0?"down":"flat";
+        mobileCmp.replaceChildren(el("span",q?"₹"+money(q.price):"CMP —"),change);
+        mobileCmp.title=q?source(q)+" · "+time(q)+" · Daily return versus verified prior close":"Live price unavailable";
+        mobileCmp.setAttribute("aria-label",q?"Current market price "+money(q.price)+" rupees, daily return "+pct(mark?.pct):"Current market price unavailable");
+      }
       const live=card.querySelector(".sg-live-return");
       if(live){live.textContent=pct(mark?.pct);live.dataset.tone=mark?.pct>0?"up":mark?.pct<0?"down":"flat";live.title=mark?"Session "+mark.session+" · "+time(q)+" · versus verified prior close":"Current session return unavailable";}
       const mode=card.dataset.sgMode;
@@ -113,7 +123,7 @@
           const b=await r.json();
           if(!enabled)return;
           for(const s of requested){if(b.quotes?.[s])quotes[s]=b.quotes[s];else delete quotes[s];}
-          opened=b.marketOpen===true;configured=b.googleConfigured===true;success++;
+          opened=b.marketOpen===true;marketReceived=Date.now();configured=b.googleConfigured===true;success++;
         }catch(_){failures++;for(const s of requested)delete quotes[s];}
         lastError=failures?(success?"Some quotes unavailable · retrying":"Quote connection unavailable · retrying"):"";
         render();
