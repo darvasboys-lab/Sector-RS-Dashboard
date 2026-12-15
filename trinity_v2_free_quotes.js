@@ -9,7 +9,7 @@
   const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
   const money=v=>v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
   const pct=v=>Number.isFinite(v)?(v>0?"+":"")+v.toFixed(2)+"%":"—";
-  const symbols=()=>[...new Set([...document.querySelectorAll("#strategyGPanel .sg-link")].map(n=>n.textContent.trim()).filter(s=>/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s)))].slice(0,3);
+  const symbols=()=>[...new Set([...document.querySelectorAll("#strategyGPanel .sg-link")].map(n=>n.textContent.trim()).filter(s=>/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s)))];
   const freshSymbols=()=>window.trinityRecommendationEvidence?.chooseFresh(window.STRATEGY_G_PANEL_DATA,window.DASHBOARD_UPDATE_STATUS).picks.map(x=>x.r.symbol)||[];
   const requestedSymbols=()=>[...new Set(["INDEX:NIFTY50",...symbols(),...freshSymbols()])].filter(s=>s==="INDEX:NIFTY50"||/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s));
   function batches(items){const out=[];for(let i=0;i<items.length;i+=4)out.push(items.slice(i,i+4));return out;}
@@ -26,12 +26,12 @@
   function quote(s){const q=quotes[s],age=q?(Date.now()-Date.parse(q.quoteAt))/1000:Infinity;return enabled&&q&&Number.isFinite(q.price)&&q.price>0&&age>=-5&&age<=(opened?180:7*86400)?q:null;}
   const time=q=>new Date(q.quoteAt).toLocaleString("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" IST";
   const source=q=>q.source==="Google Finance"?"Google Finance":"Yahoo Finance";
-  function renderMonitor(host,s,q){
+  function renderMonitor(host,s,q,watchOnly=false){
     let n=host.querySelector(".tm-ema-monitor");if(!n){n=el("div",undefined,"tm-ema-monitor");host.append(n);}
     const data=window.STRATEGY_G_PANEL_DATA;
-    const selection=data?.prelaunch||data?.adjustedSymbols?.length?null:window.trinityLedger?.enabled?
+    const selection=data?.prelaunch||data?.adjustedSymbols?.length?null:watchOnly?{data,period:20}:window.trinityLedger?.enabled?
       window.trinityLedger.monitor(s,data):window.trinityV2Signal.monitorData(s,data);
-    if(!selection){n.textContent="Active exit monitor unavailable / exit latched";n.dataset.tone="muted";emaStates.delete(s);return;}
+    if(!selection){n.textContent="Active exit monitor unavailable / exit latched";n.dataset.tone="muted";if(!watchOnly)emaStates.delete(s);return;}
     const period=selection.period, labelEma="EMA"+period;
     const result=trinityEmaMonitor.evaluate(s,q,selection.data,window.DASHBOARD_UPDATE_STATUS,opened&&!lastError&&enabled);
     const projected=trinityEmaMonitor.project(s,q,selection.data,window.DASHBOARD_UPDATE_STATUS,opened);
@@ -49,6 +49,7 @@
     if(Number.isFinite(projected.ema))live.append(el("strong","₹"+money(projected.ema)));
     if(result.label!==projected.label||Number.isFinite(projected.ema))n.append(live);
     if(Number.isFinite(projected.distance))n.append(el("small",pct(projected.distance)+" vs "+(projected.confirmed?"confirmed":"provisional")+" "+labelEma+" · "+projected.session,"tm-ema-note"));
+    if(watchOnly)return;
     const old=emaStates.get(s);const transition=trinityEmaMonitor.crossing(old?.period===period?old:null,result);
     if(transition.next)emaStates.set(s,{...transition.next,period});else emaStates.delete(s);
     if(transition.alert)beep();
@@ -60,14 +61,29 @@
     const c=document.getElementById("tmNiftyChange");c.textContent=pct(shown?.changePct);c.dataset.tone=shown?.changePct>0?"up":shown?.changePct<0?"down":"flat";
     document.getElementById("tmNiftyMode").textContent=q?"CMP":saved?"CLOSE":"CMP";
     document.getElementById("tmNiftyDate").textContent=q?source(q)+" · "+time(q):saved?"Saved NSE close · "+saved.date:"Quote unavailable";
+    const rows=[],feed=window.STRATEGY_G_PANEL_DATA,math=window.trinityGemReturns;
+    const basket=document.querySelector("#strategyGPanel .sg-basket");
     document.querySelectorAll("#strategyGPanel .sg-card").forEach(card=>{
       const s=card.querySelector(".sg-link")?.textContent.trim(),host=card.querySelector(".sg-price");if(!s||!host)return;
       let n=host.querySelector(".fy-card-quote");if(!n){n=el("div",undefined,"fy-card-quote");host.append(n);}
       const q=quote(s);
       n.replaceChildren(el("span",q?"CMP ₹"+money(q.price):"CMP —"),el("strong",pct(q?.changePct),q?.changePct>0?"fy-up":q?.changePct<0?"fy-down":""),el("small",q?source(q)+" · "+time(q):!enabled?"Paused":!LOCAL?"Open local free quote dashboard":"Quote unavailable · daily close above","fy-received"));
       n.title="Indicative latest available quote only; daily close and EMA20 are unchanged.";
-      renderMonitor(host,s,q);
+      const mark=math&&feed?.verified&&!feed.retained&&!feed.adjustedSymbols?.length?math.dailyMark(feed.prices?.[s],q,feed.date,opened):null;
+      const live=card.querySelector(".sg-live-return");
+      if(live){live.textContent=pct(mark?.pct);live.dataset.tone=mark?.pct>0?"up":mark?.pct<0?"down":"flat";live.title=mark?"Session "+mark.session+" · "+time(q)+" · versus verified prior close":"Current session return unavailable";}
+      const mode=card.dataset.sgMode;
+      if(mode===basket?.dataset.mode)rows.push({mark,quantity:Number(card.dataset.sgQuantity)});
+      renderMonitor(host,s,q,mode==="fresh");
     });
+    if(basket&&math){
+      const result=math.basketMark(rows,basket.dataset.mode==="held"),value=basket.querySelector(".sg-basket-value"),note=basket.querySelector(".sg-basket-note");
+      const complete=basket.dataset.ready==="true"&&Number.isFinite(result.pct)&&(basket.dataset.mode==="held"||rows.length===3);
+      value.textContent=complete?pct(result.pct):"—";
+      value.dataset.tone=complete&&result.pct>0?"up":complete&&result.pct<0?"down":"flat";
+      note.textContent=complete?(opened?"Live":"Last session")+" · "+(basket.dataset.mode==="held"?(result.weighted?"value-weighted":"indicative equal-weight"):"equal-weight")+" · "+time({quoteAt:result.t}):basket.dataset.ready!=="true"?"Waiting for verified portfolio / close":result.count+"/"+(basket.dataset.mode==="held"?rows.length:3)+" quotes available";
+      basket.title="Current stocks' session price movement only; excludes cash, charges and realized P&L; not return since purchase.";
+    }
     const active=new Set(symbols());for(const s of emaStates.keys())if(!active.has(s))emaStates.delete(s);
     const requested=requestedSymbols(),visible=Object.fromEntries(requested.map(s=>[s,quote(s)]).filter(x=>x[1]));
     if(status){const n=Object.keys(visible).length;status.textContent=!LOCAL?"Free quotes · local server required":!enabled?"Free quotes · paused":lastError?lastError:"Quotes "+n+"/"+requested.length+" · "+(configured?"Google → Yahoo":"Yahoo");status.dataset.tone=n&&!lastError?"ok":"muted";}
