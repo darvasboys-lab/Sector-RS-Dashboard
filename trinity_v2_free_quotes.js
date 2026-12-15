@@ -99,7 +99,7 @@
     const shown=current?(q||saved):null;
     card.querySelector(".tm-index-value").textContent=shown?money(shown.price):"—";
     const change=card.querySelector(".tm-index-change");change.textContent=pct(shown?.changePct);change.dataset.tone=tone(shown?.changePct);
-    card.querySelector(".tm-index-date").textContent=shown?(q?(opened?"Live · ":"Last · ")+time(q).slice(7,12):"Close · "+session.slice(5)):session?"Stale · "+session.slice(5):"Quote unavailable";
+    card.querySelector(".tm-index-date").textContent=shown?(q?(opened?"Live · ":"Last · ")+new Date(q.quoteAt).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false}):"Close · "+session.slice(5)):session?"Stale · "+session.slice(5):"Quote unavailable";
     card.title=shown?(q?source(q)+" · "+time(q):"Verified NSE close "+session):"Latest session quote unavailable";
   }
   function marketBadge(){
