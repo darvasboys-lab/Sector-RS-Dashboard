@@ -184,6 +184,12 @@ body[data-tm-page=home] #strategyGPanel .sg-basket[data-complete=true] .sg-baske
 body[data-tm-page=home]{background:radial-gradient(ellipse at 0 0,#e1eee9 0,transparent 48%),radial-gradient(ellipse at 100% 30%,#f5e6c9 0,transparent 50%),linear-gradient(150deg,#f8faf8,#f0f3f7)!important;background-attachment:fixed!important}
 body[data-tm-page=home] #tmNav{margin:5px 0 10px!important;border:1px solid #ffffffb3!important;border-radius:18px!important;background:#ffffffd9!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;transform:none!important;will-change:auto!important;box-shadow:0 4px 18px #253b5010!important}
 body[data-tm-page=home] #tmNav nav{position:fixed!important;top:auto!important;left:8px;right:8px;bottom:6px;border:1px solid #ffffffb3;border-radius:20px;background:#ffffffd9;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 6px 24px #253b501a}
+/* Keep selected tab legible even when mobile browsers retain :hover after tapping. */
+body[data-trinity-v2=true][data-tm-page] #tmNav nav button[aria-current],
+body[data-trinity-v2=true][data-tm-page] #tmNav nav button[aria-current]:is(:hover,:focus,:active){background:#e3ebe8!important;color:#174c3d!important;border-color:transparent!important;box-shadow:none!important;font-weight:750}
+body[data-trinity-v2=true][data-tm-page] #tmNav nav button[aria-current] svg{stroke:currentColor!important;color:inherit!important}
+body[data-trinity-v2=true][data-tm-page] #tmNav nav button:not([aria-current]):hover{background:transparent!important;color:#475569!important;border-color:transparent!important}
+
 body[data-tm-page=home] #tmNav~.top-bar .tm-header-card,body[data-tm-page=home] #strategyGPanel .sg-grid .sg-card{background:linear-gradient(145deg,#ffffffd9,#ffffff80)!important;border:1px solid #ffffffcf!important;border-radius:21px!important;box-shadow:0 5px 18px #253b5012,inset 0 1px 0 #fff!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 body[data-tm-page=home] #strategyGPanel .sg-risk{background:#fff7e4b3!important;border-radius:16px!important}
 body[data-tm-page=home] #strategyGPanel :is(.sg-why,.sg-mini-chart,.sg-action,.sg-status){border-radius:13px!important}
