@@ -10,7 +10,7 @@ for src in trinity_v2_*.js trinity_navigation.js trinity_status.js; do
     case "$src" in *_data.js) continue;; esac
     node --check "$src"
 done
-for suite in strategy_g_layout.test.js strategy_g_panel.test.js trinity_actual_portfolio.test.js trinity_ema_monitor.test.js trinity_performance.test.js trinity_top_bar_layout.test.js test_trinity_replay.js test_trinity_status.js test_trinity_v2_signal.js test_v2_integration.js test_v2_routes.js test_v2_auth.js; do
+for suite in test_trinity_gem_returns.js strategy_g_layout.test.js strategy_g_panel.test.js trinity_actual_portfolio.test.js trinity_ema_monitor.test.js trinity_performance.test.js trinity_top_bar_layout.test.js test_trinity_replay.js test_trinity_status.js test_trinity_v2_signal.js test_v2_integration.js test_v2_routes.js test_v2_auth.js; do
     node "$suite"
 done
 "$python_bin" -B - <<'PY'
