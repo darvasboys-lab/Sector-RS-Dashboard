@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {rankDaily}=require("./trinity_v2_free_quotes.js");
+const {rankDaily,livePulse}=require("./trinity_v2_free_quotes.js");
 assert.deepEqual(rankDaily([1.0,2.2,-0.5]),[1,0,2]);
 assert.deepEqual(rankDaily([undefined,-2,-1]),[2,1,0]);
 assert.deepEqual(rankDaily([0,0,NaN]),[0,1,2]);
@@ -7,3 +7,11 @@ assert.deepEqual(rankDaily([null,undefined,NaN]),[0,1,2]);
 assert.deepEqual(rankDaily([-1,-3,-2]),[0,2,1]);
 assert.deepEqual(rankDaily([]),[]);
 console.log("PASS: mobile ranking, missing quotes, negatives and stable ties");
+const noon=Date.parse("2026-12-15T06:30:00Z");
+assert.equal(livePulse(true,true,noon-1000,noon),true);
+assert.equal(livePulse(false,true,noon-1000,noon),false);
+assert.equal(livePulse(true,false,noon-1000,noon),false);
+assert.equal(livePulse(true,true,noon-121000,noon),false);
+const close=Date.parse("2026-12-15T10:00:00Z");
+assert.equal(livePulse(true,true,close-1000,close),false);
+console.log("PASS: pulse only on fresh open-market status");
