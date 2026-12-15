@@ -269,6 +269,7 @@ def sealed_panel_and_records(app,panel):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--apply",action="store_true");args=p.parse_args()
     os.umask(0o077)
+    os.environ["PATH"]=str(Path.home()/"Trinity/v2/bin")+os.pathsep+os.environ.get("PATH","")
     base=Path.home()/"Trinity/v2";active=base/"current";app=(active/"app").resolve()
     web=Path("/var/www/trinity-live");live=web/"current";site=live.resolve()
     manifest=app/"ops/v2-release.json";webrec=app.parent/"web.json";published=app.parent/"published.json"
@@ -388,6 +389,7 @@ console.log('PASS: actual archived readings; model unchanged; EMA30 permanent sw
                 os.environ["TRINITY_TWO_USER"]="1"
                 os.environ["TRINITY_AUTH_DIR"]=str(base/"auth")
                 os.environ["TRINITY_ACCOUNTS_DIR"]=str(base/"accounts")
+            sys.path.insert(0,str(app/"ops"))
             spec=importlib.util.spec_from_file_location("trinity_staged_release",app/"ops/trinity_v2_release.py")
             release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
             origin,_=release.config()
