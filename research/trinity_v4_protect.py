@@ -41,10 +41,15 @@ def inputs(app, records, sessions, features):
     # Compare to prior 252 daily volatility observations, never future data.
     ref=vol.shift(1).rolling(252,min_periods=120).median()
     ratio=(vol/ref.replace(0,np.nan)).reindex(pd.to_datetime(sessions)).to_numpy()
-    c,h,l=c[names],h[names],l[names]
+    # ATR benchmark uses all currently eligible stocks, not a universe
+    # selected by knowing which symbols become candidates later.
+    universe=sorted(set(eligible).intersection(c.columns))
     prev=c.shift(1)
     tr=np.maximum(h-l,np.maximum((h-prev).abs(),(l-prev).abs()))
-    atr=(tr.rolling(14,min_periods=14).mean()/c).replace([np.inf,-np.inf],np.nan)
+    atr_all=(tr.rolling(14,min_periods=14).mean()/c).replace([np.inf,-np.inf],np.nan)
+    median_atr=atr_all[universe].where(atr_all[universe]>0).median(axis=1)
+    atr=atr_all[names]
+    c=c[names]
     e10=c.ewm(span=10,adjust=False,min_periods=10).mean()
     dates=pd.to_datetime(sessions)
     a=atr.reindex(dates).to_numpy(float)
@@ -55,7 +60,7 @@ def inputs(app, records, sessions, features):
     didx={d:i for i,d in enumerate(sessions)}
     b=np.array([features[d]["breadth"] for d in sessions],float)
     changes={n:np.r_[np.full(n,np.nan),b[n:]-b[:-n]] for n in (5,10,20)}
-    med=np.array([np.median(row[np.isfinite(row)&(row>0)]) if np.any(np.isfinite(row)&(row>0)) else np.nan for row in a])
+    med=median_atr.reindex(dates).to_numpy(float)
     @functools.lru_cache(maxsize=200000)
     def corr(i,j,k):
         end=dayindex[i]+1
@@ -130,7 +135,7 @@ def summary(rows):
         peak=max(peak,val)
         underwater=underwater+1 if val<peak-1e-9 else 0
         longest=max(longest,underwater)
-    m.update(worstYearPct=min(annual.values()),longestUnderwaterSessions=longest,annual=annual)
+    m.update(worstYearPct=min(annual.values()),longestUnderwaterSessions=longest,annual=annual,year2025=annual.get("2025"),year2026=annual.get("2026"))
     return m
 
 def main():
@@ -189,7 +194,7 @@ def main():
             print("Completed costs",cost,"cash yield",cash,flush=True)
     df=pd.DataFrame(result)
     full=df[(df.window=="FULL")&(df.costPct==.5)&(df.cashYieldPct==6)&df.valid].copy()
-    cols=["name","cagrPct","maxDDPct","calmar","lateCagrPct","lateDDPct","worstYearPct","longestUnderwaterSessions"]
+    cols=["name","cagrPct","maxDDPct","calmar","lateCagrPct","lateDDPct","year2025","year2026","worstYearPct","longestUnderwaterSessions"]
     print("\nSTANDARD CASE\n"+full[cols].sort_values("calmar",ascending=False).to_string(index=False,float_format=lambda x:f"{x:.2f}"),flush=True)
     robust=[]
     for name,g in df.groupby("name"):
