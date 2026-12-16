@@ -21,7 +21,7 @@ def test(browser,web,width,require_rs50=False):
     errors=[]
     ctx=browser.new_context(viewport={"width":width,"height":844},service_workers="block",locale="en-IN")
     logged_in=False
-    ctx.add_init_script("""() => {
+    ctx.add_init_script("""(() => {
       window.tmInitialFlash=[];
       const check=()=>{
         const menu=document.querySelector("#tmOptions");
@@ -31,7 +31,7 @@ def test(browser,web,width,require_rs50=False):
       new MutationObserver(check).observe(document,{subtree:true,childList:true,attributes:true});
       const frame=()=>{check();if(!document.body?.hasAttribute("data-tm-ready"))requestAnimationFrame(frame)};
       requestAnimationFrame(frame);
-    }""")
+    })();""")
     def route(r):
         nonlocal logged_in
         url=urlsplit(r.request.url)
