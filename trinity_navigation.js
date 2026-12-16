@@ -6,8 +6,8 @@ const titles=['Home','Market','Discover','Portfolio','More']
 const buttons=[]
 function mark(i){buttons.forEach((b,k)=>k===i?b.setAttribute('aria-current','location'):b.removeAttribute('aria-current'))}
 function button(title,index){const b=document.createElement('button');b.type='button';b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[index]+'"/></svg>'+title;return b}
-const groups=[['home'],['overview','breadth','sectors','rotation','stocks'],['discover','screen'],['account','holdings','performance','basket','transactions','cash'],['more','research','rules','alerts','health','settings','backup']]
-const labels={home:'Three Gems',overview:'Indices',breadth:'Breadth',sectors:'Sector RS',rotation:'Holding up',stocks:'Stock details',discover:'Fresh rankings',screen:'Screener',account:'Overview',holdings:'Holdings',performance:'Returns',basket:'Basket moves',transactions:'Trades',cash:'Cash flows',more:'All options',research:'Research',rules:'Methodology',alerts:'Alerts',health:'System health',settings:'Settings',backup:'Backup & restore'}
+const groups=[['home'],['overview','breadth','sectors','rotation','stocks'],['discover','screen','rs50'],['account','holdings','performance','basket','transactions','cash'],['more','research','rules','alerts','health','settings','backup']]
+const labels={home:'Three Gems',overview:'Indices',breadth:'Breadth',sectors:'Sector RS',rotation:'Holding up',stocks:'Stock details',discover:'Fresh rankings',screen:'Screener',rs50:'V3.0 · RS50',account:'Overview',holdings:'Holdings',performance:'Returns',basket:'Basket moves',transactions:'Trades',cash:'Cash flows',more:'All options',research:'Research',rules:'Methodology',alerts:'Alerts',health:'System health',settings:'Settings',backup:'Backup & restore'}
 const colors=[['#edfaf0','#19a044'],['#f4effe','#8752d8'],['#eaf7ff','#128bcb'],['#fff7e7','#d68100']]
 const Q=s=>document.querySelector(s),A=s=>[...document.querySelectorAll(s)]
 function node(tag,t='',cls=''){const n=document.createElement(tag);n.className=cls;n.textContent=t;return n}
@@ -61,7 +61,53 @@ function shortcut(target,key,icon,j,description){
  target.append(b)
 }
 ;['Historical assumptions and limitations','Selection rules and indicators','EMA audio and Telegram schedule','Data availability and connections','Dashboard layout','Export or import browser data'].forEach((t,i)=>shortcut(opts,groups[4][i+1],[5,6,2,0,4,3][i],i,t))
+function rs50Rank(rows){
+ const tier=r=>r.state==="ready"?0:r.state==="emerging"&&r.earlyPlan?1:r.state==="watch"?2:r.state==="emerging"?3:r.state==="independent"?4:NaN;
+ const cmpSymbol=(a,b)=>a<b?-1:a>b?1:0;
+ const ranked=rows.map(r=>{
+  const p=r.reason?.parts;
+  if(!p||!r.symbol||!r.sector||![p.rs,p.peers,p.respect,p.stability,p.macro,r.reason.score,r.rs,r.priority,tier(r)].every(Number.isFinite))
+   throw new Error("Invalid ranking evidence: "+(r.symbol||"unknown"));
+  const clip=v=>Math.max(0,Math.min(100,v));
+  if(Math.abs(clip(p.rs+p.peers+p.respect+p.stability+p.macro)-r.priority)>1e-7)throw new Error("RS40 score mismatch: "+r.symbol);
+  const priority=clip(p.rs/.40*.50+(p.peers+p.respect+p.stability)/.60*.50+p.macro);
+  return {...r,priority,priority40:r.priority,reason:{...r.reason,parts:{rs:p.rs/.40*.50,peers:p.peers/.60*.50,respect:p.respect/.60*.50,stability:p.stability/.60*.50,macro:p.macro}}};
+ });
+ ranked.sort((a,b)=>tier(a)-tier(b)||b.priority-a.priority||b.reason.score-a.reason.score||b.rs-a.rs||cmpSymbol(a.symbol,b.symbol));
+ return ranked.map((r,i)=>({...r,rank:i+1}));
+}
+function rs50View(){
+ const b=box('Trinity Momentum V3.0 · RS50');
+ b.append(node('p','Independent research screener · exact RS50_100_FIXED ranking · no portfolio or broker actions.'));
+ const d=window.STRATEGY_G_PANEL_DATA, status=window.DASHBOARD_UPDATE_STATUS;
+ const engine=window.trinityRecommendationEvidence;
+ if(!d||!engine||!status||status.state!=='CURRENT'||status.vault!=='VERIFIED'||status.target!==d.date||d.preview||d.refreshIssue||!engine.chooseFresh(d,status).valid){
+  b.append(node('p','Awaiting a verified completed session. No current RS50 picks published.'));return;
+ }
+ try{
+  if(!Array.isArray(d.ranked))throw new Error('Ranked universe unavailable');
+  const ranked=rs50Rank(d.ranked);
+  const v2=engine.chooseFresh(d,status).picks.map(x=>x.r);
+  const v3=engine.chooseFresh({...d,ranked},status).picks.map(x=>x.r);
+  b.append(node('small','Verified close · '+d.date+' · '+ranked.length+' ranked candidates'));
+  const compare=box('Three Gems comparison',b);
+  const oldSymbols=new Set(v2.map(r=>r.symbol)),newSymbols=new Set(v3.map(r=>r.symbol));
+  line(compare,'Common selections',v3.filter(r=>oldSymbols.has(r.symbol)).length+' / 3');
+  const a=box('V2.0 · RS40',compare),c=box('V3.0 · RS50',compare);
+  for(const [host,rows,other] of [[a,v2,newSymbols],[c,v3,oldSymbols]]){
+   if(!rows.length)host.append(node('p','No qualifying candidates.'));
+   rows.forEach((r,i)=>{const l=line(host,(i+1)+' · '+r.symbol,r.priority.toFixed(2)+' / 100');l.firstChild.append(node('small',r.sector+' · '+(other.has(r.symbol)?'Common':'Different')));});
+  }
+  const all=node('details');all.append(node('summary','RS50 ranked candidates ('+ranked.length+')'));b.append(all);
+  for(const r of ranked){
+   const l=line(all,'#'+r.rank+' · '+r.symbol,r.priority.toFixed(2)+' / 100');
+   l.firstChild.append(node('small',r.sector+' · RS40 '+r.priority40.toFixed(2)));
+  }
+  b.append(node('small','Weights: RS 50%; sector peers 20.8333%; EMA respect 16.6667%; stability 12.5%; unchanged macro adjustment. No automatic execution or model holdings.'));
+ }catch(e){b.append(node('p','RS50 unavailable: '+e.message));}
+}
 function discover(p){
+ if(p==='rs50'){rs50View();return;}
  const d=window.STRATEGY_G_PANEL_DATA
  if(!d?.date){box('Rankings unavailable');return}
  const ss=(latestSnapshots[d.date]||[]).map(unpackSector),b=box(p==='discover'?'Top three · '+d.date:'Eligible stocks · '+d.date)
