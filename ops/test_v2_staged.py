@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import traceback
 from unittest.mock import patch
 import zipfile
 
@@ -117,7 +118,12 @@ def main():
                                 test(browser,site,width,require_rs50=True)
                                 print("PASS:",engine,mode,width,flush=True)
                             except Exception as exc:
-                                failures.append((engine,mode,width,str(exc)))
+                                print(f'FAIL DETAIL: {engine} {mode} {width}',flush=True)
+                                traceback.print_exc()
+                                failures.append((engine,mode,width,repr(exc)))
+                            finally:
+                                for context in browser.contexts:
+                                    context.close()
                 finally:
                     browser.close()
         for failure in failures:
