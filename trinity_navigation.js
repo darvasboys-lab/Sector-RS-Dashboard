@@ -13,7 +13,9 @@ const Q=s=>document.querySelector(s),A=s=>[...document.querySelectorAll(s)]
 function node(tag,t='',cls=''){const n=document.createElement(tag);n.className=cls;n.textContent=t;return n}
 const sub=node('div'),opts=node('div'),u=node('div')
 sub.id='tmSub';opts.id='tmOptions';u.id='uni';
- sub.hidden=opts.hidden=u.hidden=true;root.after(sub,opts,u)
+ sub.hidden=opts.hidden=u.hidden=true;
+ // Conceal before insertion, even while stylesheets are loading or overridden.
+ opts.style.setProperty('display','none','important');root.after(sub,opts,u)
 const current=()=>location.hash.slice(1),group=p=>groups.findIndex(g=>g.includes(p))
 let active='',ready=false
 
@@ -42,7 +44,10 @@ function route(p){
  for(const id of ['gems','breadth','holding','ranking','stocks'])show('[data-sg-layout-panel="'+id+'"]',({home:'gems',overview:'breadth',breadth:'breadth',rotation:'holding',sectors:'ranking',stocks:'stocks'})[p]===id)
  show('#strategyGPanel',p==='home');show('#trinityFreshRecommendations',false)
  show('#trinityMethodology',p==='rules')
- opts.hidden=p!=='more';sub.replaceChildren();sub.hidden=idx===0
+ opts.hidden=p!=='more';
+ // Only an explicitly selected More route may reveal the menu.
+ opts.style.setProperty('display',p==='more'?'':'none','important');
+ sub.replaceChildren();sub.hidden=idx===0
  sub.append(node('strong',titles[idx]))
  if(idx===4&&p!=='more')action(sub,'‹ All options',()=>go('more'))
  if(idx!==4)for(const key of groups[idx]){const b=action(sub,labels[key],()=>go(key));if(key===p)b.setAttribute('aria-current','page')}

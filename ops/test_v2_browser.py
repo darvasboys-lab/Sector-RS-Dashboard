@@ -26,7 +26,7 @@ def test(browser,web,width,require_rs50=False):
       const check=()=>{
         const menu=document.querySelector("#tmOptions");
         if(menu && menu.getClientRects().length && getComputedStyle(menu).visibility!=="hidden" &&
-           !document.body?.hasAttribute("data-tm-ready")) window.tmInitialFlash.push("menu visible before route");
+           !document.body?.hasAttribute("data-tm-ready")) window.tmInitialFlash.push({readyState:document.readyState,hash:location.hash,hidden:menu.hidden,inline:menu.getAttribute("style"),display:getComputedStyle(menu).display,visibility:getComputedStyle(menu).visibility,html:menu.outerHTML.slice(0,180)});
       };
       new MutationObserver(check).observe(document,{subtree:true,childList:true,attributes:true});
       const frame=()=>{check();if(!document.body?.hasAttribute("data-tm-ready"))requestAnimationFrame(frame)};
@@ -82,11 +82,11 @@ def test(browser,web,width,require_rs50=False):
     page.wait_for_function("document.body.dataset.tmReady==='true'")
     assert page.locator("#tmNav nav button").all_text_contents()==["Home","Market","Discover","Portfolio","More","Executor"]
     assert page.locator("#tmOptions").is_hidden()
-    assert page.evaluate("window.tmInitialFlash") == []
+    assert page.evaluate("window.tmInitialFlash") == [], page.evaluate("window.tmInitialFlash")
     page.reload(wait_until="domcontentloaded")
     page.wait_for_function("document.body.dataset.tmReady==='true'")
     assert page.locator("#tmOptions").is_hidden()
-    assert page.evaluate("window.tmInitialFlash") == []
+    assert page.evaluate("window.tmInitialFlash") == [], page.evaluate("window.tmInitialFlash")
     page.wait_for_function("window.trinityLedger?.data?.revision===0")
     rows=[]
     for cycle in range(4):

@@ -3,7 +3,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 class Element {
   constructor(tag){
-    this.tag=tag;this.children=[];this.style={setProperty(){}};this.dataset={};
+    this.tag=tag;this.children=[];this.style={setProperty(k,v,p){this[k]=v;this[k+'Priority']=v?p:'';}};this.dataset={};
     this.attrs={};this.classList={toggle:(key,hidden)=>{this.hidden=hidden}};
   }
   set innerHTML(text){this.children=[new Element("svg"),new Element("text")];}
@@ -41,6 +41,8 @@ ctx.window=ctx;vm.createContext(ctx);
 for(const f of ["trinity_v2_ledger.js","trinity_navigation.js"])vm.runInContext(fs.readFileSync(__dirname+"/"+f,"utf8"),ctx);
 (async()=>{
   assert.equal(elements["#tmOptions"].hidden,true);
+  assert.equal(elements["#tmOptions"].style.display,"none");
+  assert.equal(elements["#tmOptions"].style.displayPriority,"important");
   assert.equal(document.body.dataset.tmReady,undefined);
   for(const fn of listeners.DOMContentLoaded||[])await fn();
   assert.equal(document.body.dataset.tmReady,"true");
@@ -64,6 +66,7 @@ for(const f of ["trinity_v2_ledger.js","trinity_navigation.js"])vm.runInContext(
     assert.equal(elements['[data-tm-top-id="emerging"]'].hidden,!["discover","screen","rs50"].includes(page));
     assert.equal(elements['[data-tm-top-id="nifty"]'].hidden,page!=="home");
     assert.equal(elements["#tmOptions"].hidden,page!=="more");
+    assert.equal(elements["#tmOptions"].style.display,page==="more"?"":"none");
     if(["discover","screen","rs50"].includes(page)){
       assert.equal(elements["#tmSub"].children.length,4);
       assert.equal(elements["#tmSub"].children[3].textContent,"V3.0 · RS50");

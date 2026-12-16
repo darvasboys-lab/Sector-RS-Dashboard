@@ -168,7 +168,7 @@ body[data-tm-page=discover] #uni .line small{font-size:12px}
 
 
 /* Hide uninitialized route containers without preventing layout measurement. */
-#tmSub[hidden],#tmOptions[hidden],#uni[hidden]{display:none!important}
+body:not([data-tm-ready=true]) #tmOptions,body[data-tm-page]:not([data-tm-page=more]) #tmOptions,#tmSub[hidden],#tmOptions[hidden],#uni[hidden]{display:none!important}
 body:not([data-tm-ready=true]) :is(.top-bar,.sg-workspace,#strategyGPanel,#trinityPerformance,#trinityMethodology,#trinityFreshRecommendations,#tmSub,#tmOptions,#uni){visibility:hidden!important}
 body[data-tm-ready=true] :is(#tmSub,#tmOptions,#uni,.top-bar,.sg-workspace,#trinityPerformance,#trinityMethodology){animation:tm-route-reveal 160ms ease-out both}
 @keyframes tm-route-reveal{from{opacity:0}to{opacity:1}}
