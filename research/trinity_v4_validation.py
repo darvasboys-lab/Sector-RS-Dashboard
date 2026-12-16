@@ -145,7 +145,9 @@ def main():
     cols=["name","scenario","lag","costPct","cashYieldPct","cagrPct","maxDDPct","calmar"]
     print("\nEXECUTION DELAY / COST / CASH\n"+df[(df.scenario=="BASELINE")&df.valid][cols].round(2).to_string(index=False),flush=True)
     print("\nSYMMETRIC EXCLUSION STRESS (standard costs)\n"+df[(df.scenario!="BASELINE")&(df.costPct==.5)&(df.cashYieldPct==6)&df.valid][cols].round(2).to_string(index=False),flush=True)
-    print("\nINVALID RUNS\n"+df[~df.valid][["name","scenario","lag","costPct","cashYieldPct","reason"]].to_string(index=False),flush=True)
+    invalid=df.loc[~df.valid].reindex(columns=["name","scenario","lag","costPct","cashYieldPct","reason"])
+    print("\nINVALID RUNS\n"+("NONE" if invalid.empty else invalid.to_string(index=False)),flush=True)
+    print(f"Replay count: {len(df)} | Valid: {int(df.valid.sum())} | Invalid: {len(invalid)}",flush=True)
     manifest.update(scenarios={k:sorted(v) for k,v in scenarios.items()},runnerSHA256=f.sha(__file__),
         notes=["Same frozen data as Round 2, not independent universe validation.",
         "Exclusion tests remove candidates from frozen ranking only; no scanner or breadth rebuild.",
