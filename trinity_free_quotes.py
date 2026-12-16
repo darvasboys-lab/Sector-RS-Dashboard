@@ -250,22 +250,25 @@ def yahoo(wanted,now,opened):
         except Exception:return s,None
     with ThreadPoolExecutor(max_workers=4) as pool:return {s:q for s,q in pool.map(one,wanted) if q}
 def quotes(wanted):
+    now=datetime.now(IST);opened=market_open(now)
     with LOCK:
-        now=datetime.now(IST);opened=market_open(now);clock=time.monotonic()
-        due=[s for s in wanted if clock-ATTEMPT.get(s,-1e10)>=(60 if opened else 900)]
-        if due:
-            for s in due:ATTEMPT[s]=clock
-            g=google(set(due),now,opened);remaining=[s for s in due if s not in g and s!=MID]
-            try:y=yahoo(remaining,now,opened) if remaining else {}
-            except Exception:y={}
-            received=datetime.now(IST)
-            if MID in due and MID not in g:g.update(nse_mid(now,opened))
-            for s,q in {**y,**g}.items():
-                q={**q,"receivedAt":received.isoformat()}
-                old=CACHE.get(s)
-                if not old or not usable(old,now,opened) or stamp(q["quoteAt"])>=stamp(old["quoteAt"]):CACHE[s]=q
-        served=datetime.now(IST)
-        opened=market_open(served)
+        clock=time.monotonic()
+        due=[s for s in dict.fromkeys(wanted) if clock-ATTEMPT.get(s,-1e10)>=(60 if opened else 900)]
+        for s in due:ATTEMPT[s]=clock
+    fetched={}
+    if due:
+        g=google(set(due),now,opened);remaining=[s for s in due if s not in g and s!=MID]
+        try:y=yahoo(remaining,now,opened) if remaining else {}
+        except Exception:y={}
+        if MID in due and MID not in g:g.update(nse_mid(now,opened))
+        fetched={**y,**g}
+    served=datetime.now(IST);opened=market_open(served)
+    with LOCK:
+        for s,q in fetched.items():
+            if s not in due or ATTEMPT.get(s)!=clock or not usable(q,served,opened):continue
+            old=CACHE.get(s)
+            if not usable(old,served,opened) or stamp(q["quoteAt"])>=stamp(old["quoteAt"]):
+                CACHE[s]={**q,"receivedAt":served.isoformat()}
         visible={s:CACHE[s] for s in wanted if usable(CACHE.get(s),served,opened)}
         return {"quotes":visible,"servedAt":served.isoformat(),"marketOpen":opened,"googleConfigured":bool(os.environ.get("TRINITY_GOOGLE_QUOTES_CSV","").strip())}
 # The UI can launch only the fixed local headless refresh, never arbitrary commands.

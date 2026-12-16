@@ -600,14 +600,22 @@ def refresh():
     prior=LIVE.resolve(strict=True)
     site=stage(SRC,origin)
     check_stage(ACTIVE.resolve())
-    if not load(site,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA").get("prelaunch"):
-        subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close-all" if two_user_mode() else "close"],check=True,timeout=90)
+    closing = not load(site,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA").get("prelaunch")
+    multi = two_user_mode()
+    if closing and not multi:
+        subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close"],check=True,timeout=90)
     switch(LIVE,site)
     try:
         probe(origin,account=True)
     except BaseException:
         switch(LIVE,prior)
         raise
+    if closing and multi:
+        try:
+            subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close-all"],check=True,timeout=90)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print("ERROR: shared EOD published, private close incomplete. Review and retry close-all.",
+                  type(exc).__name__,file=sys.stderr,flush=True)
     # Remove only older V2 sites created by this slot's successful refreshes.
     log=ACTIVE/"published.json"
     records=json.loads(log.read_text()) if log.exists() else []

@@ -130,7 +130,7 @@ class Release(unittest.TestCase):
         vault.mkdir(parents=True)
         folder=self.app/"trinity_v2_signals"
         folder.mkdir()
-        (folder/(self.day+".json")).write_text(json.dumps({"date":self.day}))
+        (folder/(self.day+".json")).write_text(json.dumps({"date":self.day,"ranked":self.panel["ranked"]}))
         payload=json.dumps(self.panel).encode()
         with zipfile.ZipFile(vault/(self.day+".zip"),"w") as z:
             z.writestr("strategy_panel.json",payload)

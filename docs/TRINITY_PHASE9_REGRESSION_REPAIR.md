@@ -1,0 +1,3 @@
+# Restore Phase 9 behavior exposed by full offline suite
+
+Base: a1c50a1b236ed302fd72e21ec0ed6821b3f482d1. The supplied offline run reported 86 Python tests, four errors. Restored the narrow original Phase 9 quote reservation/cache lock split (retaining MidSmallcap fallback), operator reminders and their outbox lifetime, and shared publication before two-user ledger closing. The seal fixture now supplies the ranked field; production seal checks unchanged. Overlay allowlist and checksum pins updated. Restored offline runner executable mode without altering its contents. No changes to signal rules, UI, research, Executor, or VM. Full regression rerun required; do not promote based on source review alone.

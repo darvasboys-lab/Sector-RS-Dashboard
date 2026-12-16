@@ -10,7 +10,7 @@ import tempfile
 
 FILES = {
     "test_trinity_unified_release.py": "3906e86624a0f0c6369aaeaf5c61195efc677e57ad61e1ee15c624d31ea4e37a",
-    "ops/telegram_compact.py": "fd5e6218717ab3aca3cb16cbca6882dc3af844c1e365a4c461b7f5c157147d3e",
+    "ops/telegram_compact.py": "7dd56e0de11d31564834850685c342202cfe3babc3ff206c45749b92d9a1f35f",
     "build_rs_rank.py": "f32c02b142a7afc76197d19b7e89f7075904ccd45455849d38fb3873ebf44b3c",
     "test_trinity_mobile_sort.js": "c9d11ec46247d0115ef29ce8364c68c2684f77912512288a08981614cccf0cb4",
     "test_trinity_gem_returns.js": "4d55f66d3b1b89aa0c6ca9b4ca468080ca987459572fdfbdf80253816282ecad",
@@ -25,9 +25,9 @@ FILES = {
     "ops/test_v2_browser.py": "8ae854901b17f9c7a0dd5f38a2c9044d275496aacaed75dd05cd99292bd79719",
     "ops/test_v2_offline.sh": "31747d2efa94128f8efde4a7eeb3ff5a6de7ae76c596a581bf6acc69a729feb2",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
-    "ops/trinity_v2_release.py": "cf8c97061fb3f317b48961838d684d48fd0e5ff58769315b2bd23bfbdcf913df",
+    "ops/trinity_v2_release.py": "ce63319d6039ad0dac28c6fd93f1a080188eb01ac6543232ed6b047a083b9e18",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "4c3aee31fa2754eac13d0595e2c76aaaa9931f6e47370a11f97f997b56ef63bb",
+    "ops/v2-release.json": "bd327ddf6d3ad3d0373c436beec6ce6d9c8044ef14cc18833957c1a0fffb7bf1",
     "ops/v2-two-users.nginx.conf": "6c7bba74aba8f13f1d81a316b313f76bcef998386cc3da312f2b8dc34fa02939",
     "price_chart.js": "4a5e9ec736a53ac8b31039fa784f1b54c65aea11118c0c6f3e0afe1c58905360",
     "rs_leadership.html": "34af02300a4430842b17d2010a6103b9d4813e9288ca74f7cdfe457b919c32c6",
@@ -46,7 +46,7 @@ FILES = {
     "test_trinity_free_quotes.py": "d7a6bbef105acf828d8ab197b6b07337f2d890da1372a2ae9d79265d57c254d8",
     "test_trinity_ledger.py": "fca495cd3acbf28afc990c0f315ad7efcd528c37f1109d1a5022067c70de0a44",
     "test_trinity_navigation.py": "f0e443bb92e4a5fefcbdeab18b135fcc5ee8610095791124ea3bb0df90e80e8b",
-    "test_trinity_release.py": "791dfdb8193b7b8473e89ea246172ce9243f1eaf82525e67fb794f54b819d792",
+    "test_trinity_release.py": "d041e7c78e08dda8d1be9d13d128dd7298969c4a5ff4addab78e3df02dce4bdb",
     "test_trinity_replay.js": "53d1cb57df141d2e460377cf58b510051b105e7592e4e2208b00ddb3a8ddc023",
     "test_trinity_status.js": "6ed828038fd3f1e22289a28fdca0d15435f328bd475875f371c7cb74971a3b87",
     "test_trinity_v2.py": "e314fd44bf22778f4b4054bd38c23095163ad04e3b804a65e80190111a6363d6",
@@ -62,7 +62,7 @@ FILES = {
     "trinity_data_vault.py": "245bfceab52bc9a1c2f9d09e6d9361fc439a768a7fcf8f801aa3b85c2ccb6af7",
     "trinity_ema_monitor.js": "13fffe3b85727fc732b87ab7eabdfb44ab85cde81b2744e68ef52c5b57cd6523",
     "trinity_ema_monitor.test.js": "513a4b513693711b3a25b75d412fdf95843d1770d335acbca3de9793c4378580",
-    "trinity_free_quotes.py": "eeb263804b0ec2f8db385b5b990200a2070b984ec6bd16ba42d7e0c960ba74b9",
+    "trinity_free_quotes.py": "844cf23132162de1f6533b1b442a5f038a2775763dab3aa2abe90f7f39093f6b",
     "trinity_ledger.py": "932cb57cd391528568bf14d099333f519a2dc017bd2a06dd0204f722c034b949",
     "trinity_login.html": "2b9be7b283be43dc9aafde5959933249cbba6ec7858c30f57fccb497fdd12928",
     "trinity_market_header.js": "25a31f1c151cb9f56654f550554bb93fb0d17ad31aa9232f051b8d806eaecb15",
@@ -86,7 +86,7 @@ FILES = {
     "trinity_v2_performance.js": "938cb7a01e49b4c6d901cee35af5f2da12fa20f6d416c0c6d8822a8344c65340",
     "trinity_v2_signal.js": "d3bce287e09006a652946fdd0c29a453bd26684f3d06eaf16142a5b6dfe48ab5",
     "trinity_v2_strategy_g_panel.js": "5dc4f6f92fcf9068eafa4c97be3c997403485eed9fddf268ef956d30bbf7baaf",
-    "trinity_v2_telegram.py": "61e84a58cbed654a91ed01fa5c3af949b5cce6240b817da37f4e3d545ed7a99c"
+    "trinity_v2_telegram.py": "bc0b4b51f8e02a87732247c13b52398a74befffb4929122066f5283c61c77156"
 }
 def main(rev):
     if not re.fullmatch("[a-f0-9]{40}",rev) or not sys.stdout.isatty() or os.getuid()==0:

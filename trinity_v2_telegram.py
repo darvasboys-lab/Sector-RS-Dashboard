@@ -142,7 +142,7 @@ class Store:
                 "SELECT k,body,attempts,created FROM outbox WHERE sent=0 AND due<=? ORDER BY rowid LIMIT 10", (now,)).fetchall():
             destination = None
             event = key.removeprefix("alert:")
-            expired = now - created > (86400 if key.startswith("alert:") else 600)
+            expired = now - created > (86400 if key.startswith(("alert:", "ops:")) else 600)
             if key.startswith(("alert:user:", "reply:user:")):
                 _, _, user, destination, event = key.split(":", 4)
                 expired |= not auth.enabled() or auth.registered().get(user) != destination
@@ -607,12 +607,40 @@ def evaluate(store, root):
         store.put("health",f"Fresh EMA readings {len(lines)}/{len(symbols)} • {now:%H:%M IST}")
 
 
+def operator_reminders(store, now):
+    # Run before feed evaluation so a missing calendar cannot silence the warning.
+    day = now.date()
+    if now.hour < 8 or store.get("ops_checked") == str(day):
+        return
+    years = [day.year]
+    if (day.replace(month=12, day=31) - day).days <= 14:
+        years.append(day.year+1)
+    with store.db:
+        for year in years:
+            try:
+                session_day(day if year == day.year else day.replace(year=year, month=1, day=1))
+            except (ValueError, OSError, TypeError):
+                store.enqueue(f"ops:calendar:{year}:{day}",
+                    f"Trinity V2 • Operator • Reviewed NSE calendar {year} missing or invalid. "
+                    f"Install calendar/{year}.json before trading. Session checks fail closed.")
+        if auth.enabled() and day.weekday() == 6:
+            store.enqueue(f"ops:backup:{day}",
+                "Trinity V2 • Weekly manual backup due. From the active app run bash ops/phase7.sh "
+                "backup-two-user --dest ~/Trinity/v2/backup-"+str(day)+".enc "
+                "then copy the encrypted file off the VM and verify recovery. Keep the passphrase separate.")
+        store.put("ops_checked",str(day))
+
+
 def run(store, telegram, root, poll):
     while True:
         try:
             process_updates(store, telegram)
         except Exception as exc:
             LOG.warning("Command polling failed (%s)",type(exc).__name__)
+        try:
+            operator_reminders(store, datetime.now(IST))
+        except Exception as exc:
+            LOG.warning("Operator check failed (%s)",type(exc).__name__)
         try:
             evaluate(store, root)
         except Exception as exc:
