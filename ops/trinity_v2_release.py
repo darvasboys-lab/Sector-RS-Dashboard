@@ -253,6 +253,22 @@ def login_response(args,url):
     return body.strip(),code,redirect
 
 
+def safe_login_response(body,code,redirect,expected,origin):
+    # Allow only the exact staged login document or the stock Nginx redirect
+    # body. Status and Location alone do not prove protected bytes were withheld.
+    if code in ("200","302") and not redirect and body==expected:
+        return True
+    if code!="302" or redirect not in (origin+"/login","/login"):
+        return False
+    if not body:
+        return True
+    return re.fullmatch(
+        r"<html>\n<head><title>302 Found</title></head>\n<body>\n"
+        r"<center><h1>302 Found</h1></center>\n"
+        r"<hr><center>nginx(?:/[0-9]+(?:\.[0-9]+)*(?: \(Debian\))?)?</center>\n"
+        r"</body>\n</html>",body.replace("\r\n","\n")) is not None
+
+
 def probe(origin,account=False):
     args=probe_args(origin)
     if two_user_mode():
@@ -266,10 +282,7 @@ def probe(origin,account=False):
         check("TRINITY MOMENTUM" in expected,"Check staged login page")
         for path in ("/","/trinity_v2_panel_data.js"):
             body,code,redirect=login_response(same,origin+path)
-            # Nginx may serve the login document internally or redirect to it.
-            # Never accept a bare HTTP 200 containing dashboard or signal data.
-            check((code=="200" and body==expected) or
-                  (code=="302" and redirect in (origin+"/login","/login")),
+            check(safe_login_response(body,code,redirect,expected,origin),
                   "Check unauthenticated login protection for "+path+" (HTTP "+code+")")
         for path in ("/api/free-quotes","/api/vault/status","/api/vault/update","/api/trinity-v2/ledger"):
             code=run(*same,"-o","/dev/null","-w","%{http_code}",origin+path)

@@ -7,13 +7,13 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-PAGES="home overview breadth sectors rotation stocks discover screen account holdings performance basket transactions cash more research rules alerts health settings backup".split()
+PAGES="home overview breadth sectors rotation stocks discover screen rs50 account holdings performance basket transactions cash more research rules alerts health settings backup".split()
 HOST="https://staging.invalid"
 EMPTY=dict(revision=0,positions=[],strategy=dict(version=1,slots=[None,None,None],sold=[],riskBase=dict(offset=0,streak=0,trigger=None)),
            transactions=[],audit=[],cash=0,realized=0,marks=[],performance=dict(curve=[]))
 
 
-def test(browser,web,width):
+def test(browser,web,width,require_rs50=False):
     html=(web/"rs_leadership.html").read_text()
     two='content="server-v2-auth"' in html
     if not two and 'content="server-v2"' not in html:
@@ -83,8 +83,10 @@ def test(browser,web,width):
               return [active.length,overlap,document.documentElement.scrollWidth-window.innerWidth,
                   visible('#strategyGPanel'),visible('#tmEmerging'),visible('#trinityPerformance')];
             }""")
-            if result[:2]!=[1,False] or result[2]>2 or result[3:]!=[name=="home",name in ("discover","screen"),name=="basket"]:
+            if result[:2]!=[1,False] or result[2]>2 or result[3:]!=[name=="home",name in ("discover","screen","rs50"),name=="basket"]:
                 errors.append((width,cycle,name,result))
+            if require_rs50 and name=="rs50" and not page.get_by_text("Three Gems comparison",exact=True).is_visible():
+                errors.append((width,cycle,name,"Missing verified RS50 comparison"))
         rows.append(page.evaluate("()=>({nodes:document.querySelectorAll('*').length,heap:performance.memory?.usedJSHeapSize||null})"))
     if two:
         page.evaluate("location.hash='account'")

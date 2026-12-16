@@ -227,7 +227,14 @@ os._exit(0)
             (live/"rs_leadership.html").write_text('<meta name="trinity" content="server-v2-auth">')
             def response(body,code="200",redirect=""):
                 return body+"|TRINITY_HTTP|"+code+"|"+redirect+"|END"
-            for protected in (response(login),response("","302","https://example.org/login")):
+            stock=("<html>\n<head><title>302 Found</title></head>\n<body>\n"
+                   "<center><h1>302 Found</h1></center>\n"
+                   "<hr><center>nginx/1.22.1</center>\n</body>\n</html>")
+            for protected in (response(login),response(login,"302"),
+                              response("","302","https://example.org/login"),
+                              response(stock,"302","/login"),
+                              response(stock.replace("nginx/1.22.1","nginx"),"302","https://example.org/login"),
+                              response(stock.replace("\n","\r\n"),"302","/login")):
                 good=[protected,protected,"401","401","401","401",
                       '{"authenticated":false}',"404","404",response(login)]
                 with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=good),patch.object(p.rel,"LIVE",live):
@@ -235,6 +242,13 @@ os._exit(0)
             for bad in ([response("dashboard server-v2-auth")],
                         [response(login),response("private signal data")],
                         [response("redirect","302","https://other.invalid/login")],
+                        [response("private signal data","302","https://example.org/login")],
+                        [response(login),response("window.STRATEGY_G_PANEL_DATA={}","302","/login")],
+                        [response(stock+"private signal data","302","/login")],
+                        [response(stock.replace("</body>","<script>privateData()</script></body>"),"302","/login")],
+                        [response("private signal data","302")],
+                        [response(stock,"302","//other.invalid/login")],
+                        [response(login,"200","/login")],
                         [response(login),response(login),"200"]):
                 with patch.object(p.rel,"two_user_mode",return_value=True),patch.object(p.rel,"run",side_effect=bad),patch.object(p.rel,"LIVE",live):
                     with self.assertRaisesRegex(RuntimeError,"unauthenticated login protection|API protection"):
