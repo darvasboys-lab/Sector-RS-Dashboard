@@ -68,10 +68,13 @@ for(const f of ["trinity_v2_ledger.js","trinity_navigation.js"])vm.runInContext(
     assert.equal(elements["#tmOptions"].hidden,page!=="more");
     assert.equal(elements["#tmOptions"].style.display,page==="more"?"":"none");
     if(["discover","screen","rs50"].includes(page)){
-      assert.equal(elements["#tmSub"].children.length,4);
-      assert.equal(elements["#tmSub"].children[3].textContent,"V3.0 · RS50");
+      assert.equal(elements["#tmSub"].children.length,2);
+      assert.equal(elements["#tmSub"].children[1].children.length,3);
+      assert.equal(elements["#tmSub"].children[1].children[2].textContent,"V3.0 · RS50");
     }
-    assert.ok(elements["#tmSub"].children.length<=7);
+    const subrow=elements["#tmSub"].children[1];
+    assert.equal(subrow.className,"tm-sub-row");
+    assert.ok(subrow.children.length<=6);
     assert.ok(elements["#uni"].children.length<=2);
   }
   assert.deepEqual(counts(),before);assert.equal(timers,1);

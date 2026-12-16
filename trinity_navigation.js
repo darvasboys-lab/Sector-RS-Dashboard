@@ -49,8 +49,11 @@ function route(p){
  opts.style.setProperty('display',p==='more'?'':'none','important');
  sub.replaceChildren();sub.hidden=idx===0
  sub.append(node('strong',titles[idx]))
- if(idx===4&&p!=='more')action(sub,'‹ All options',()=>go('more'))
- if(idx!==4)for(const key of groups[idx]){const b=action(sub,labels[key],()=>go(key));if(key===p)b.setAttribute('aria-current','page')}
+ const row=node('div','','tm-sub-row');sub.append(row)
+ let selected=null
+ if(idx===4&&p!=='more')action(row,'‹ All options',()=>go('more'))
+ if(idx!==4)for(const key of groups[idx]){const b=action(row,labels[key],()=>go(key));if(key===p){b.setAttribute('aria-current','page');selected=b}}
+ if(selected&&row.scrollWidth>row.clientWidth)row.scrollLeft=Math.max(0,selected.offsetLeft-(row.clientWidth-selected.offsetWidth)/2)
  opts.after(u);u.replaceChildren()
  if(views[p])u.append(views[p]);if(p==='health')window.trinityLiveQuotes?.render()
 
@@ -137,7 +140,7 @@ function discover(p){
  if(!picks.length)b.append(node("p","No fresh candidates available."))
  picks.forEach((r,i)=>{
  const card=A('#strategyGPanel .sg-name').find(n=>n.textContent.trim()===r.symbol)?.closest('.sg-card')
- const l=line(b,(i+1)+'  '+r.symbol,'RS '+r.rs+' · Priority '+r.priority)
+ const l=line(b,(i+1)+'  '+r.symbol,'RS '+r.rs+' · Priority '+Number(r.priority).toFixed(1))
  l.firstChild.append(node('small',r.sector))
  const cmp=node('small','CMP —');cmp.dataset.cmpSymbol=r.symbol;l.querySelector('span').append(cmp)
  if(!card)l.append(window.trinityRecommendationEvidence.why(r,window.trinityRecommendationEvidence.chooseFresh(d,window.DASHBOARD_UPDATE_STATUS).valid))
@@ -146,7 +149,7 @@ function discover(p){
  const more=ranked.filter(r=>!picks.some(x=>x.symbol===r.symbol))
  const dt=node('details');dt.append(node('summary','Other ranked candidates ('+more.length+')'));b.append(dt)
  if(!more.length)dt.remove()
- for(const r of more)action(line(dt,r.symbol,r.sector+' · '+r.priority),'Details',()=>open(r))
+ for(const r of more)action(line(dt,r.symbol,r.sector+' · '+Number(r.priority).toFixed(1)),'Details',()=>open(r))
 }
 const money=x=>Number(x).toLocaleString('en-IN',{style:'currency',currency:'INR'})
 function portfolio(p){

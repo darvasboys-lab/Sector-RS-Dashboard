@@ -19,7 +19,7 @@ def test(browser,web,width,require_rs50=False):
     if not two and 'content="server-v2"' not in html:
         raise RuntimeError("Use the staged V2 web release")
     errors=[]
-    ctx=browser.new_context(viewport={"width":width,"height":844},service_workers="block",locale="en-IN")
+    ctx=browser.new_context(viewport={"width":width,"height":844},service_workers="block",locale="en-IN",has_touch=width<=900)
     logged_in=False
     ctx.add_init_script("""(() => {
       window.tmInitialFlash=[];
@@ -88,7 +88,10 @@ def test(browser,web,width,require_rs50=False):
     assert page.locator("#tmOptions").is_hidden()
     assert page.evaluate("window.tmInitialFlash") == [], page.evaluate("window.tmInitialFlash")
     page.wait_for_function("window.trinityLedger?.data?.revision===0")
+    if width<=900:
+        page.wait_for_function("document.querySelector(\'#tmMarketSession\')?.getClientRects().length>0")
     rows=[]
+    home_header=None
     for cycle in range(4):
         for name in PAGES:
             page.evaluate("name=>location.hash=name",name)
@@ -109,6 +112,33 @@ def test(browser,web,width,require_rs50=False):
             if (result[:2]!=[1,False] or result[2]>0 or result[3:6]!=[name=="home",name in ("discover","screen","rs50"),name=="basket"]
                     or result[6] or result[7]>1 or result[8]!=(name=="more")):
                 errors.append((width,cycle,name,result))
+            if width<=900:
+                chrome=page.evaluate("""() => {
+                  const rect=s=>document.querySelector(s).getBoundingClientRect();
+                  const h=rect('#tmNav'), row=document.querySelector('#tmSub .tm-sub-row');
+                  const tabs=[...document.querySelectorAll('#tmSub button')];
+                  const box=el=>el.getBoundingClientRect();
+                  const replay=['#modeBtn','#prevBtn','#dateSelect','#nextBtn','#latestBtn'].map(s=>rect(s));
+                  return {header:[h.width,h.height], badge:!!document.querySelector('#tmMarketSession')?.getClientRects().length,
+                    statusHidden:!document.querySelector('#tmSite').getClientRects().length&&!document.querySelector('#tmCmp').getClientRects().length,
+                    tabY:tabs.map(b=>box(b).top), nonselectable:tabs.every(b=>getComputedStyle(b).userSelect==='none'),
+                    rowWidth:row?.clientWidth||0,rowScrollWidth:row?.scrollWidth||0,
+                    replay:replay.map(b=>[b.top,b.left,b.right,b.width])};
+                }""")
+                if name=="home":
+                    home_header=chrome["header"]
+                assert home_header and all(abs(a-b)<=1 for a,b in zip(chrome["header"],home_header)), (name,home_header,chrome)
+                assert chrome["badge"] and chrome["statusHidden"], (name,chrome)
+                if name!="home" and chrome["tabY"]:
+                    assert max(chrome["tabY"])-min(chrome["tabY"])<=1, (name,chrome)
+                    assert chrome["nonselectable"], (name,chrome)
+                if name in ("overview","breadth","sectors","rotation","stocks"):
+                    replay=chrome["replay"]
+                    assert max(b[0] for b in replay)-min(b[0] for b in replay)<=1, (name,replay)
+                    assert all(b[1]>=0 and b[2]<=width and b[3]>0 for b in replay), (name,replay)
+                if name=="discover" and require_rs50:
+                    priorities=re.findall(r"Priority\s+([\d.]+)",page.locator("#uni").inner_text())
+                    assert priorities and all(re.fullmatch(r"\d+\.\d",v) for v in priorities), priorities
             if name in ("discover","screen","rs50"):
                 assert page.locator("#tmSub button").all_text_contents()==["Fresh rankings","Screener","V3.0 · RS50"]
             if name=="rs50":

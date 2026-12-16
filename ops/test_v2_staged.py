@@ -37,8 +37,8 @@ def fixture(app):
         symbols=symbols,rows={}))
     write("market_index_data","MARKET_INDEX_DATA",dict(indices={}))
     write("dashboard_update_status","DASHBOARD_UPDATE_STATUS",dict(state="CURRENT",target=DAY,vault="VERIFIED"))
-    ranked=[dict(symbol=s,sector="Synthetic "+s,state="ready",priority=75-i,rs=80-i,
-        reason=dict(score=75-i,parts=dict(rs=30-i,peers=20,respect=15,stability=10,macro=0)))
+    ranked=[dict(symbol=s,sector="Synthetic "+s,state="ready",priority=75-i-.57485885174192,rs=80-i,
+        reason=dict(score=75-i-.57485885174192,parts=dict(rs=30-i-.57485885174192,peers=20,respect=15,stability=10,macro=0)))
         for i,s in enumerate(symbols)]
     prices={s:dict(close=100+i,ema20=95+i,ema30=94+i,fresh=True,changePct=1)
             for i,s in enumerate(symbols)}
