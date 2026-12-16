@@ -24,6 +24,16 @@ class FreeQuoteTests(unittest.TestCase):
             f.quotes([f.INDEX,"SBC"])
             google.assert_called_once()
             yahoo.assert_called_once()
+    def test_completed_minute_lows(self):
+        import pandas as pd
+        now=datetime(2026,12,18,10,30,tzinfo=f.IST)
+        idx=pd.DatetimeIndex([now-timedelta(seconds=x) for x in (86400,240,120,60,0)])
+        lows=pd.Series([1,2,98,100,3],index=idx)
+        q=f.recent_minute_low(lows,now,now)
+        self.assertEqual(q,{"minuteLow":98,"minuteLowAt":(now-timedelta(seconds=120)).isoformat()})
+        self.assertEqual(f.recent_minute_low(lows,now,now-timedelta(seconds=180)),{})
+        self.assertEqual(f.recent_minute_low(lows.iloc[-1:],now,now),{})
+
     def test_stale_and_future(self):
         now=datetime(2026,12,10,10,30,tzinfo=f.IST)
         self.assertFalse(f.usable({"quoteAt":(now-timedelta(minutes=21)).isoformat()},now,True))

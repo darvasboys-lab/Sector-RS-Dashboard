@@ -174,6 +174,19 @@ def minute_bars(bars,session):
         if t.date()==session and clocktime(9,15)<=t.time()<clocktime(15,30) and p and p>0:
             out.append([int(t.timestamp()*1000),p])
     return out[-375:]
+def recent_minute_low(lows,now,quote_at):
+    """Lowest actual completed one-minute low in the fresh window, never a close proxy."""
+    candidates=[]
+    for at,v in lows.items():
+        if at.tzinfo is None:continue
+        t=at.to_pydatetime().astimezone(IST);p=num(v)
+        if (p and p>0 and t.date()==now.date() and clocktime(9,15)<=t.time()<clocktime(15,30)
+                and t<=quote_at and 60<=(now-t).total_seconds()<=180):
+            candidates.append((p,t))
+    if not candidates:return {}
+    low,t=min(candidates,key=lambda item:(item[0],-item[1].timestamp()))
+    return {"minuteLow":low,"minuteLowAt":t.isoformat()}
+
 LOCK=threading.Lock()
 CACHE={}; ATTEMPT={}; DAILY={}
 STATIC={urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',(ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
@@ -229,7 +242,8 @@ def yahoo(wanted,now,opened):
     def one(s):
         try:
             ticker=yf.Ticker("^NSEI" if s==INDEX else s+".NS")
-            bars=ticker.history(period="5d",interval="1m",auto_adjust=False,prepost=False,timeout=8,raise_errors=True)["Close"].dropna()
+            history=ticker.history(period="5d",interval="1m",auto_adjust=False,prepost=False,timeout=8,raise_errors=True)
+            bars=history["Close"].dropna()
             if bars.empty:return s,None
             ts=bars.index[-1]
             if ts.tzinfo is None:return s,None
@@ -238,6 +252,10 @@ def yahoo(wanted,now,opened):
             q={"price":p,"changePct":None,"quoteAt":t.isoformat(),"receivedAt":now.isoformat(),"source":"Yahoo Finance"}
             if not usable(q,now,opened):return s,None
             q["minuteBars"]=minute_bars(bars,t.date())
+            if opened and s!=INDEX:
+                # Optional metadata only; a missing Low column must not discard the quote.
+                try:q.update(recent_minute_low(history["Low"].reindex(bars.index),datetime.now(IST),t))
+                except (KeyError,ValueError,TypeError,AttributeError):pass
             key=(s,t.date().isoformat());prev=DAILY.get(key)
             if prev is None:
                 try:

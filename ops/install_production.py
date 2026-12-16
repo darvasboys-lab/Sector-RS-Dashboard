@@ -10,7 +10,7 @@ import tempfile
 
 FILES = {
     "test_trinity_unified_release.py": "3906e86624a0f0c6369aaeaf5c61195efc677e57ad61e1ee15c624d31ea4e37a",
-    "ops/telegram_compact.py": "7dd56e0de11d31564834850685c342202cfe3babc3ff206c45749b92d9a1f35f",
+    "ops/telegram_compact.py": "48c93ac01309580f98bfc475db9ab25c1031ba3c9f0d302370d2a64489289cae",
     "build_rs_rank.py": "f32c02b142a7afc76197d19b7e89f7075904ccd45455849d38fb3873ebf44b3c",
     "test_trinity_mobile_sort.js": "c9d11ec46247d0115ef29ce8364c68c2684f77912512288a08981614cccf0cb4",
     "test_trinity_gem_returns.js": "4d55f66d3b1b89aa0c6ca9b4ca468080ca987459572fdfbdf80253816282ecad",
@@ -27,7 +27,7 @@ FILES = {
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
     "ops/trinity_v2_release.py": "ce63319d6039ad0dac28c6fd93f1a080188eb01ac6543232ed6b047a083b9e18",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "bd327ddf6d3ad3d0373c436beec6ce6d9c8044ef14cc18833957c1a0fffb7bf1",
+    "ops/v2-release.json": "4caf0e32fa719cd85df4acf3e9c44cca9e7bc8405ee70f92d32fff3d8b60fa0f",
     "ops/v2-two-users.nginx.conf": "6c7bba74aba8f13f1d81a316b313f76bcef998386cc3da312f2b8dc34fa02939",
     "price_chart.js": "4a5e9ec736a53ac8b31039fa784f1b54c65aea11118c0c6f3e0afe1c58905360",
     "rs_leadership.html": "34af02300a4430842b17d2010a6103b9d4813e9288ca74f7cdfe457b919c32c6",
@@ -43,7 +43,7 @@ FILES = {
     "test_ops_hardening.py": "c9d022c9592cdd09b7d09b3a8b0effd3f81b08a3b4a51f1aacb90534b8454d40",
     "test_production.py": "32f9fb34be2ea628b8e2b408779016a81893d5b9caea87ae5eb81075739c9877",
     "test_trinity_auth.py": "c470277cd128be7a050ebdaaf9569b8c1650e93fb65bedcdeb9ce3c487b1eb05",
-    "test_trinity_free_quotes.py": "d7a6bbef105acf828d8ab197b6b07337f2d890da1372a2ae9d79265d57c254d8",
+    "test_trinity_free_quotes.py": "9e0abf3e17205ad783bfc1991f9a6939cc461e4d044c2b35e5be14d53f52c6f1",
     "test_trinity_ledger.py": "fca495cd3acbf28afc990c0f315ad7efcd528c37f1109d1a5022067c70de0a44",
     "test_trinity_navigation.py": "f0e443bb92e4a5fefcbdeab18b135fcc5ee8610095791124ea3bb0df90e80e8b",
     "test_trinity_release.py": "853a78f4f3449f193254760826273ff8b06fbad2971ac7b31494b9ac2b2d2bf7",
@@ -54,7 +54,7 @@ FILES = {
     "test_v2_auth.js": "01408a3fb44b15fb4ad0bbe7756d3675f240e9026f62756e2dff94c679e0b09d",
     "test_v2_integration.js": "dad63ae77e569eec1a49f3e5447cb574417d6ef6a9e9c25e0f7eebc3da267528",
     "test_v2_routes.js": "ca1f3a9e294bec9883a3fd33cc428be5449d0cd1a7d1c4494eac4e3e21375ac8",
-    "test_v2_telegram.py": "e16d244c2791848e71385c98e35a8193fc886f4335a1b79ad781a4a3394849ae",
+    "test_v2_telegram.py": "26f504a55be0c5c3ab95a0e3cbc9d615e3393bff52712d8f1a63fa42bdb610f9",
     "trinity_actual_portfolio.js": "d601cd6e8ce61ee065e61c2ba4e564128a811f742ab6408437efa4c34e876578",
     "trinity_actual_portfolio.test.js": "939ed4968e5b9664a2c542306a8369f5b4513162fc177c0a4a535b441c09fb76",
     "trinity_auth.py": "04fb712cd024905a614b534173d6e43b356b6b3b2f195451567add2a8f19326b",
@@ -62,7 +62,7 @@ FILES = {
     "trinity_data_vault.py": "245bfceab52bc9a1c2f9d09e6d9361fc439a768a7fcf8f801aa3b85c2ccb6af7",
     "trinity_ema_monitor.js": "13fffe3b85727fc732b87ab7eabdfb44ab85cde81b2744e68ef52c5b57cd6523",
     "trinity_ema_monitor.test.js": "513a4b513693711b3a25b75d412fdf95843d1770d335acbca3de9793c4378580",
-    "trinity_free_quotes.py": "844cf23132162de1f6533b1b442a5f038a2775763dab3aa2abe90f7f39093f6b",
+    "trinity_free_quotes.py": "801e9e7c63a61039664d9dd6d3b379f723e5cb3fd17f1cbe5937dc6e334f3bfc",
     "trinity_ledger.py": "932cb57cd391528568bf14d099333f519a2dc017bd2a06dd0204f722c034b949",
     "trinity_login.html": "2b9be7b283be43dc9aafde5959933249cbba6ec7858c30f57fccb497fdd12928",
     "trinity_market_header.js": "25a31f1c151cb9f56654f550554bb93fb0d17ad31aa9232f051b8d806eaecb15",
@@ -86,7 +86,7 @@ FILES = {
     "trinity_v2_performance.js": "938cb7a01e49b4c6d901cee35af5f2da12fa20f6d416c0c6d8822a8344c65340",
     "trinity_v2_signal.js": "d3bce287e09006a652946fdd0c29a453bd26684f3d06eaf16142a5b6dfe48ab5",
     "trinity_v2_strategy_g_panel.js": "5dc4f6f92fcf9068eafa4c97be3c997403485eed9fddf268ef956d30bbf7baaf",
-    "trinity_v2_telegram.py": "bc0b4b51f8e02a87732247c13b52398a74befffb4929122066f5283c61c77156"
+    "trinity_v2_telegram.py": "048cf236fe5a8caca89eca1aef2134365addd82bac919e39ab64a2046def2d68"
 }
 def main(rev):
     if not re.fullmatch("[a-f0-9]{40}",rev) or not sys.stdout.isatty() or os.getuid()==0:

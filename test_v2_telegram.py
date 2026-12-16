@@ -22,13 +22,13 @@ class Alerts(unittest.TestCase):
         self.rows=[[day,100,['ABC'],0] for day in self.days]
         self.now=datetime(2026,12,18,9,20,tzinfo=bot.IST)
 
-    def check(self,delay=0):
+    def check(self,delay=0,quote=None):
         for file,key,obj in [('trinity_v2_panel_data','STRATEGY_G_PANEL_DATA',self.data),
             ('dashboard_update_status','DASHBOARD_UPDATE_STATUS',dict(state='CURRENT',target=self.d,vault='VERIFIED')),
             ('trinity_v2_performance_data','TRINITY_PERFORMANCE_DATA',dict(complete=True,date=self.d,target=self.d,rows=self.rows))]:
             (self.root/(file+'.js')).write_text('window.'+key+'='+json.dumps(obj)+';')
         response=Mock()
-        response.json.return_value={'quotes':{'ABC':{'price':98,'quoteAt':(self.now-timedelta(seconds=delay)).isoformat()}}}
+        response.json.return_value={'quotes':{'ABC':{'price':98,'quoteAt':(self.now-timedelta(seconds=delay)).isoformat(),**(quote or {})}}}
         with patch.object(bot,'datetime',wraps=datetime) as dt, patch.object(bot.requests,'get',return_value=response):
             dt.now.return_value=self.now
             bot.evaluate(self.store,self.root)
@@ -42,6 +42,54 @@ class Alerts(unittest.TestCase):
         self.assertEqual(sum('intraday only' in m for m in messages),3)
         self.assertEqual(sum('EMA30 touch' in m for m in messages),1)
         self.assertFalse(any('closing break' in m for m in messages))
+
+    def test_wick_active_ema30_and_dedup(self):
+        q=dict(price=103,minuteLow=98,minuteLowAt=(self.now-timedelta(seconds=60)).isoformat())
+        before=bot.signals(self.data,self.rows,{})
+        messages=self.check(quote=q)
+        self.assertEqual(sum('EMA30 Wick Touch' in m for m in messages),1)
+        self.assertTrue(any('intraday warning only' in m for m in messages))
+        self.assertEqual(bot.signals(self.data,self.rows,{}),before)
+        self.now+=timedelta(minutes=1)
+        q['minuteLowAt']=(self.now-timedelta(seconds=60)).isoformat()
+        self.assertEqual(sum('EMA30 Wick Touch' in m for m in self.check(quote=q)),1)
+
+    def test_wick_after_same_quote_proximity(self):
+        q=dict(price=99.5)
+        self.check(quote=q)
+        q.update(minuteLow=98,minuteLowAt=(self.now-timedelta(seconds=60)).isoformat())
+        messages=self.check(quote=q)
+        self.assertEqual(sum('EMA30 Wick Touch' in m for m in messages),1)
+
+    def test_wick_ema20_private_only(self):
+        self.store.put("group","-123")
+        self.data["prices"]["ABC"]["close"]=106
+        self.data["history"]["ABC"][-1][1]=106
+        self.store.put("book",{"ABC":[2,106,self.d]})
+        q=dict(price=107,minuteLow=104,minuteLowAt=(self.now-timedelta(seconds=60)).isoformat())
+        self.check(quote=q)
+        rows=self.store.db.execute("select k,body from outbox where body like '%Wick Touch%'").fetchall()
+        self.assertEqual(len(rows),1)
+        self.assertIn("EMA20 Wick Touch",rows[0][1])
+        self.assertNotIn("alert:group:",rows[0][0])
+
+    def test_wick_freshness_and_no_fabricated_low(self):
+        q=dict(price=107,quoteAt=self.now.isoformat(),minuteLow=98,
+               minuteLowAt=(self.now-timedelta(seconds=60)).isoformat())
+        self.assertEqual(bot.wick_touch(q,self.now,99),98)
+        self.assertIsNone(bot.wick_touch(q,self.now,97))
+        for seconds in (-60,0,59,181,86400):
+            self.assertIsNone(bot.wick_touch(dict(q,minuteLowAt=(self.now-timedelta(seconds=seconds)).isoformat()),self.now,99))
+        for value in (None,0,float('nan'),True):
+            self.assertIsNone(bot.wick_touch(dict(q,minuteLow=value),self.now,99))
+        self.assertIsNone(bot.wick_touch(dict(q,minuteLowAt="invalid"),self.now,99))
+        self.assertIsNone(bot.wick_touch(dict(q,quoteAt=(self.now-timedelta(seconds=120)).isoformat()),self.now,99))
+
+    def test_wick_does_not_duplicate_normal_cross(self):
+        q=dict(price=98,minuteLow=97,minuteLowAt=(self.now-timedelta(seconds=60)).isoformat())
+        messages=self.check(quote=q)
+        self.assertEqual(sum('EMA30 touch' in m for m in messages),1)
+        self.assertFalse(any('Wick Touch' in m for m in messages))
 
     def test_delayed(self):
         self.assertFalse(any('provisional' in m for m in self.check(181)))

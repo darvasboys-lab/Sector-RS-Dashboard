@@ -81,6 +81,24 @@ def fresh_quote(q, now):
         return False
 
 
+def wick_touch(q,now,base):
+    """Fresh completed minute low against the last confirmed active daily EMA."""
+    low=q.get("minuteLow")
+    if not positive(base) or not positive(low) or low>base or not fresh_quote(q,now):
+        return None
+    try:
+        at=datetime.fromisoformat(q["minuteLowAt"])
+        quoted=datetime.fromisoformat(q["quoteAt"])
+        if at.tzinfo is None or quoted.tzinfo is None:return None
+        at=at.astimezone(IST)
+        if (at.date()!=now.date() or not clock(9,15)<=at.time()<clock(15,30)
+                or at>quoted or not 60<=(now-at).total_seconds()<=180):
+            return None
+        return low
+    except (KeyError,ValueError,TypeError):
+        return None
+
+
 def signals(data, rows, book, user_books=None):
     # Use the exact PR signal implementation. A new model position starts
     # at the beginning of its last uninterrupted run in verified holdings.
@@ -582,9 +600,13 @@ def evaluate(store, root):
                 readings[s] = f"{label} • {line}"
             old = store.get(tick,{})
             stamp = int(at.timestamp())
-            if old.get("stamp",0) >= stamp:
+            if old.get("stamp",0) > stamp:
                 continue
             prior = old.get("dist") if old.get("day")==today else 100*(p["close"]/base-1)
+            # The separate wick latch is notification-only, not a signal/exit latch.
+            low = wick_touch(q,now,base) if prior>0 and dist>0 and old.get("wickDay")!=today else None
+            if old.get("stamp",0) == stamp and low is None:
+                continue
             event = None
             if prior > 0 >= dist:
                 event = f"EMA{period} touch / cross down"
@@ -592,11 +614,18 @@ def evaluate(store, root):
                 event = f"EMA{period} cross up"
             elif abs(dist)<=band and (old.get("day")!=today or abs(prior)>band or old.get("band")!=band):
                 event = f"Within ±{band:g}% of EMA{period}"
+            if low is not None:
+                event = f"EMA{period} Wick Touch · low ₹{low:.2f} · intraday warning only"
             duplicate_private = (kind=="private" and not store.get("group")
                     and any(k!="private" and other==s and p==period for k,other,p in targets))
-            if event and not duplicate_private:
+            if low is not None and not duplicate_private:
+                scope = "Model" if kind=="model" else "Watchlist" if kind=="watch" else ""
+                notify(f"live:{stamp}:{kind}:{s}:wick:{period}", line+"\n"+event+(" · "+scope if scope else ""),
+                       shared=kind!="private",kind=kind)
+            elif event and not duplicate_private:
                 notify(f"live:{stamp}:{kind}:{s}", event+"\n"+line, shared=kind!="private",kind=kind)
-            store.put(tick,dict(stamp=stamp,day=today,dist=dist,band=band))
+            store.put(tick,dict(stamp=stamp,day=today,dist=dist,band=band,
+                                wickDay=today if low is not None else old.get("wickDay")))
         health_report(store, now, model, readings, notify, stamps)
         personal_reports(personal,personal_times)
         for user,items in personal.items():
