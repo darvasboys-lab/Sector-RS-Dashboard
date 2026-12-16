@@ -46,6 +46,7 @@ def valid_feed(data, update):
 
 
 def price(data, symbol):
+    if symbol in (data.get("adjustedSymbols") or []):return None
     p = data.get("prices", {}).get(symbol, {})
     return p if p.get("fresh") is True and positive(p.get("close")) and positive(p.get("ema20")) else None
 
@@ -98,7 +99,7 @@ def signals(data, rows, book, user_books=None):
     if not holdings:
         return {}
     engine = ROOT / "trinity_v2_signal.js"
-    if hashlib.sha256(engine.read_bytes().replace(b"\r\n",b"\n").rstrip()+b"\n").hexdigest() != "cae532fc04fb6fdc191268690b967734219e4e4188cd5995fbe267d75f3f88e3":
+    if hashlib.sha256(engine.read_bytes().replace(b"\r\n",b"\n").rstrip()+b"\n").hexdigest() != "d3bce287e09006a652946fdd0c29a453bd26684f3d06eaf16142a5b6dfe48ab5":
         raise ValueError("V2 engine revision mismatch")
     code = """const {signal}=require('./trinity_v2_signal.js');
 const [data,items]=JSON.parse(require('fs').readFileSync(0,'utf8'));
@@ -141,7 +142,7 @@ class Store:
                 "SELECT k,body,attempts,created FROM outbox WHERE sent=0 AND due<=? ORDER BY rowid LIMIT 10", (now,)).fetchall():
             destination = None
             event = key.removeprefix("alert:")
-            expired = now - created > (86400 if key.startswith(("alert:", "ops:")) else 600)
+            expired = now - created > (86400 if key.startswith("alert:") else 600)
             if key.startswith(("alert:user:", "reply:user:")):
                 _, _, user, destination, event = key.split(":", 4)
                 expired |= not auth.enabled() or auth.registered().get(user) != destination
@@ -432,7 +433,7 @@ def evaluate(store, root):
                     health_report(store,now,set(),{},waiting,waiting=True)
         return
     if (day<"2026-12-14" or data.get("strategy")!="trinity-v2-rs40-ema30-075" or data.get("prelaunch") is not False
-            or data.get("adjustedSymbols") or data.get("refreshIssue")
+            or (set(data.get("adjustedSymbols") or [])-set(data.get("quarantinedSymbols") or [])) or data.get("refreshIssue")
             or perf.get("target")!=day or not valid_feed(data, update) or update.get("vault") != "VERIFIED"
             or update.get("target") != day or day > today or (last and day < last)
             or not perf.get("complete") or perf.get("date") != day):
@@ -606,40 +607,12 @@ def evaluate(store, root):
         store.put("health",f"Fresh EMA readings {len(lines)}/{len(symbols)} • {now:%H:%M IST}")
 
 
-def operator_reminders(store, now):
-    # Run before feed evaluation so a missing calendar cannot silence the warning.
-    day = now.date()
-    if now.hour < 8 or store.get("ops_checked") == str(day):
-        return
-    years = [day.year]
-    if (day.replace(month=12, day=31) - day).days <= 14:
-        years.append(day.year+1)
-    with store.db:
-        for year in years:
-            try:
-                session_day(day if year == day.year else day.replace(year=year, month=1, day=1))
-            except (ValueError, OSError, TypeError):
-                store.enqueue(f"ops:calendar:{year}:{day}",
-                    f"Trinity V2 • Operator • Reviewed NSE calendar {year} missing or invalid. "
-                    f"Install calendar/{year}.json before trading. Session checks fail closed.")
-        if auth.enabled() and day.weekday() == 6:
-            store.enqueue(f"ops:backup:{day}",
-                "Trinity V2 • Weekly manual backup due. From the active app run bash ops/phase7.sh "
-                "backup-two-user --dest ~/Trinity/v2/backup-"+str(day)+".enc "
-                "then copy the encrypted file off the VM and verify recovery. Keep the passphrase separate.")
-        store.put("ops_checked",str(day))
-
-
 def run(store, telegram, root, poll):
     while True:
         try:
             process_updates(store, telegram)
         except Exception as exc:
             LOG.warning("Command polling failed (%s)",type(exc).__name__)
-        try:
-            operator_reminders(store, datetime.now(IST))
-        except Exception as exc:
-            LOG.warning("Operator check failed (%s)",type(exc).__name__)
         try:
             evaluate(store, root)
         except Exception as exc:

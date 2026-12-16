@@ -86,7 +86,9 @@ def verify_feed(app,now=None):
     check(day and day==panel.get("date")==perf.get("target") and status.get("state")=="CURRENT"
           and status.get("vault")=="VERIFIED","Unverified dashboard or vault")
     check(panel.get("strategy")==STRATEGY and panel.get("version")==1 and panel.get("verified") is True and
-          not any(panel.get(k) for k in ("retained","adjustedSymbols","refreshIssue","preview")),"Invalid V2 feed")
+          not any(panel.get(k) for k in ("retained","refreshIssue","preview"))
+          and set(panel.get("quarantinedSymbols") or [])==set(panel.get("adjustedSymbols") or [])
+          and not set(panel.get("adjustedSymbols") or []) & {r["symbol"] for r in panel.get("ranked",[])},"Invalid V2 feed")
     check(panel.get("prelaunch") is (day<"2026-12-14"),"Launch status mismatch")
     rows=perf.get("rows",[])
     if panel["prelaunch"]:
@@ -309,6 +311,8 @@ def verify_seal(app,day):
         check(re.fullmatch(r"\d{4}-\d{2}-\d{2}",date),"Invalid session")
         record=json.loads((app/"trinity_v2_signals"/(date+".json")).read_text())
         check(record.get("date")==date,"Missing V2 session seal")
+        check(not set(panel.get("quarantinedSymbols") or []) & {r["symbol"] for r in record["ranked"]},
+              "Quarantined symbol was ranked in sealed history")
 
 
 def stage(app,origin):
@@ -596,22 +600,14 @@ def refresh():
     prior=LIVE.resolve(strict=True)
     site=stage(SRC,origin)
     check_stage(ACTIVE.resolve())
-    closing = not load(site,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA").get("prelaunch")
-    multi = two_user_mode()
-    if closing and not multi:
-        subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close"],check=True,timeout=90)
+    if not load(site,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA").get("prelaunch"):
+        subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close-all" if two_user_mode() else "close"],check=True,timeout=90)
     switch(LIVE,site)
     try:
         probe(origin,account=True)
     except BaseException:
         switch(LIVE,prior)
         raise
-    if closing and multi:
-        try:
-            subprocess.run([PY,"-B",SRC/"trinity_ledger.py","close-all"],check=True,timeout=90)
-        except (OSError, subprocess.SubprocessError) as exc:
-            print("ERROR: shared EOD published, private close incomplete. Review and retry close-all.",
-                  type(exc).__name__,file=sys.stderr,flush=True)
     # Remove only older V2 sites created by this slot's successful refreshes.
     log=ACTIVE/"published.json"
     records=json.loads(log.read_text()) if log.exists() else []

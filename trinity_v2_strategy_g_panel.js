@@ -49,7 +49,7 @@
     const sold=new Set(state.sold.filter(r=>r.date>=data.date).map(r=>r.symbol));
     return state.slots.map(held=>{
       if(held)return null;
-      const r=(data.ranked||[]).find(x=>!symbols.has(x.symbol)&&!sectors.has(x.sector)&&(data.prices?.[x.symbol]?.fresh||(data.preview===true&&data.prices?.[x.symbol]?.previewAvailable)));
+      const r=(data.ranked||[]).find(x=>!symbols.has(x.symbol)&&!sectors.has(x.sector)&&!data.adjustedSymbols?.includes(x.symbol)&&(data.prices?.[x.symbol]?.fresh||(data.preview===true&&data.prices?.[x.symbol]?.previewAvailable)));
       if(!r)return null;
       symbols.add(r.symbol);sectors.add(r.sector);return r;
     });
@@ -311,14 +311,28 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-m
 }
 #strategyGPanel .sg-recommendation-heading{margin:18px 0 9px}
 #strategyGPanel .sg-recommendation-heading h2{margin:3px 0 0;font-size:20px}
+#strategyGPanel .sg-mini-exit-group{display:none}
+@media(max-width:900px){
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-mode=held] .sg-mini-exit-group{display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;min-width:0;text-align:right}
+#strategyGPanel .sg-mini-entry-gain{font-size:10px;font-weight:650;white-space:nowrap;color:#64748b;font-variant-numeric:tabular-nums}
+#strategyGPanel .sg-mini-entry-gain[data-tone=up]{color:#17663f}
+#strategyGPanel .sg-mini-entry-gain[data-tone=down]{color:#a91d32}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-status.sg-mini-winner{background:#dceee6;color:#145b3d;white-space:nowrap}
+}
+
+#strategyGPanel .sg-fresh-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#strategyGPanel .sg-fresh-stamp{display:block;margin-top:5px;color:#64748b;font-size:11px;line-height:1.4}
+#strategyGPanel .sg-fresh-refresh{flex:none;border:1px solid #d5e3da!important;background:#e5efe8!important;color:#24543e!important;border-radius:12px!important;padding:8px 10px!important;font-size:11px!important;font-weight:700!important}
+#strategyGPanel .sg-fresh-refresh:disabled{opacity:.55}
 `;
+    style.textContent+="\n/* TRINITY_HOME_CARD_POLISH_V1 */\n#strategyGPanel .sg-top>.sg-mini-entry-gain{display:none}\n@media(max-width:900px){\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-top{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:2px}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-top>.sg-name{grid-column:1;grid-row:1/3;align-self:center}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-top>.sg-mobile-cmp{grid-column:2;grid-row:1;align-self:center;justify-content:flex-end}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-top>.sg-mini-entry-gain{display:block;grid-column:2;grid-row:2;justify-self:end;align-self:start;text-align:right;font-size:11px;line-height:1.3;font-weight:600}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-sector-name{padding-right:0}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-expand-toggle:not(:focus-visible){position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-expand-toggle::after{content:none!important}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-expand-toggle:focus-visible{position:static!important;width:100%!important;height:auto!important;min-height:28px!important;font-size:11px!important;outline:2px solid #638779}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-mini-status.sg-mini-hold{background:#edf0ee;color:#58655e;border:1px solid #dfe4e0}\nbody[data-trinity-v2=true][data-tm-page=home] #strategyGPanel:not(.sg-edit-layout *) .sg-card[data-sg-mode=held] .sg-mini-status.sg-mini-winner{background:#dcefe2;color:#226347;border:1px solid #c9e2d0}\n}\n";
     document.head.append(style);
     // Keep fixed above reorderable boxes, never participate in Box Order.
     const host=document.getElementById('sgTradeColumn');
     if(host)host.append(section);else bar.before(section);
     const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
     const button=(txt,action,disabled=false)=>{const b=el("button",txt,"sg-action");b.type="button";b.disabled=disabled;b.onclick=action;return b;};
-    const money=v=>Number.isFinite(v)?"₹"+v.toFixed(2):"—";
+    const money=v=>Number.isFinite(v)?v.toFixed(2):"—";
     function whyCard(r,data,usable,independent=false){
       if(window.trinityRecommendationEvidence)return window.trinityRecommendationEvidence.why(r,usable,{personal:true,independent,date:data.date});
       const d=el("details",undefined,"sg-why");
@@ -400,7 +414,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-m
         if(h.sellSignal)throw Error(symbol+" has a recorded exit signal; review it before editing.");
         if(h.signalDate&&date<=h.signalDate)throw Error("Purchase date cannot precede the recorded signal date for "+symbol);
         const t=fillTotals(fills);h.actualFills=fills;h.bought=date;
-        summary.push(symbol+" · "+t.quantity+" shares · avg "+actualMoney(t.average)+" · cost "+actualMoney(t.cost));
+        summary.push(symbol+" · "+t.quantity+" shares · avg "+actualMoney(t.average).replace("₹","")+" · cost "+actualMoney(t.cost));
       }
       if(!confirm("Save actual executions on "+date+"?\n"+summary.join("\n")+"\nExisting capital, valuation and cash flows are unchanged."))return;
       if(!save(next))throw Error(storageError||"Save failed.");return true;
@@ -495,6 +509,33 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-m
     window.addEventListener("hashchange",fitHome);
     document.addEventListener("sectorrs:live-quotes",fitHome);
     if(typeof ResizeObserver!=="undefined"){const observer=new ResizeObserver(fitHome);observer.observe(section);observer.observe(bar);}
+    let freshRefreshBusy=false,freshRefreshNote="";
+    const rankTime=v=>{const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toLocaleString("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" IST":"";};
+    async function hardFresh(){
+      if(freshRefreshBusy)return;
+      freshRefreshBusy=true;freshRefreshNote="Checking latest published ranking…";draw();
+      try{
+        const read=async(name,key)=>{
+          const r=await fetch("./"+name+"?check="+Date.now(),{cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(15000)});
+          if(!r.ok)throw Error("Feed unavailable");
+          const raw=(await r.text()).trim(),prefix="window."+key+"=";
+          if(!raw.startsWith(prefix))throw Error("Unexpected feed");
+          return JSON.parse(raw.slice(prefix.length).replace(/;$/,""));
+        };
+        const [feed,status]=await Promise.all([read("trinity_v2_panel_data.js","STRATEGY_G_PANEL_DATA"),read("dashboard_update_status.js","DASHBOARD_UPDATE_STATUS")]);
+        const result=window.trinityRecommendationEvidence?.chooseFresh(feed,status);
+        if(!result?.valid||status.vault!=="VERIFIED"||feed.date!==status.target||feed.date<(window.STRATEGY_G_PANEL_DATA?.date||""))throw Error("Latest verified ranking not ready");
+        if(feed.date!==window.STRATEGY_G_PANEL_DATA?.date){
+          const url=new URL(location.href);url.searchParams.set("tmrefresh",String(Date.now()));location.replace(url.href);return;
+        }
+        // Same-session refresh: use the complete newly fetched feed and the exact
+        // existing TM V2 distinct-sector selector. No independent live reranking.
+        window.STRATEGY_G_PANEL_DATA=feed;window.DASHBOARD_UPDATE_STATUS=status;
+        freshRefreshNote="Checked "+rankTime(new Date().toISOString())+" · "+result.picks.length+"/3 verified picks";
+        window.trinityLiveQuotes?.refresh?.();
+      }catch(e){freshRefreshNote="Refresh unavailable · showing saved ranking";}
+      finally{freshRefreshBusy=false;draw();}
+    }
     function draw(){
       const data=window.STRATEGY_G_PANEL_DATA||{};
       const update=window.DASHBOARD_UPDATE_STATUS;
@@ -503,7 +544,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-m
       const risk=riskFor(state,sessions,data.date);
       const verified=data.version===1&&data.verified===true;
       const preview=data.version===1&&data.preview===true&&!verified;
-      const usable=verified&&data.strategy==="trinity-v2-rs40-ema30-075"&&!data.adjustedSymbols?.length&&!data.retained&&!data.prelaunch&&aligned&&(!update||update.state==="CURRENT");
+      const usable=verified&&data.strategy==="trinity-v2-rs40-ema30-075"&&!data.adjustedSymbols?.some(s=>!data.quarantinedSymbols?.includes(s))&&!data.retained&&!data.prelaunch&&aligned&&(!update||update.state==="CURRENT");
       section.replaceChildren();
       const head=el("div",undefined,"sg-head");
       const heading=el("div",undefined,"sg-gems-heading");
@@ -632,18 +673,25 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-m
           }else mini.textContent="Daily chart unavailable";
         }
         if(held){
-          if(account&&held.quantity>0)card.append(el("div",held.quantity.toLocaleString("en-IN")+" shares · Avg incl. charges "+actualMoney(held.basis/100/held.quantity),"sg-meta"));
+          if(account&&held.quantity>0)card.append(el("div",held.quantity.toLocaleString("en-IN")+" shares · Avg incl. charges "+actualMoney(held.basis/100/held.quantity).replace("₹",""),"sg-meta"));
           const actual=fillTotals(held.actualFills);
-          if(actual){const box=el("div",undefined,"sg-meta");box.append(el("strong",actual.quantity.toLocaleString("en-IN")+" shares · Avg "+actualMoney(actual.average)),el("div","Gross purchase cost "+actualMoney(actual.cost)));const pnl=el("div","Gross P&L — awaiting quote");pnl.dataset.actualSymbol=held.symbol;box.append(pnl);card.append(box);}
+          if(actual){const box=el("div",undefined,"sg-meta");box.append(el("strong",actual.quantity.toLocaleString("en-IN")+" shares · Avg "+actualMoney(actual.average).replace("₹","")),el("div","Gross purchase cost "+actualMoney(actual.cost)));const pnl=el("div","Gross P&L — awaiting quote");pnl.dataset.actualSymbol=held.symbol;box.append(pnl);card.append(box);}
           const currentRank=(data.ranked||[]).find(x=>x.symbol===held.symbol);
           if(window.trinityRecommendationEvidence)card.append(window.trinityRecommendationEvidence.why(currentRank,usable,{held:true,personal:true,symbol:held.symbol,date:data.date}));
           else if(currentRank)card.append(whyCard(currentRank,data,usable));
           const sig=signal(held,data,usable);
+          // Entry gain is a verified closing-price return, not today's CMP
+          // change, actual fill P&L, or the intraday high.
+          const entry=Number(sig.entry),last=data.prices?.[held.symbol]?.close;
+          const gain=usable&&sig.label!=="WAIT"&&Number.isFinite(entry)&&entry>0&&Number.isFinite(last)&&last>0?100*(last/entry-1):null;
+          card.dataset.exitPeriod=sig.label==="HOLD"&&[20,30].includes(sig.ema)?String(sig.ema):"";
+          card.dataset.entryCloseGain=Number.isFinite(gain)?String(gain):"";
+          card.dataset.exitActivation=sig.activation||"";
           // A previously confirmed exit signal remains visible even if
           // today's feed is stale; label it as a saved signal.
           const display=held.sellSignal&&sig.label==="WAIT"?{label:"SELL",tone:"sell",note:"Saved EMA"+(held.exitEma||" exit")+" break "+held.sellSignal+" · latest unavailable"}:sig;
           card.append(el("div",display.label,"sg-status sg-"+display.tone),
-                      el("div",display.note+" · Bought "+held.bought,"sg-meta"));
+                      el("div",display.note+" · Bought "+held.bought+(Number.isFinite(gain)?" · Verified close since entry "+(gain>0?"+":"")+gain.toFixed(2)+"% ("+data.date+")":""),"sg-meta"));
           card.append(button(display.label==="SELL"?"Sold? · Confirm sale":"Sold manually?",()=>{
             if(account)return account.trade("sell",held);
             if(!window.confirm("Have you actually sold "+held.symbol+"? OK = Yes, sold. Cancel = No, keep holding."))return;
@@ -709,16 +757,30 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card[data-sg-m
             if(open)expandedGems.add(symbol);else expandedGems.delete(symbol);fitHome();
           };
           toggle.onclick=e=>{e.stopPropagation();setExpanded(card.dataset.expanded!=="true");};
-          if(status){const mini=el("span",status.textContent,"sg-mini-status "+(status.classList.contains("sg-sell")?"sg-mini-sell":status.classList.contains("sg-hold")?"sg-mini-hold":"sg-mini-wait"));mini.title=status.nextElementSibling?.textContent||"";sector?.append(mini);}
+          if(status){
+            const active=card.dataset.exitPeriod,gain=card.dataset.entryCloseGain,exit=status.textContent.trim()==="SELL",group=el("span",undefined,"sg-mini-exit-group");
+            const mini=el("span",exit?"EXIT LATCHED":active?"EMA"+active:"WAIT","sg-mini-status "+(exit?"sg-mini-sell":active==="30"?"sg-mini-winner":active?"sg-mini-hold":"sg-mini-wait"));
+            mini.title=(status.nextElementSibling?.textContent||"")+(active?" · Active closing exit EMA"+active:"");group.append(mini);
+            if(gain!==""){
+              const v=Number(gain),g=el("span","Entry "+(v>0?"+":"")+v.toFixed(2)+"%","sg-mini-entry-gain");
+              g.dataset.tone=v>0?"up":v<0?"down":"flat";g.title="Verified closing gain since purchase-date reference; not today's return or actual fill P&L";card.querySelector(".sg-top")?.append(g);
+            }
+            sector?.append(group);
+          }
           if(status)status.classList.add("sg-mobile-detail");
           sector?.after(toggle);setExpanded(expandedGems.has(symbol));
         }
         (secondary?freshGrid:grid).append(card);
       }
       section.append(grid);
-      if(count&&freshGrid.children.length){
-        const title=el("div",undefined,"sg-recommendation-heading");
-        title.append(el("span","TODAY'S MARKET WATCHLIST","sg-eyebrow"),el("h2","Fresh Recommendations"));
+      if(count){
+        const title=el("div",undefined,"sg-recommendation-heading"),row=el("div",undefined,"sg-fresh-header"),label=el("div");
+        label.append(el("span","TODAY'S MARKET WATCHLIST","sg-eyebrow"),el("h2","Fresh Recommendations"));
+        const refresh=el("button",freshRefreshBusy?"Refreshing…":"↻ Hard refresh","sg-fresh-refresh");refresh.type="button";refresh.disabled=freshRefreshBusy;refresh.onclick=hardFresh;row.append(label,refresh);title.append(row);
+        const stamp=update?.target===data.date?rankTime(update.checkedAt):"";
+        title.append(el("small",(usable?"Verified ranking · ":"Saved / preview ranking · ")+(data.date||"Unavailable")+" · Market close 15:30 IST"+(stamp?" · Feed checked "+stamp:""),"sg-fresh-stamp"));
+        if(freshRefreshNote){const note=el("small",freshRefreshNote,"sg-fresh-stamp");note.setAttribute("role","status");title.append(note);}
+        if(!freshGrid.children.length)title.append(el("small","No qualifying recommendations in this feed.","sg-fresh-stamp"));
         section.append(title,freshGrid);
       }
       updateActualQuotes();fitHome();

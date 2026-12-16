@@ -102,6 +102,44 @@ def publish_model(records,sessions,target,issue=''):
     data=dict(version=1,start=sessions[0] if sessions else START,yearStart='2027-01-01',date=rows[-1][0] if rows else None,target=target,complete=bool(rows and rows[-1][0]==target and not why and not issue),reason=why or issue,costPct=.5,cashRatePct=6,rows=rows,metrics=metrics(rows),inceptionSource='Prospective verified V2 snapshots only')
     atomic(PERF,data,'window.TRINITY_PERFORMANCE_DATA=')
 
+def legacy_purchase_history(root,cache,panel):
+    # Dec 11 was the sole completed session before the Dec 14 V2 launch
+    # relevant to this migration. Never add it to the prospective model.
+    import io, zipfile, hashlib
+    date="2026-12-11"
+    if panel.get("date","")<"2026-12-14":return None
+    archive=root/"trinity_data_vault/2026/12/2026-12-11.zip"
+    try:
+        with zipfile.ZipFile(archive) as z:
+            m=json.loads(z.read("manifest.json"))
+            if m["date"]!=date or set(z.namelist())!=set(m["sha256"])|{"manifest.json"}:return None
+            if any(hashlib.sha256(z.read(n)).hexdigest()!=h for n,h in m["sha256"].items()):return None
+            original=json.loads(z.read("strategy_panel.json"))
+            if original.get("date")!=date or original.get("verified") is not True or any(original.get(k) for k in ("retained","preview","adjustedSymbols")):return None
+            stocks=pd.read_csv(io.BytesIO(z.read("stocks.csv")),index_col="symbol")
+        if not stocks.index.is_unique or not {"close","ema20","fresh"}.issubset(stocks.columns):return None
+        marks={}
+        c=cache["close"];t=pd.Timestamp(date)
+        for symbol,p in original["prices"].items():
+            if p.get("fresh") is not True or symbol not in stocks.index or symbol not in c or t not in c.index:continue
+            row=stocks.loc[symbol]
+            if str(row["fresh"]).lower()!="true":continue
+            values=[float(row[k]) for k in ("close","ema20")]
+            if not all(map(good,values)) or not good(c.at[t,symbol]):continue
+            v=row.get("ema30");values.append(float(v) if good(v) else None)
+            if not math.isclose(values[0],p.get("close",0),rel_tol=1e-6) or not math.isclose(values[1],p.get("ema20",0),rel_tol=1e-6):continue
+            if not math.isclose(values[0],float(c.at[t,symbol]),rel_tol=1e-6):continue
+            marks[symbol]=values
+        return dict(date=date,marks=marks,source="checksum-verified point-in-time vault") if marks else None
+    except (OSError,ValueError,KeyError,TypeError,zipfile.BadZipFile):
+        return None
+
+def quarantine_unranked(records,adjusted,ranked):
+    if not records:return []
+    used={r["symbol"] for record in records.values() for r in record["ranked"]}
+    used.update(r["symbol"] for r in ranked)
+    return sorted(set(adjusted)-used)
+
 def update(cache,panel):
     if not panel.get('verified') or panel.get('retained') or panel.get('preview'):
         try:old=read_panel();old['retained']=True;old['refreshIssue']=panel.get('refreshIssue',panel.get('reason','Refresh incomplete'))
@@ -132,8 +170,11 @@ def update(cache,panel):
             if s not in c or t not in c.index or not good(c.at[t,s]) or not math.isclose(c.at[t,s],values[0],rel_tol=1e-6,abs_tol=1e-6):adjusted.add(s)
             history.setdefault(s,[]).append([dt,*values])
     data.update(history=history,sessions=sessions,adjustedSymbols=sorted(adjusted),reason='Verified close · independent Trinity Momentum 2.0 ranking')
+    data['legacyPurchaseHistory']=legacy_purchase_history(ROOT,cache,data)
     if issue:data['retained']=True;data['refreshIssue']=issue
-    if adjusted: # Do not publish a continuous model over mixed price adjustment bases.
+    quarantined=quarantine_unranked(records,adjusted,data["ranked"])
+    data["quarantinedSymbols"]=quarantined
+    if adjusted-set(quarantined): # Never replay a model exposed to a revised historical basis.
         issue=issue or 'Historical adjusted-price revision detected; model withheld for review.'
         data['adjustedSymbols']=sorted(adjusted)
         atomic(PERF,dict(version=1,date=None,target=d,complete=False,reason=issue,rows=[],metrics=metrics([])),'window.TRINITY_PERFORMANCE_DATA=')

@@ -57,9 +57,13 @@
   function renderMonitor(host,s,q,watchOnly=false){
     let n=host.querySelector(".tm-ema-monitor");if(!n){n=el("div",undefined,"tm-ema-monitor");host.append(n);}
     const data=window.STRATEGY_G_PANEL_DATA;
-    const selection=data?.prelaunch||data?.adjustedSymbols?.length?null:watchOnly?{data,period:20}:window.trinityLedger?.enabled?
+    const selection=data?.prelaunch||data?.adjustedSymbols?.includes(s)||data?.adjustedSymbols?.some(x=>!data.quarantinedSymbols?.includes(x))?null:watchOnly?{data,period:20}:window.trinityLedger?.enabled?
       window.trinityLedger.monitor(s,data):window.trinityV2Signal.monitorData(s,data);
-    if(!selection){n.textContent="Active exit monitor unavailable / exit latched";n.dataset.tone="muted";if(!watchOnly)emaStates.delete(s);return;}
+    if(!selection){
+      const card=host.closest(".sg-card"),status=card?.querySelector(".sg-status"),note=status?.nextElementSibling?.textContent||"";
+      const sold=!watchOnly&&status?.textContent.trim()==="SELL";
+      n.textContent=sold?"EXIT LATCHED · "+note:note?"MONITOR UNAVAILABLE · "+note:"MONITOR UNAVAILABLE · waiting for verified history or account";
+      n.dataset.tone=sold?"down":"muted";if(!watchOnly)emaStates.delete(s);return;}
     const period=selection.period, labelEma="EMA"+period;
     const result=trinityEmaMonitor.evaluate(s,q,selection.data,window.DASHBOARD_UPDATE_STATUS,opened&&!lastError&&enabled);
     const projected=trinityEmaMonitor.project(s,q,selection.data,window.DASHBOARD_UPDATE_STATUS,opened);
@@ -70,11 +74,11 @@
     n.replaceChildren(head);
     if(Number.isFinite(result.distance)){
       const track=el("div",undefined,"tm-ema-track"),fill=el("div",undefined,"tm-ema-fill");fill.style.width=Math.min(100,Math.abs(result.distance)*20)+"%";track.append(fill);n.append(track);
-      n.append(el("small","vs "+labelEma+" ₹"+money(result.ema)+" · "+result.reference,"tm-ema-note"));
+      n.append(el("small","vs "+labelEma+" "+money(result.ema)+" · "+result.reference,"tm-ema-note"));
     }
     const live=el("div",undefined,"tm-ema-head");
     live.append(el("span",projected.label,"tm-ema-label"));
-    if(Number.isFinite(projected.ema))live.append(el("strong","₹"+money(projected.ema)));
+    if(Number.isFinite(projected.ema))live.append(el("strong",money(projected.ema)));
     if(result.label!==projected.label||Number.isFinite(projected.ema))n.append(live);
     if(Number.isFinite(projected.distance))n.append(el("small",pct(projected.distance)+" vs "+(projected.confirmed?"confirmed":"provisional")+" "+labelEma+" · "+projected.session,"tm-ema-note"));
     if(watchOnly)return;
@@ -149,13 +153,13 @@
       const s=card.querySelector(".sg-link")?.textContent.trim(),host=card.querySelector(".sg-price");if(!s||!host)return;
       let n=host.querySelector(".fy-card-quote");if(!n){n=el("div",undefined,"fy-card-quote");host.append(n);}
       const q=quote(s);
-      n.replaceChildren(el("span",q?"CMP ₹"+money(q.price):"CMP —"),el("strong",pct(q?.changePct),q?.changePct>0?"fy-up":q?.changePct<0?"fy-down":""),el("small",q?source(q)+" · "+time(q):!enabled?"Paused":!LOCAL?"Open local free quote dashboard":"Quote unavailable · daily close above","fy-received"));
+      n.replaceChildren(el("span",q?"CMP "+money(q.price):"CMP —"),el("strong",pct(q?.changePct),q?.changePct>0?"fy-up":q?.changePct<0?"fy-down":""),el("small",q?source(q)+" · "+time(q):!enabled?"Paused":!LOCAL?"Open local free quote dashboard":"Quote unavailable · daily close above","fy-received"));
       n.title="Indicative latest available quote only; daily close and EMA20 are unchanged.";
       const mobileCmp=card.querySelector(".sg-mobile-cmp");
-      const mark=math&&feed?.verified&&!feed.retained&&!feed.adjustedSymbols?.length?math.dailyMark(feed.prices?.[s],q,feed.date,opened):null;
+      const mark=math&&feed?.verified&&!feed.retained&&!feed.adjustedSymbols?.includes(s)&&!feed.adjustedSymbols?.some(x=>!feed.quarantinedSymbols?.includes(x))?math.dailyMark(feed.prices?.[s],q,feed.date,opened):null;
       if(mobileCmp){
         const change=el("strong",pct(mark?.pct),"sg-inline-return");change.dataset.tone=tone(mark?.pct);
-        mobileCmp.replaceChildren(el("span",q?"₹"+money(q.price):"CMP —"),change);
+        mobileCmp.replaceChildren(el("span",q?money(q.price):"CMP —"),change);
         mobileCmp.title=q?source(q)+" · "+time(q)+" · Daily return versus verified prior close":"Live price unavailable";
         mobileCmp.setAttribute("aria-label",q?"Current market price "+money(q.price)+" rupees, daily return "+pct(mark?.pct):"Current market price unavailable");
       }

@@ -2,13 +2,13 @@
 (function(){
 "use strict";
 function chooseFresh(data, update) {
-  const valid = data?.version === 1 && data.verified === true && !data.retained && !data.prelaunch && !data.adjustedSymbols?.length && data.strategy==="trinity-v2-rs40-ema30-075" &&
+  const valid = data?.version === 1 && data.verified === true && !data.retained && !data.prelaunch && !data.adjustedSymbols?.some(s=>!data.quarantinedSymbols?.includes(s)) && data.strategy==="trinity-v2-rs40-ema30-075" &&
     (!update?.target || update.target === data.date) && (!update || update.state === "CURRENT");
   const picks = [], symbols = new Set(), sectors = new Set();
   if (data?.version === 1 && (data.verified === true || data.preview === true)) {
     for (const r of data.ranked || []) {
       const p = data.prices?.[r.symbol];
-      if (!r.symbol || !r.sector || symbols.has(r.symbol) || sectors.has(r.sector) ||
+      if (!r.symbol || !r.sector || data.adjustedSymbols?.includes(r.symbol) || symbols.has(r.symbol) || sectors.has(r.sector) ||
           !(p?.fresh || (data.preview === true && p?.previewAvailable)) ||
           !Number.isFinite(p.close) || p.close <= 0 || !Number.isFinite(p.ema20) || p.ema20 <= 0) continue;
       symbols.add(r.symbol); sectors.add(r.sector); picks.push({r,p});
@@ -18,7 +18,7 @@ function chooseFresh(data, update) {
   return {valid,picks};
 }
 const el=(tag,t,cls)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(cls)n.className=cls;return n;};
-const money=v=>Number.isFinite(v)?"₹"+v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+const money=v=>Number.isFinite(v)?v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
 const pct=v=>Number.isFinite(v)?(v>0?"+":"")+v.toFixed(2)+"%":"—";
 const fmt=v=>Number.isFinite(v)?v.toFixed(1):"—";
 

@@ -149,7 +149,7 @@ const priceChart=(()=>{
       }else lower+='<text x="'+(L+10)+'" y="'+(rsiTop+20)+'" fill="#aaa" font-size="12">RSI history unavailable for this window</text>';
     }
     const svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Daily price, EMA 10 and 20, Darvas upper levels through '+date+'">'+grid+levels+ranges+lines+lower+labels+'</svg>';
-    const values='<div class="price-chart-values"><span style="color:#e6edf3">Close ₹'+f(read(last,0))+'</span><span style="color:#65d928">10 EMA ₹'+f(read(last,3))+'</span><span style="color:#e0e0e0">20 EMA ₹'+f(read(last,4))+'</span><span style="color:#238b34">Darvas top ₹'+f(read(last,5))+'</span><span style="color:#8b949e">'+candleCount+' hollow-style candles'+(rangeCount?' · '+rangeCount+' HLC bars (open unavailable)':'')+'</span><span style="color:#8b949e">'+dates[start]+' → '+date+(last!==end?' · last valid '+dates[last]:'')+'</span></div>';
+    const values='<div class="price-chart-values"><span style="color:#e6edf3">Close '+f(read(last,0))+'</span><span style="color:#65d928">10 EMA '+f(read(last,3))+'</span><span style="color:#e0e0e0">20 EMA '+f(read(last,4))+'</span><span style="color:#238b34">Darvas top '+f(read(last,5))+'</span><span style="color:#8b949e">'+candleCount+' hollow-style candles'+(rangeCount?' · '+rangeCount+' HLC bars (open unavailable)':'')+'</span><span style="color:#8b949e">'+dates[start]+' → '+date+(last!==end?' · last valid '+dates[last]:'')+'</span></div>';
     return '<div class="rsi-large-chart">'+svg+values+'</div>';
   }
   async function chart(symbol,date,size){

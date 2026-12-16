@@ -9,11 +9,17 @@
     if(!data.prices?.[h.symbol]?.fresh||data.date<h.bought)return wait('Verified purchase / latest close unavailable');
     if(data.adjustedSymbols?.includes(h.symbol))return wait('Adjusted-price revision detected; review before acting');
     const sessions=(data.sessions||[]).filter(d=>d>=h.bought&&d<=data.date);
-    if(!sessions.length||sessions[0]!==h.bought||sessions.at(-1)!==data.date)return wait('Verified purchase-date history unavailable');
     const rows=new Map((data.history?.[h.symbol]||[]).map(r=>[r[0],r]));
+    const legacy=data.legacyPurchaseHistory;
+    if(h.bought==="2026-12-11"&&legacy?.date===h.bought&&legacy.source==="checksum-verified point-in-time vault"&&sessions[0]==="2026-12-14"){
+      const values=legacy.marks?.[h.symbol];
+      if(Array.isArray(values)&&values.length===3&&good(values[0])&&good(values[1])&&(values[2]===null||good(values[2]))){sessions.unshift(h.bought);rows.set(h.bought,[h.bought,...values]);}
+    }
+    if(!sessions.length||sessions[0]!==h.bought||sessions.at(-1)!==data.date)return wait('Verified purchase-date history unavailable');
     let entry=null,ema=20,activation=null;
     for(const d of sessions){
-      const r=rows.get(d);if(!r||!r.slice(1).every(good))return wait('Missing verified history: '+d);
+      const r=rows.get(d),legacyEntry=d===h.bought&&d==="2026-12-11"&&legacy?.date===d&&legacy.source==="checksum-verified point-in-time vault"&&r?.[3]===null;
+      if(!r||r.length!==4||!(legacyEntry?good(r[1])&&good(r[2]):r.slice(1).every(good)))return wait('Missing verified history: '+d);
       const [,v,e20,e30]=r;if(entry===null)entry=v;
       if(ema===20&&v>=entry*1.075){ema=30;activation=d;}
       if(v<(ema===30?e30:e20))return {label:'SELL',note:'EMA'+ema+' closing break '+d,tone:'sell',ema,breakDate:d,activation,entry};

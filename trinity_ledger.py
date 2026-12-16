@@ -8,7 +8,6 @@ import math
 import os
 import re
 import sqlite3
-import sys
 import tempfile
 from collections import defaultdict
 from contextlib import closing
@@ -42,15 +41,19 @@ def dump(v):
     return json.dumps(v, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def valid_day(day):
-    return (isinstance(day, str) and START <= day <= datetime.now(IST).date().isoformat()
+def valid_day(day, earliest=START):
+    return (isinstance(day, str) and earliest <= day <= datetime.now(IST).date().isoformat()
             and date.fromisoformat(day).isoformat() == day)
 
 
-def validate(e, internal=False):
+def validate(e, internal=False, historical=False):
     require(isinstance(e, dict))
     kind, day = e.get("type"), e.get("date")
-    require(valid_day(day), "Use a valid V2 date through today in IST")
+    if historical:
+        require(internal and kind in ("capital","buy") and isinstance(day,str) and day < START,
+                "Historical migration is limited to pre-launch funding and purchases")
+    earliest = "2026-12-10" if historical else START
+    require(valid_day(day,earliest), "Use a valid V2 date through today in IST")
     fields = {"date", "type"}
     if kind == "void":
         require(set(e) == fields)
@@ -75,7 +78,7 @@ def validate(e, internal=False):
         fields.update(["sector", "signalDate"])
         require(isinstance(e.get("sector"), str) and e["sector"].strip() == e["sector"]
                 and 0 < len(e["sector"]) <= 128 and e["sector"].isprintable())
-        require(valid_day(e.get("signalDate")) and e["signalDate"] < day,
+        require(valid_day(e.get("signalDate"),earliest) and e["signalDate"] < day,
                 "A verified signal must precede the fill")
     require(set(e) == fields and isinstance(e["symbol"], str) and SYMBOL.fullmatch(e["symbol"]))
     integer(integer(e["quantity"]) * integer(e["price"]))
@@ -142,7 +145,11 @@ def replay(log):
         key,e = op["id"],op["event"]
         require(isinstance(key,str) and TOKEN.fullmatch(key) and key not in seen)
         seen.add(key)
-        validate(e,internal=True)
+        # Only offline imports may carry this top-level marker. submit() rejects extra keys.
+        historical = op.get("historicalImport") == "pre-v2-confirmed-fills-v1"
+        if "historicalImport" in op:
+            require(historical and "replace" not in op, "Invalid historical import marker")
+        validate(e,internal=True,historical=historical)
         if "replace" in op:
             require(op["replace"] in active, "Select the latest effective entry")
             i,old = active.pop(op["replace"])
@@ -330,7 +337,8 @@ def close_account(ledger, panel, status):
     """Run on the private VM after verified EOD publication. No simulated fills."""
     day=panel.get("date")
     require(panel.get("strategy")=="trinity-v2-rs40-ema30-075" and panel.get("verified") is True
-            and not any(panel.get(k) for k in ("retained","preview","prelaunch","adjustedSymbols","refreshIssue"))
+            and not any(panel.get(k) for k in ("retained","preview","prelaunch","refreshIssue"))
+            and not (set(panel.get("adjustedSymbols") or [])-set(panel.get("quarantinedSymbols") or []))
             and status.get("target")==day and status.get("state")=="CURRENT" and status.get("vault")=="VERIFIED"
             and valid_day(day),"Awaiting verified TM V2 close")
     snap=ledger.snapshot()
@@ -342,7 +350,7 @@ def close_account(ledger, panel, status):
     # Preserve the verified price map, never model units or equity. A real
     # execution entered after the close can then be replayed on its own date.
     for s,p in panel["prices"].items():
-        if p.get("fresh") is True and SYMBOL.fullmatch(s):
+        if p.get("fresh") is True and SYMBOL.fullmatch(s) and s not in (panel.get("adjustedSymbols") or []):
             prices[s]=integer(int((Decimal(str(p["close"]))*100).to_integral_value(rounding=ROUND_HALF_UP)))
     require(all(pos["symbol"] in prices for pos in snap["positions"]),"Missing verified holding price")
     e=dict(type="mark",date=day,prices=prices)
@@ -392,7 +400,6 @@ def close_all_accounts(panel,status):
         try:
             close_account(UserLedger(user),panel,status)
         except Exception:
-            print(f"ERROR: EOD close failed for {user} on {panel.get('date')}",file=sys.stderr,flush=True)
             failed.append(user)
     require(not failed,"Closing marks failed for "+",".join(failed))
 
