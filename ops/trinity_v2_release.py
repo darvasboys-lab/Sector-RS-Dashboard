@@ -372,7 +372,7 @@ def dropin(service):
 
 def service_files(directory,origin,owner):
     app=ACTIVE/"app"
-    for name,cmd in zip(SERVICES,("trinity_free_quotes.py",f"trinity_v2_telegram.py --root {LIVE} --state {V2}/trinity-v2.sqlite3",
+    for name,cmd in zip(SERVICES,("trinity_free_quotes.py",f"ops/telegram_compact.py --run --root {LIVE} --state {V2}/trinity-v2.sqlite3",
                                   "ops/trinity_v2_release.py refresh")):
         lines=["[Service]",f"WorkingDirectory={app}","UMask=0077",
                f"Environment=TRINITY_PUBLIC_ORIGIN={origin}",f"Environment=TRINITY_LEDGER_OWNER={owner}",

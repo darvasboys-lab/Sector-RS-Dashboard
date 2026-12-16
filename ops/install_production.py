@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 FILES = {
+    "test_trinity_unified_release.py": "3906e86624a0f0c6369aaeaf5c61195efc677e57ad61e1ee15c624d31ea4e37a",
     "ops/telegram_compact.py": "fd5e6218717ab3aca3cb16cbca6882dc3af844c1e365a4c461b7f5c157147d3e",
     "build_rs_rank.py": "f32c02b142a7afc76197d19b7e89f7075904ccd45455849d38fb3873ebf44b3c",
     "test_trinity_mobile_sort.js": "c9d11ec46247d0115ef29ce8364c68c2684f77912512288a08981614cccf0cb4",
@@ -22,11 +23,11 @@ FILES = {
     "ops/production.py": "691b15f69f5010cdbe5015402c2cbb57f652fa73e27fdaa28393b88bb8322969",
     "ops/telegram_audit.py": "31c41b67de33012957406127315a4256a5afb5bf9b3854acefd77c54690e05b9",
     "ops/test_v2_browser.py": "8ae854901b17f9c7a0dd5f38a2c9044d275496aacaed75dd05cd99292bd79719",
-    "ops/test_v2_offline.sh": "a88cba36f55150234d85960587a8d3ed235a53c5a610b58269d1797c5e81e672",
+    "ops/test_v2_offline.sh": "31747d2efa94128f8efde4a7eeb3ff5a6de7ae76c596a581bf6acc69a729feb2",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
-    "ops/trinity_v2_release.py": "0e6fd2f792d73a95411e987280b5f909d5858b128bc70aabc15c818638edb321",
+    "ops/trinity_v2_release.py": "cf8c97061fb3f317b48961838d684d48fd0e5ff58769315b2bd23bfbdcf913df",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "5f553147497c6f6e1afe8f7947bbf8cbf738a7308e0af4063035d55a3c928452",
+    "ops/v2-release.json": "4c3aee31fa2754eac13d0595e2c76aaaa9931f6e47370a11f97f997b56ef63bb",
     "ops/v2-two-users.nginx.conf": "6c7bba74aba8f13f1d81a316b313f76bcef998386cc3da312f2b8dc34fa02939",
     "price_chart.js": "4a5e9ec736a53ac8b31039fa784f1b54c65aea11118c0c6f3e0afe1c58905360",
     "rs_leadership.html": "34af02300a4430842b17d2010a6103b9d4813e9288ca74f7cdfe457b919c32c6",
