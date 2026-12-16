@@ -12,7 +12,8 @@ const colors=[['#edfaf0','#19a044'],['#f4effe','#8752d8'],['#eaf7ff','#128bcb'],
 const Q=s=>document.querySelector(s),A=s=>[...document.querySelectorAll(s)]
 function node(tag,t='',cls=''){const n=document.createElement(tag);n.className=cls;n.textContent=t;return n}
 const sub=node('div'),opts=node('div'),u=node('div')
-sub.id='tmSub';opts.id='tmOptions';u.id='uni';root.after(sub,opts,u)
+sub.id='tmSub';opts.id='tmOptions';u.id='uni';
+ sub.hidden=opts.hidden=u.hidden=true;root.after(sub,opts,u)
 const current=()=>location.hash.slice(1),group=p=>groups.findIndex(g=>g.includes(p))
 let active='',ready=false
 
@@ -55,6 +56,10 @@ function route(p){
 }
 function go(p){if(location.hash!=='#'+p){try{history.pushState(null,'','#'+p)}catch{location.hash=p}}route(p)}
 titles.forEach((t,i)=>{const b=button(t,i);buttons.push(b);nav.append(b);b.onclick=()=>go(groups[i][0])})
+ // Executor stays outside the Momentum route and selection state.
+ const executorLink=button('Executor',paths.push('M13 2 3 14h8l-1 8 11-12h-8z')-1);
+ executorLink.onclick=()=>location.assign('/executor/');
+ nav.append(executorLink);
 function shortcut(target,key,icon,j,description){
  const b=button(labels[key],icon),c=colors[j%4];b.style.setProperty('--bg',c[0]);b.style.setProperty('--ink',c[1]);b.onclick=()=>go(key)
  if(description){b.lastChild.remove();const v=document.createElement('span'),m=document.createElement('small');v.textContent=labels[key];m.textContent=description;v.append(m);b.append(v)}
@@ -182,9 +187,9 @@ function portfolio(p){
 window.addEventListener('hashchange',()=>route(current()))
 window.addEventListener('storage',e=>{if(!e.key||['SectorRS.trinityV2.strategyG.v1','SectorRS.trinityV2.actualPortfolio.v1'].includes(e.key))queueMicrotask(()=>route(active))})
 window.addEventListener('ledgerChanged',()=>{if(group(active)===3)route(active)})
-window.addEventListener('load',()=>{
+function init(){
+ if(ready)return;
  latestSnapshots=window.RS_DATA?.snapshots||{}
- ready=true
  for(const p of ['alerts','settings','backup','health','research'])views[p]=box(labels[p],node('div'))
  const [pause,exp,imp]=A('[data-tm-menu-action]')
  const move=(p,...nodes)=>nodes.filter(Boolean).forEach(n=>views[p].append(n))
@@ -207,8 +212,13 @@ window.addEventListener('load',()=>{
    u.hidden=true
  }
  })
- route(current())
-})
+ ready=true;
+ route(current());
+ document.body.dataset.tmReady='true';
+}
+// Loaded after other DOM-ready widgets so their containers are mounted first.
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
+else init();
 
 const size=()=>document.documentElement.style.setProperty('--navHeight',root.offsetHeight+'px')
 new ResizeObserver(size).observe(root);size();window.addEventListener('resize',size)

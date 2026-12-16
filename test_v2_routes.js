@@ -16,20 +16,20 @@ class Element {
   removeAttribute(k){delete this.attrs[k]}
   replaceChildren(...nodes){this.children=nodes;}
   querySelector(key){return this.children.find(n=>n.tag===key)||null;}
-  after(...nodes){for(const n of nodes)if(n.id)elements["#"+n.id]=n;}
+  after(...nodes){for(const n of nodes)if(n.id){if(!elements["#"+n.id])assert.equal(n.hidden,true,"Route container initially visible: "+n.id);elements["#"+n.id]=n;}}
 }
-const pages=["home","overview","breadth","sectors","rotation","stocks","discover","screen","account","holdings","performance","basket","transactions","cash","more","research","rules","alerts","health","settings","backup"];
+const pages=["home","overview","breadth","sectors","rotation","stocks","discover","screen","rs50","account","holdings","performance","basket","transactions","cash","more","research","rules","alerts","health","settings","backup"];
 const elements={},listeners={};
 for(const key of ["#tmNav","#strategyGPanel","#trinityPerformance",".top-bar","#trinityMethodology",'[data-tm-top-id="emerging"]','[data-tm-top-id="nifty"]'])elements[key]=new Element("div");
 elements["#tmNav"].append(new Element("nav"));
 function addEventListener(name,cb){(listeners[name]??=[]).push(cb);}
-const document={
+const document={readyState:"loading",
   getElementById:id=>elements["#"+id],body:new Element("body"),documentElement:new Element("html"),
   createElement:tag=>new Element(tag),querySelector:key=>key.startsWith("meta")?{}:elements[key]||null,
   querySelectorAll:key=>elements[key]?[elements[key]]:[],addEventListener,
 };
 let timers=0;
-const ctx={document,location:{hash:""},addEventListener,scrollTo(){},setInterval(){timers++;},
+const ctx={document,location:{hash:"#home",assign(url){ctx.destination=url;}},addEventListener,scrollTo(){},setInterval(){timers++;},
   ResizeObserver:class{observe(){}},localStorage:{getItem(){throw Error("Server must not read local positions")}},
   RS_DATA:{snapshots:{}},STRATEGY_G_PANEL_DATA:{date:"2026-12-14",ranked:[]},unpackSector:x=>x,
   trinityRecommendationEvidence:{chooseFresh:()=>({valid:true,picks:[]})},
@@ -40,12 +40,20 @@ const ctx={document,location:{hash:""},addEventListener,scrollTo(){},setInterval
 ctx.window=ctx;vm.createContext(ctx);
 for(const f of ["trinity_v2_ledger.js","trinity_navigation.js"])vm.runInContext(fs.readFileSync(__dirname+"/"+f,"utf8"),ctx);
 (async()=>{
-  for(const fn of listeners.load)await fn();
+  assert.equal(elements["#tmOptions"].hidden,true);
+  assert.equal(document.body.dataset.tmReady,undefined);
+  for(const fn of listeners.DOMContentLoaded||[])await fn();
+  assert.equal(document.body.dataset.tmReady,"true");
+  assert.equal(document.body.dataset.tmPage,"home");
+  assert.equal(elements["#tmOptions"].hidden,true);
+  for(const fn of listeners.load||[])await fn();
   assert.equal(ctx.trinityLedger.data.revision,1);
   const counts=()=>Object.values(listeners).map(v=>v.length);
   const before=counts();
   const nav=elements["#tmNav"].firstChild;
-  assert.equal(nav.children.length,5);
+  assert.equal(nav.children.length,6);
+  nav.children[5].onclick();assert.equal(ctx.destination,"/executor/");
+  assert.equal(document.body.dataset.tmPage,"home");assert.equal(nav.children[5].attrs["aria-current"],undefined);
   for(let i=0;i<50;i++)for(const page of pages){
     ctx.location.hash="#"+page;ctx.dispatchEvent(new Event("hashchange"));
     assert.equal(document.body.dataset.tmPage,page);
@@ -53,11 +61,16 @@ for(const f of ["trinity_v2_ledger.js","trinity_navigation.js"])vm.runInContext(
     assert.equal(elements["#trinityMethodology"].hidden,page!=="rules");
     assert.equal(elements["#strategyGPanel"].hidden,page!=="home");
     assert.equal(elements["#trinityPerformance"].hidden,page!=="basket");
-    assert.equal(elements['[data-tm-top-id="emerging"]'].hidden,!["discover","screen"].includes(page));
+    assert.equal(elements['[data-tm-top-id="emerging"]'].hidden,!["discover","screen","rs50"].includes(page));
     assert.equal(elements['[data-tm-top-id="nifty"]'].hidden,page!=="home");
+    assert.equal(elements["#tmOptions"].hidden,page!=="more");
+    if(["discover","screen","rs50"].includes(page)){
+      assert.equal(elements["#tmSub"].children.length,4);
+      assert.equal(elements["#tmSub"].children[3].textContent,"V3.0 · RS50");
+    }
     assert.ok(elements["#tmSub"].children.length<=7);
     assert.ok(elements["#uni"].children.length<=2);
   }
   assert.deepEqual(counts(),before);assert.equal(timers,1);
-  console.log("PASS: 21 routes × 50 cycles, one selected tab, home/discover separation, stable listener and timer counts");
+  console.log("PASS: 22 routes × 50 cycles, native Executor, RS50, hidden-before-ready, stable listener and timer counts");
 })().catch(e=>{console.error(e);process.exitCode=1;});

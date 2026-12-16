@@ -21,6 +21,17 @@ def test(browser,web,width,require_rs50=False):
     errors=[]
     ctx=browser.new_context(viewport={"width":width,"height":844},service_workers="block",locale="en-IN")
     logged_in=False
+    ctx.add_init_script("""() => {
+      window.tmInitialFlash=[];
+      const check=()=>{
+        const menu=document.querySelector("#tmOptions");
+        if(menu && menu.getClientRects().length && getComputedStyle(menu).visibility!=="hidden" &&
+           !document.body?.hasAttribute("data-tm-ready")) window.tmInitialFlash.push("menu visible before route");
+      };
+      new MutationObserver(check).observe(document,{subtree:true,childList:true,attributes:true});
+      const frame=()=>{check();if(!document.body?.hasAttribute("data-tm-ready"))requestAnimationFrame(frame)};
+      requestAnimationFrame(frame);
+    }""")
     def route(r):
         nonlocal logged_in
         url=urlsplit(r.request.url)
@@ -44,6 +55,8 @@ def test(browser,web,width,require_rs50=False):
         if url.netloc!="staging.invalid" or r.request.method!="GET":
             errors.append("unexpected network request")
             return r.abort()
+        if url.path=="/executor/":
+            return r.fulfill(content_type="text/html",body="<title>Executor fixture</title><p>Executor fixture</p>")
         name=url.path[1:] or "rs_leadership.html"
         if name=="api/trinity-v2/ledger":
             return r.fulfill(json=EMPTY)
@@ -66,8 +79,15 @@ def test(browser,web,width,require_rs50=False):
         page.click("form button")
         page.wait_for_url(HOST+"/")
     page.wait_for_function("window.trinityLedger?.data?.revision===0")
-    if page.locator("#tmNav nav button").count()!=5:
-        raise RuntimeError("Missing tab")
+    page.wait_for_function("document.body.dataset.tmReady==='true'")
+    assert page.locator("#tmNav nav button").all_text_contents()==["Home","Market","Discover","Portfolio","More","Executor"]
+    assert page.locator("#tmOptions").is_hidden()
+    assert page.evaluate("window.tmInitialFlash") == []
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("document.body.dataset.tmReady==='true'")
+    assert page.locator("#tmOptions").is_hidden()
+    assert page.evaluate("window.tmInitialFlash") == []
+    page.wait_for_function("window.trinityLedger?.data?.revision===0")
     rows=[]
     for cycle in range(4):
         for name in PAGES:
@@ -80,14 +100,27 @@ def test(browser,web,width,require_rs50=False):
                   Math.min(b.right,c.right)>Math.max(b.left,c.left)+1 &&
                   Math.min(b.bottom,c.bottom)>Math.max(b.top,c.top)+1));
               const visible=s=>!!document.querySelector(s)?.getClientRects().length;
+              const nav=document.querySelector("#tmNav nav").getBoundingClientRect();
+              const clipped=buttons.some(b=>b.width<=0||b.left<0||b.right>window.innerWidth||b.height<=0);
+              const gap=window.innerWidth<=900?Math.abs(nav.bottom-window.innerHeight):0;
               return [active.length,overlap,document.documentElement.scrollWidth-window.innerWidth,
-                  visible('#strategyGPanel'),visible('#tmEmerging'),visible('#trinityPerformance')];
+                  visible('#strategyGPanel'),visible('#tmEmerging'),visible('#trinityPerformance'),clipped,gap,visible("#tmOptions")];
             }""")
-            if result[:2]!=[1,False] or result[2]>2 or result[3:]!=[name=="home",name in ("discover","screen","rs50"),name=="basket"]:
+            if (result[:2]!=[1,False] or result[2]>0 or result[3:6]!=[name=="home",name in ("discover","screen","rs50"),name=="basket"]
+                    or result[6] or result[7]>1 or result[8]!=(name=="more")):
                 errors.append((width,cycle,name,result))
+            if name in ("discover","screen","rs50"):
+                assert page.locator("#tmSub button").all_text_contents()==["Fresh rankings","Screener","V3.0 · RS50"]
+            if name=="rs50":
+                assert page.locator("#uni button").count()==0, "RS50 must remain read-only"
             if require_rs50 and name=="rs50" and not page.get_by_text("Three Gems comparison",exact=True).is_visible():
                 errors.append((width,cycle,name,"Missing verified RS50 comparison"))
         rows.append(page.evaluate("()=>({nodes:document.querySelectorAll('*').length,heap:performance.memory?.usedJSHeapSize||null})"))
+    page.get_by_role("button",name="Executor",exact=True).click()
+    page.wait_for_url(HOST+"/executor/")
+    assert page.title()=="Executor fixture"
+    page.go_back(wait_until="domcontentloaded")
+    page.wait_for_function("document.body.dataset.tmReady==='true'")
     if two:
         page.evaluate("location.hash='account'")
         page.get_by_text("Sign out",exact=True).click(timeout=5000)
