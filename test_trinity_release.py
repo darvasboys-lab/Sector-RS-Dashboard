@@ -42,7 +42,7 @@ class Release(unittest.TestCase):
                   daily_dates=[[d,d] for d in dates],weekly_dates=[[dates[-1],dates[-1]]],
                   rsi_charts=dict(version=1,dates=dates,bars=15,series=dict(TEST=base64.b64encode(bytes(200)).decode()))))
         self.write("dashboard_update_status","DASHBOARD_UPDATE_STATUS",dict(state="CURRENT",target=self.day,vault="VERIFIED"))
-        self.panel=dict(version=1,date=self.day,verified=True,prelaunch=False,strategy=release.STRATEGY,sessions=[self.day])
+        self.panel=dict(version=1,date=self.day,verified=True,prelaunch=False,strategy=release.STRATEGY,sessions=[self.day],ranked=[])
         self.write("trinity_v2_panel_data","STRATEGY_G_PANEL_DATA",self.panel)
         self.write("trinity_v2_performance_data","TRINITY_PERFORMANCE_DATA",dict(target=self.day,date=self.day,
                 complete=True,rows=[[self.day,100,[],100]]))

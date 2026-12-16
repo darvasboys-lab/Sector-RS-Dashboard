@@ -46,7 +46,7 @@ FILES = {
     "test_trinity_free_quotes.py": "d7a6bbef105acf828d8ab197b6b07337f2d890da1372a2ae9d79265d57c254d8",
     "test_trinity_ledger.py": "fca495cd3acbf28afc990c0f315ad7efcd528c37f1109d1a5022067c70de0a44",
     "test_trinity_navigation.py": "f0e443bb92e4a5fefcbdeab18b135fcc5ee8610095791124ea3bb0df90e80e8b",
-    "test_trinity_release.py": "d041e7c78e08dda8d1be9d13d128dd7298969c4a5ff4addab78e3df02dce4bdb",
+    "test_trinity_release.py": "853a78f4f3449f193254760826273ff8b06fbad2971ac7b31494b9ac2b2d2bf7",
     "test_trinity_replay.js": "53d1cb57df141d2e460377cf58b510051b105e7592e4e2208b00ddb3a8ddc023",
     "test_trinity_status.js": "6ed828038fd3f1e22289a28fdca0d15435f328bd475875f371c7cb74971a3b87",
     "test_trinity_v2.py": "e314fd44bf22778f4b4054bd38c23095163ad04e3b804a65e80190111a6363d6",
