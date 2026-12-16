@@ -15,7 +15,7 @@ concurrency:
 jobs:
   offline:
     name: Offline regression and release integrity
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       PYTHONPATH: ${{ github.workspace }}/ops:${{ github.workspace }}
@@ -69,7 +69,7 @@ jobs:
 
   browser:
     name: Chromium staged browser validation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       PYTHONPATH: ${{ github.workspace }}/ops:${{ github.workspace }}
