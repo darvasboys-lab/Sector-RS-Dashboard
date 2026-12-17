@@ -90,6 +90,25 @@ def test(browser,web,width,require_rs50=False):
     page.wait_for_function("window.trinityLedger?.data?.revision===0")
     if width<=900:
         page.wait_for_function("document.querySelector(\'#tmMarketSession\')?.getClientRects().length>0")
+    # Synthetic receipts exercise the real formatter and failed-poll retention.
+    assert page.locator("#tmCmpMobile").text_content()=="CMP —"
+    receipt=page.evaluate("""() => {
+      const emit=detail=>document.dispatchEvent(new CustomEvent('sectorrs:live-quotes',{detail}));
+      const text=()=>document.getElementById('tmCmpMobile').textContent;
+      const base={enabled:true,marketOpen:true,requested:['TESTA']};
+      const q={price:100,quoteAt:'2026-12-14T04:59:00Z',receivedAt:'2026-12-14T05:04:21Z'};
+      emit({...base,quotes:{TESTA:q}});
+      const initial=text(), accessible=document.getElementById('tmCmpMobile').getAttribute('aria-label');
+      emit({...base,quotes:{},error:'fixture failure'});
+      const retained=text();
+      emit({...base,marketOpen:false,quotes:{TESTA:{...q,receivedAt:'2026-12-14T10:00:08Z'}}});
+      return {initial,retained,closed:text(),accessible};
+    }""")
+    assert receipt["initial"]==receipt["retained"]=="CMP 10:34:21", receipt
+    assert receipt["closed"]=="CMP 15:30:08" and "14 Dec" in receipt["accessible"] and "IST" in receipt["accessible"], receipt
+    if width>900:
+        assert page.locator("#tmCmpMobile").is_hidden()
+        assert page.locator("#tmCmp").is_visible()
     rows=[]
     home_header=None
     for cycle in range(4):
@@ -121,6 +140,7 @@ def test(browser,web,width,require_rs50=False):
                   const replay=['#modeBtn','#prevBtn','#dateSelect','#nextBtn','#latestBtn'].map(s=>rect(s));
                   return {header:[h.width,h.height], badge:!!document.querySelector('#tmMarketSession')?.getClientRects().length,
                     statusHidden:!document.querySelector('#tmSite').getClientRects().length&&!document.querySelector('#tmCmp').getClientRects().length,
+                    cmpLine:(()=>{const c=rect('#tmCmpMobile'), badge=rect('#tmMarketSession'), brand=rect('#tmNav>strong');return {visible:c.width>0&&c.height>0,below:c.top>=badge.bottom-1,inside:c.left>=h.left&&c.right<=h.right&&c.bottom<=h.bottom,clear:brand.right<=c.left+1,text:document.getElementById('tmCmpMobile').textContent}})(),
                     tabY:tabs.map(b=>box(b).top), nonselectable:tabs.every(b=>getComputedStyle(b).userSelect==='none'),
                     rowWidth:row?.clientWidth||0,rowScrollWidth:row?.scrollWidth||0,
                     replay:replay.map(b=>[b.top,b.left,b.right,b.width])};
@@ -129,6 +149,9 @@ def test(browser,web,width,require_rs50=False):
                     home_header=chrome["header"]
                 assert home_header and all(abs(a-b)<=1 for a,b in zip(chrome["header"],home_header)), (name,home_header,chrome)
                 assert chrome["badge"] and chrome["statusHidden"], (name,chrome)
+                cmp=chrome["cmpLine"]
+                assert all(cmp[k] for k in ("visible","below","inside","clear")), (name,chrome)
+                assert re.fullmatch(r"CMP (?:\d{2}:\d{2}:\d{2}|—)",cmp["text"]), (name,cmp)
                 if name!="home" and chrome["tabY"]:
                     assert max(chrome["tabY"])-min(chrome["tabY"])<=1, (name,chrome)
                     assert chrome["nonselectable"], (name,chrome)

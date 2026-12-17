@@ -194,6 +194,8 @@ body[data-tm-ready=true] :is(#tmSub,#tmOptions,#uni,.top-bar,.sg-workspace,#trin
 }
 
 
+/* Compact quote receipt line is mobile-only; desktop retains full status. */
+#tmCmpMobile{display:none}
 /* Consistent mobile chrome; leave Home content and session computation unchanged. */
 #tmSub .tm-sub-row{display:flex;flex:1 1 100%;min-width:0;flex-wrap:wrap;gap:6px;align-items:center;position:relative}
 #tmSub .tm-sub-row:empty{display:none}
@@ -206,10 +208,14 @@ body[data-tm-ready=true] :is(#tmSub,#tmOptions,#uni,.top-bar,.sg-workspace,#trin
  body[data-trinity-v2=true][data-tm-page] #tmNav{
    margin:5px 0 10px!important;border:1px solid #ffffffb3!important;border-radius:18px!important;
    background:#ffffffd9!important;box-shadow:0 4px 18px #253b5010!important;
-   box-sizing:border-box;width:100%;min-height:42px;padding:7px 13px;gap:6px
+   box-sizing:border-box;width:100%;min-height:54px;padding:7px 13px;gap:6px
  }
  body[data-trinity-v2=true][data-tm-page] #tmNav>strong{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:clamp(14px,4vw,16px)}
- body[data-trinity-v2=true][data-tm-page] #tmNav aside{flex:0 0 auto}
+ body[data-trinity-v2=true][data-tm-page] #tmNav aside{flex:0 0 auto;align-items:center;gap:2px}
+ body[data-trinity-v2=true][data-tm-page] #tmNav #tmCmpMobile{
+   display:block;color:#64748b;font:600 10px/1.2 system-ui;white-space:nowrap;
+   font-variant-numeric:tabular-nums;text-align:center
+ }
  body[data-trinity-v2=true][data-tm-page] #tmNav :is(#tmSite,#tmCmp){display:none!important}
  body[data-trinity-v2=true][data-tm-page] #tmNav #tmMarketSession{
    display:block!important;border-radius:99px;background:#e7ebe9;color:#52635a;padding:5px 8px;
