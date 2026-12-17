@@ -65,7 +65,7 @@ def test(browser,web,width,require_rs50=False):
         path=(web/name).resolve()
         if not path.is_relative_to(web) or not path.is_file() or path.suffix not in (".js",".css",".html"):
             return r.fulfill(status=404,body="")
-        if name=="trinity_v2_free_quotes.js":
+        if Path(name).name=="trinity_v2_free_quotes.js":
             body=re.sub('location.origin==="https://[^"]+"','location.origin==="'+HOST+'"',path.read_text())
             return r.fulfill(content_type="application/javascript",body=body)
         return r.fulfill(path=path)
@@ -169,6 +169,10 @@ def test(browser,web,width,require_rs50=False):
             if require_rs50 and name=="rs50" and not page.get_by_text("Three Gems comparison",exact=True).is_visible():
                 errors.append((width,cycle,name,"Missing verified RS50 comparison"))
         rows.append(page.evaluate("()=>({nodes:document.querySelectorAll('*').length,heap:performance.memory?.usedJSHeapSize||null})"))
+    if two:
+        assets=page.evaluate("""() => [...document.querySelectorAll('script[src],link[href]')].map(x=>x.getAttribute('src')||x.getAttribute('href'))""")
+        assert any(re.fullmatch(r"/_ui/[a-f0-9]{64}/trinity_navigation.js",x) for x in assets)
+        assert not any(x.startswith("/_ui/") and (x.endswith("_data.js") or x.endswith("dashboard_update_status.js")) for x in assets)
     page.get_by_role("button",name="Executor",exact=True).click()
     page.wait_for_url(HOST+"/executor/")
     assert page.title()=="Executor fixture"

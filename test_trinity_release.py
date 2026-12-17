@@ -68,6 +68,28 @@ class Release(unittest.TestCase):
             self.assertFalse((self.site/name).exists())
         self.assertIn('location.origin==="https://dashboard.invalid"',(self.site/"trinity_v2_free_quotes.js").read_text())
 
+    def test_immutable_ui_assets(self):
+        with patch.object(release,"two_user_mode",return_value=True):
+            shutil.copyfile(ROOT/"trinity_login.html",self.app/"trinity_login.html")
+            self.stage()
+        html=(self.site/"rs_leadership.html").read_text()
+        for name in release.UI_ASSETS:
+            source=self.site/name
+            digest=release.sha(source)
+            path=self.site/"_ui"/digest/name
+            self.assertEqual(path.read_bytes(),source.read_bytes())
+            self.assertIn(f"/_ui/{digest}/{name}",html)
+        for name in release.ASSETS-release.UI_ASSETS:
+            self.assertFalse(list((self.site/"_ui").glob("*/"+name)))
+        self.assertNotIn("src=\"/_ui/",(self.site/"trinity_login.html").read_text())
+        proxy=release.proxy_config("")
+        cache=proxy.split("location ^~ /_ui/ {",1)[1].split("\n}",1)[0]
+        self.assertIn("auth_request /_session;",cache)
+        self.assertIn("private, max-age=31536000, immutable",cache)
+        self.assertIn('add_header Cache-Control "private, no-store" always;',proxy)
+        self.assertNotIn("api/",cache)
+        self.assertNotIn("public, max-age",proxy)
+
     def test_reject_invalid(self):
         for extra in (dict(strategy="v1"),dict(adjustedSymbols=["TEST"]),dict(retained=True),dict(prelaunch=True)):
             self.write("trinity_v2_panel_data","STRATEGY_G_PANEL_DATA",{**self.panel,**extra})
