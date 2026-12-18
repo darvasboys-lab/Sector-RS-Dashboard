@@ -24,6 +24,11 @@ def test(browser,web,width,require_rs50=False):
     ledger_fixture=EMPTY
     ctx.add_init_script("""(() => {
       window.tmInitialFlash=[];
+      // Simulate the display mode of a Chrome-installed app on the same origin.
+      if (sessionStorage.getItem("tmTestInstalled")==="1") {
+        const nativeMatchMedia=window.matchMedia.bind(window);
+        window.matchMedia=query=>query==="(display-mode: standalone)"?{matches:true}:nativeMatchMedia(query);
+      }
       const check=()=>{
         const menu=document.querySelector("#tmOptions");
         if(menu && menu.getClientRects().length && getComputedStyle(menu).visibility!=="hidden" &&
@@ -91,6 +96,22 @@ def test(browser,web,width,require_rs50=False):
     page.wait_for_function("window.trinityLedger?.data?.revision===0")
     if width<=900:
         page.wait_for_function("document.querySelector(\'#tmMarketSession\')?.getClientRects().length>0")
+    # A regular browser keeps explicit deep links. An installed app starts
+    # at Home even if Chrome stored a Market URL, and navigation still works.
+    page.evaluate("location.hash='overview'")
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("document.body.dataset.tmReady==='true' && document.body.dataset.tmPage==='overview'")
+    page.evaluate("sessionStorage.setItem('tmTestInstalled','1')")
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("document.body.dataset.tmReady==='true' && document.body.dataset.tmPage==='home' && location.hash==='#home'")
+    assert page.locator("#strategyGPanel").is_visible()
+    page.get_by_role("button",name="Market",exact=True).click()
+    page.wait_for_function("document.body.dataset.tmPage==='overview' && location.hash==='#overview'")
+    page.get_by_role("button",name="Home",exact=True).click()
+    page.wait_for_function("document.body.dataset.tmPage==='home'")
+    page.evaluate("sessionStorage.removeItem('tmTestInstalled')")
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("document.body.dataset.tmReady==='true' && document.body.dataset.tmPage==='home' && window.trinityLedger?.data?.revision===0")
     # Synthetic receipts exercise the real formatter and failed-poll retention.
     assert page.locator("#tmCmpMobile").text_content()=="CMP —"
     receipt=page.evaluate("""() => {
