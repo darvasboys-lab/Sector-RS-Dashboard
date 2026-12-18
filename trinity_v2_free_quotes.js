@@ -39,18 +39,25 @@
     t.setUTCDate(Math.min(d,new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate()));
     t.setUTCDate(t.getUTCDate()-days);return t.toISOString().slice(0,10);
   }
-  function midCloses(raw){
-    const s=raw?.indices?.midsmall400;
-    if(raw?.source!=="NSE Indices historical price index"||s?.name!=="NIFTY MIDSMALLCAP 400"||!Array.isArray(s.rows))return new Map();
-    return new Map(s.rows.filter(r=>Array.isArray(r)&&isDay(r[0])&&Number.isFinite(r[4])&&r[4]>0).map(r=>[r[0],r[4]]));
+  function midCloses(raw,history){
+    const result=new Map(),s=raw?.indices?.midsmall400;
+    // A separate, close-only feed repairs gaps without mislabeling Yahoo
+    // observations as official NSE OHLC data.
+    if(history?.version===1&&history.symbol==="NIFTYMIDSML400.NS"&&history.name==="NIFTY MIDSMALLCAP 400"&&isDay(history.target)&&Array.isArray(history.rows)){
+      for(const r of history.rows)if(Array.isArray(r)&&r.length===3&&isDay(r[0])&&r[0]<=history.target&&Number.isFinite(r[1])&&r[1]>0&&["NSE","Yahoo Finance daily"].includes(r[2]))result.set(r[0],r[1]);
+    }
+    if(raw?.source==="NSE Indices historical price index"&&s?.name==="NIFTY MIDSMALLCAP 400"&&Array.isArray(s.rows)){
+      for(const r of s.rows)if(Array.isArray(r)&&isDay(r[0])&&Number.isFinite(r[4])&&r[4]>0)result.set(r[0],r[4]);
+    }
+    return result;
   }
-  function accountHistory(a,raw,calendar,mode){
+  function accountHistory(a,raw,calendar,mode,history){
     const unavailable=reason=>({mode,reason,portfolio:[],benchmark:[],value:null,benchmarkValue:null});
     const curve=a?.performance?.curve;
     if(!isDay(a?.inception)||!Array.isArray(curve)||!curve.length)return unavailable("Awaiting verified account closes");
     if(curve.some((p,i)=>!isDay(p?.date)||p.date<a.inception||!Number.isFinite(p.index)||p.index<0||(i&&p.date<=curve[i-1].date)))return unavailable("Verified return history unavailable");
     if(a.marks?.at(-1)?.date!==curve.at(-1).date)return unavailable("Verified return history unavailable");
-    const mid=midCloses(raw),dates=[...new Set([...(calendar||[]).filter(isDay),...mid.keys(),...curve.map(p=>p.date)])].sort();
+    const mid=midCloses(raw,history),dates=[...new Set([...(calendar||[]).filter(isDay),...mid.keys(),...curve.map(p=>p.date)])].sort();
     const sessions=new Map(dates.map((d,i)=>[d,i]));
     const end=curve.at(-1).date;
     let start,baseline,points,compare=null,partial=false,inception=false,comparisonClipped=false;
@@ -67,7 +74,9 @@
         if(points.length<2||points[0].index<=0)return unavailable("Awaiting matching MidSmall 400 closes");
         start=points[0].date;baseline=points[0].index;compare=mid.get(start);comparisonClipped=true;
       }
-      comparisonClipped=comparisonClipped||points.at(-1).date!==end;
+      comparisonClipped=comparisonClipped||points.length!==curve.length||points.at(-1).date!==end;
+    }else if(mode==="SINCE"){
+      start=a.inception;baseline=100;points=curve;inception=true;
     }else if(["3D","1W","1M","6M"].includes(mode)){
       const upto=dates.filter(d=>d<=end);
       const cutoff=mode==="3D"?upto.at(-4):cutoffDate(end,mode==="1M"?1:mode==="6M"?6:0,mode==="1W"?7:0);
@@ -259,8 +268,13 @@
   }
   function historyView(basket,host,label,value,note,relative){
     const ledger=window.trinityLedger,account=ledger?.enabled&&!ledger.error?ledger.data:null;
-    const calendar=(window.RS_DATA?.daily_dates||[]).map(row=>row[0]);
-    const h=accountHistory(account,window.MARKET_INDEX_DATA,calendar,chartMode);
+    const calendar=window.PRICE_CHART_INDEX?.dates||(window.RS_DATA?.daily_dates||[]).map(row=>row[0]);
+    const indexHistory=window.TRINITY_MID_HISTORY,raw=window.MARKET_INDEX_DATA;
+    const matched=accountHistory(account,raw,calendar,chartMode,indexHistory);
+    // Keep our actual history visible during provider outages; never calculate
+    // an excess return until we have a like-for-like comparison.
+    const pending=chartMode==="VS"&&!matched.portfolio.length;
+    const h=pending?accountHistory(account,raw,calendar,"SINCE",indexHistory):matched;
     basket.dataset.complete=String(h.portfolio.length>0);
     label.textContent=chartMode==="VS"?"ACCOUNT VS MIDSMALL":chartMode+(h.partial?" · PARTIAL":" · ACCOUNT RETURN");
     value.textContent=pct(h.value);value.dataset.tone=tone(h.value);
@@ -268,6 +282,10 @@
     historicalSpark(host,h);
     if(!h.portfolio.length){
       note.textContent=h.reason;relative.replaceChildren(el("span","Actual account history"),el("strong","—"));
+    }else if(pending){
+      const last=[...midCloses(raw,indexHistory).keys()].filter(d=>d<=h.end).sort().at(-1);
+      note.textContent=last?"MidSmall 400 pending · last close "+shortDate(last):"Awaiting verified MidSmall 400 closes";
+      relative.replaceChildren(el("span","Actual return since first purchase"),el("strong","—"));
     }else if(chartMode==="VS"){
       const delta=h.value-h.benchmarkValue;
       note.textContent=(h.inception?"Since first purchase":"From first matched close")+" · through "+h.end+(h.comparisonClipped?" · matched dates only":"");

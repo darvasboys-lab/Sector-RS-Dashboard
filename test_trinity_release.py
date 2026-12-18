@@ -41,6 +41,7 @@ class Release(unittest.TestCase):
         self.write("rs_leadership_data","RS_DATA",dict(snapshots={d:[] for d in dates},
                   daily_dates=[[d,d] for d in dates],weekly_dates=[[dates[-1],dates[-1]]],
                   rsi_charts=dict(version=1,dates=dates,bars=15,series=dict(TEST=base64.b64encode(bytes(200)).decode()))))
+        self.write("trinity_mid_history_data","TRINITY_MID_HISTORY",dict(version=1,symbol="NIFTYMIDSML400.NS",name="NIFTY MIDSMALLCAP 400",target=self.day,rows=[]))
         self.write("dashboard_update_status","DASHBOARD_UPDATE_STATUS",dict(state="CURRENT",target=self.day,vault="VERIFIED"))
         self.panel=dict(version=1,date=self.day,verified=True,prelaunch=False,strategy=release.STRATEGY,sessions=[self.day],ranked=[])
         self.write("trinity_v2_panel_data","STRATEGY_G_PANEL_DATA",self.panel)
@@ -67,6 +68,33 @@ class Release(unittest.TestCase):
         for name in ["trinity_performance_data.js","secrets.env","actual-v2.sqlite3","rs_leadership_data.js"]:
             self.assertFalse((self.site/name).exists())
         self.assertIn('location.origin==="https://dashboard.invalid"',(self.site/"trinity_v2_free_quotes.js").read_text())
+
+    def test_benchmark_timeout_preserves_refresh(self):
+        import subprocess
+        with patch.object(release,"verify_feed",return_value=self.day),patch.object(release.subprocess,"run",side_effect=[None,subprocess.TimeoutExpired("benchmark",180),None]) as run:
+            release.rebuild(self.app)
+        self.assertEqual(run.call_count,3)
+        self.assertEqual(run.call_args.args[0][-1],"offline")
+
+    def test_install_branding(self):
+        import struct
+        self.stage()
+        manifest=json.loads((self.site/"trinity-app.webmanifest").read_text())
+        self.assertEqual(manifest["start_url"],"/#home")
+        self.assertEqual(manifest["display"],"standalone")
+        self.assertEqual(manifest["id"],"/")
+        for icon in manifest["icons"]:
+            name=icon["src"].lstrip("/")
+            data=(self.site/name).read_bytes()
+            self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
+            size=tuple(map(int,icon["sizes"].split("x")))
+            self.assertEqual(struct.unpack(">II",data[16:24]),size)
+            self.assertIn("maskable",icon["purpose"])
+        proxy=release.proxy_config("")
+        self.assertIn("location = /trinity-app.webmanifest {",proxy)
+        self.assertIn("location ~ ^/trinity-icon-(192|512)\\.png$ {",proxy)
+        self.assertIn("auth_request /_session;",proxy.split("location / {",1)[1])
+        self.assertNotIn("trinity_mid_history_data",proxy.split("# Public install branding only.",1)[1].split("location = /login",1)[0])
 
     def test_immutable_ui_assets(self):
         with patch.object(release,"two_user_mode",return_value=True):
