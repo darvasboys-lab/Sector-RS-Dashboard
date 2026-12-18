@@ -593,6 +593,8 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
       const riskToggle=el("button",riskExpanded?"Less":"Sizing details","sg-risk-toggle");riskToggle.type="button";
       riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));
       riskToggle.onclick=()=>{riskExpanded=!riskExpanded;riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));riskToggle.textContent=riskExpanded?"Less":"Sizing details";};
+      const cagr=account?.cagrButton?.();
+      if(cagr){riskbox.dataset.hasCagr="true";riskLabel.after(cagr);}
       riskbox.append(riskToggle);section.append(riskbox);
       if(storageError)section.append(el("div",storageError,"sg-note sg-warning"));
       if(data.prelaunch)section.append(el("div","Pre-launch watchlist · first prospective signal from 14 Dec 2026 or later; no historical portfolio imported.","sg-note sg-warning"));

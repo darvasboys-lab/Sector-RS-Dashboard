@@ -119,6 +119,25 @@ class Portfolio(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ledger.close_account(self.db,{**data,**change},status)
 
+    def test_last_valuation_reconciles_and_is_immutable_after_new_trade(self):
+        self.open()
+        self.add("sell",D2,quantity=3,symbol="ABC",price=1300,fees=7)
+        data=dict(strategy="trinity-v2-rs40-ema30-075",verified=True,date=D2,
+                  prices={"ABC":dict(close=12.00,fresh=True)})
+        status=dict(state="CURRENT",target=D2,vault="VERIFIED")
+        snap=ledger.close_account(self.db,data,status)
+        mark=snap["lastValuation"]
+        self.assertEqual(mark["equity"],snap["marks"][-1]["equity"])
+        self.assertEqual(mark["equity"],mark["cash"]+7*1200)
+        self.assertEqual(mark["positions"][0]["markPrice"],1200)
+        self.assertEqual(mark["positions"][0]["quantity"],7)
+        self.assertEqual(mark["realized"]+mark["equity"]-mark["cash"]-mark["basis"],
+                         mark["equity"]-mark["netCapital"])
+        later=self.add("sell",D3,quantity=7,symbol="ABC",price=1400,fees=5)
+        self.assertEqual(later["lastValuation"],mark)
+        self.assertEqual(later["positions"],[])
+        self.assertEqual(len([r for r in later["transactions"] if "symbol" in r]),3)
+
     def test_returns(self):
         marks=[dict(date=D1,equity=11000),dict(date=D2,equity=14400),dict(date=D3,equity=13400)]
         p=ledger.performance(marks,D1,10000,[(D2,5000),(D3,-1000)])
