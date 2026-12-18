@@ -26,7 +26,86 @@
     const a=rows.at(-1),b=rows.at(-2);
     return a?{price:a[4],changePct:b?100*(a[4]/b[4]-1):null,date:a[0]}:null;
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid};return;}
+  // Home's 1D view remains price movement of today's basket. Historical views
+  // are the authenticated ledger's cash-flow-adjusted actual closing index.
+  const chartModes=["1D","3D","1W","1M","6M","VS"];
+  function nextChartMode(mode){return chartModes[(chartModes.indexOf(mode)+1)%chartModes.length];}
+  const isDay=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(Date.parse(d)).toISOString().slice(0,10)===d;
+  const closeTime=d=>Date.parse(d+"T15:30:00+05:30");
+  const startTime=d=>Date.parse(d+"T09:15:00+05:30");
+  function cutoffDate(day,months,days=0){
+    const t=new Date(day+"T00:00:00Z"),d=t.getUTCDate();
+    t.setUTCDate(1);t.setUTCMonth(t.getUTCMonth()-months);
+    t.setUTCDate(Math.min(d,new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate()));
+    t.setUTCDate(t.getUTCDate()-days);return t.toISOString().slice(0,10);
+  }
+  function midCloses(raw){
+    const s=raw?.indices?.midsmall400;
+    if(raw?.source!=="NSE Indices historical price index"||s?.name!=="NIFTY MIDSMALLCAP 400"||!Array.isArray(s.rows))return new Map();
+    return new Map(s.rows.filter(r=>Array.isArray(r)&&isDay(r[0])&&Number.isFinite(r[4])&&r[4]>0).map(r=>[r[0],r[4]]));
+  }
+  function accountHistory(a,raw,calendar,mode){
+    const unavailable=reason=>({mode,reason,portfolio:[],benchmark:[],value:null,benchmarkValue:null});
+    const curve=a?.performance?.curve;
+    if(!isDay(a?.inception)||!Array.isArray(curve)||!curve.length)return unavailable("Awaiting verified account closes");
+    if(curve.some((p,i)=>!isDay(p?.date)||p.date<a.inception||!Number.isFinite(p.index)||p.index<0||(i&&p.date<=curve[i-1].date)))return unavailable("Verified return history unavailable");
+    if(a.marks?.at(-1)?.date!==curve.at(-1).date)return unavailable("Verified return history unavailable");
+    const mid=midCloses(raw),dates=[...new Set([...(calendar||[]).filter(isDay),...mid.keys(),...curve.map(p=>p.date)])].sort();
+    const sessions=new Map(dates.map((d,i)=>[d,i]));
+    const end=curve.at(-1).date;
+    let start,baseline,points,compare=null,partial=false,inception=false,comparisonClipped=false;
+    if(mode==="VS"){
+      points=curve.filter(p=>mid.has(p.date));
+      if(!points.length)return unavailable("Awaiting matching MidSmall 400 closes");
+      // Initial capital is the start-of-first-purchase-day baseline. The
+      // corresponding benchmark baseline is the preceding verified close.
+      const prior=dates.filter(d=>d<a.inception).at(-1);
+      if(prior&&mid.has(prior)){
+        start=a.inception;baseline=100;compare=mid.get(prior);inception=true;
+      }else{
+        // Do not imply an inception comparison with a missing index baseline.
+        if(points.length<2||points[0].index<=0)return unavailable("Awaiting matching MidSmall 400 closes");
+        start=points[0].date;baseline=points[0].index;compare=mid.get(start);comparisonClipped=true;
+      }
+      comparisonClipped=comparisonClipped||points.at(-1).date!==end;
+    }else if(["3D","1W","1M","6M"].includes(mode)){
+      const upto=dates.filter(d=>d<=end);
+      const cutoff=mode==="3D"?upto.at(-4):cutoffDate(end,mode==="1M"?1:mode==="6M"?6:0,mode==="1W"?7:0);
+      const target=mode==="3D"?cutoff:upto.filter(d=>d<=cutoff).at(-1);
+      // If the lookback predates the verified account inception, use only
+      // its actual recorded return since the first purchase, never backfill.
+      if((cutoff&&cutoff<a.inception)||(target&&target<a.inception)||(!target&&mode==="3D"&&upto.length<4)){
+        start=a.inception;baseline=100;points=curve;partial=true;inception=true;
+      }else{
+        if(!target)return unavailable("Trading calendar history unavailable");
+        points=curve.filter(p=>p.date>=target);
+        if(!points.length||points[0].index<=0)return unavailable("Awaiting verified account closes");
+        start=points[0].date;baseline=points[0].index;partial=start!==target;
+      }
+    }else return unavailable("Select a historical period");
+    if(!inception&&points.length<2)return unavailable("Need two verified closes for this period");
+    const portfolio=[],benchmark=[];
+    const gap=(prev,day)=>{
+      if(!prev)return false;
+      const i=sessions.get(prev),j=sessions.get(day);
+      return Number.isInteger(i)&&Number.isInteger(j)&&j-i>1;
+    };
+    if(inception){
+      portfolio.push([startTime(start),0,start,false]);
+      if(compare!==null)benchmark.push([startTime(start),0,start,false]);
+    }
+    let prev=inception?start:null;
+    for(const p of points){
+      const v=100*(p.index/baseline-1),b=compare===null?null:100*(mid.get(p.date)/compare-1);
+      if(!Number.isFinite(v)||(compare!==null&&!Number.isFinite(b)))return unavailable("Verified return history unavailable");
+      const g=gap(prev,p.date);portfolio.push([closeTime(p.date),v,p.date,g]);
+      if(compare!==null)benchmark.push([closeTime(p.date),b,p.date,g]);
+      prev=p.date;
+    }
+    return {mode,start,end:points.at(-1).date,portfolio,benchmark,value:portfolio.at(-1)[1],
+      benchmarkValue:benchmark.at(-1)?.[1]??null,partial,inception,comparisonClipped};
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid,accountHistory,nextChartMode};return;}
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const keys=["SectorRS.trinityV2.actualPortfolio.v1","SectorRS.trinityV2.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
   if(window.trinityLedger?.enabled)keys.splice(0,2);
@@ -133,6 +212,77 @@
     const times=el("div",undefined,"sg-spark-times"),fmt=t=>new Date(t).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false});times.append(el("span",fmt(series[0][0])),el("span",fmt(series.at(-1)[0])));
     host.replaceChildren(svg,times);host.title="Actual matched minute bars · current basket composition · no interpolation across missing minutes";
   }
+  // No extra control or chart card: the existing sparkline is the native
+  // accessible button, and its period persists across quote/ledger redraws.
+  let chartMode="1D";
+  const shortDate=d=>d.slice(8,10)+"/"+d.slice(5,7);
+  function historicalSpark(host,h){
+    if(!h.portfolio.length){host.replaceChildren(el("span","History unavailable"));return;}
+    const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox","0 0 160 62");svg.setAttribute("aria-hidden","true");
+    const all=[...h.portfolio,...h.benchmark],lo=Math.min(0,...all.map(p=>p[1])),hi=Math.max(0,...all.map(p=>p[1]));
+    const start=h.portfolio[0][0],end=h.portfolio.at(-1)[0],span=Math.max(.01,hi-lo);
+    const xy=([t,v])=>[3+154*(t-start)/Math.max(end-start,1),4+54*(hi-v)/span];
+    const draw=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));svg.append(n);return n;};
+    const zero=xy([start,0])[1];draw("line",{x1:3,x2:157,y1:zero,y2:zero,stroke:"#92a69b","stroke-dasharray":"3 4"});
+    function plot(series,colour,fill){
+      const parts=[];for(const point of series){if(!parts.length||point[3])parts.push([]);parts.at(-1).push(point);}
+      for(const part of parts){
+        const points=part.map(xy),path=points.map((p,i)=>(i?"L":"M")+p.join(" ")).join(" ");
+        if(points.length>1){
+          if(fill)draw("path",{d:path+" L"+points.at(-1)[0]+" 62 L"+points[0][0]+" 62 Z",fill:colour,"fill-opacity":".10"});
+          draw("path",{d:path,fill:"none",stroke:colour,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"});
+        }else draw("circle",{cx:points[0][0],cy:points[0][1],r:1.8,fill:colour});
+      }
+      const last=xy(series.at(-1));draw("circle",{cx:last[0],cy:last[1],r:2.8,fill:colour});
+    }
+    if(h.benchmark.length)plot(h.benchmark,"#a47b25",false);
+    plot(h.portfolio,h.value>0?"#12834d":h.value<0?"#c43b47":"#64748b",!h.benchmark.length);
+    const times=el("div",undefined,"sg-spark-times");
+    times.append(el("span",shortDate(h.start)),el("span",shortDate(h.end)));
+    host.replaceChildren(svg,times);
+  }
+  function chartControl(host){
+    if(!host)return;
+    host.type="button";
+    host.dataset.mode=chartMode;
+    const next=nextChartMode(chartMode),label=chartMode==="VS"?"Compare":chartMode;
+    host.setAttribute("aria-label",label+" chart. Switch to "+(next==="VS"?"account versus Nifty MidSmallcap 400":next)+" return");
+    host.title=(host.title?host.title+" · ":"")+"Tap to switch: "+next;
+    // Preserve the original time/date line; the small centre label is the
+    // only new visual hint. If the quote chart is empty it is still tappable.
+    const tag=el("span",label+" ›","sg-chart-period");
+    const times=host.querySelector(".sg-spark-times");
+    if(times&&times.children.length===2)times.insertBefore(tag,times.lastElementChild);
+    else host.append(tag);
+    host.onclick=()=>{chartMode=nextChartMode(chartMode);render();};
+  }
+  function historyView(basket,host,label,value,note,relative){
+    const ledger=window.trinityLedger,account=ledger?.enabled&&!ledger.error?ledger.data:null;
+    const calendar=(window.RS_DATA?.daily_dates||[]).map(row=>row[0]);
+    const h=accountHistory(account,window.MARKET_INDEX_DATA,calendar,chartMode);
+    basket.dataset.complete=String(h.portfolio.length>0);
+    label.textContent=chartMode==="VS"?"ACCOUNT VS MIDSMALL":chartMode+(h.partial?" · PARTIAL":" · ACCOUNT RETURN");
+    value.textContent=pct(h.value);value.dataset.tone=tone(h.value);
+    host.title="Actual account return, including cash-flow adjustment · verified closing marks";
+    historicalSpark(host,h);
+    if(!h.portfolio.length){
+      note.textContent=h.reason;relative.replaceChildren(el("span","Actual account history"),el("strong","—"));
+    }else if(chartMode==="VS"){
+      const delta=h.value-h.benchmarkValue;
+      note.textContent=(h.inception?"Since first purchase":"From first matched close")+" · through "+h.end+(h.comparisonClipped?" · matched dates only":"");
+      const index=el("span","MidSmall 400 "+pct(h.benchmarkValue),"sg-history-benchmark");
+      const relativeValue=el("strong",(delta>0?"+":"")+delta.toFixed(2)+" pp");relativeValue.dataset.tone=tone(delta);
+      relativeValue.title="Actual account return minus MidSmall 400 return (percentage points)";
+      relative.replaceChildren(index,relativeValue);
+    }else{
+      note.textContent=h.partial?"Shorter recorded history — not a full "+chartMode+" return":"Verified account closing returns";
+      relative.replaceChildren(el("span",h.inception?"Since first purchase · verified closes":h.partial?"Available verified closes":"Actual account · verified closes"),
+        el("strong",shortDate(h.start)+"–"+shortDate(h.end)));
+    }
+    basket.title=h.portfolio.length?"Actual cash-flow-adjusted account return · "+h.start+" to "+h.end+" · verified closing marks only":"Actual returns unavailable until verified account history is recorded";
+    chartControl(host);
+  }
   function render(){
     const site=document.getElementById("tmSite");if(site)site.dataset.marketPulse=String(livePulse(opened,LOCAL&&enabled&&!lastError,marketReceived));marketBadge();
     const q=quote("INDEX:NIFTY50"),saved=trinityMarketHeader.savedNifty(window.MARKET_INDEX_DATA),shown=q||saved;
@@ -174,14 +324,19 @@
     if(basket&&math){
       const result=math.basketMark(rows,basket.dataset.mode==="held"),value=basket.querySelector(".sg-basket-value"),note=basket.querySelector(".sg-basket-note");
       const complete=basket.dataset.ready==="true"&&Number.isFinite(result.pct)&&(basket.dataset.mode==="held"||rows.length===3);
+      const host=basket.querySelector(".sg-basket-spark"),label=basket.querySelector(".sg-basket-label"),relative=basket.querySelector(".sg-basket-relative");
+      basket.dataset.chartMode=chartMode;
+      if(chartMode!=="1D"&&host&&label&&relative)historyView(basket,host,label,value,note,relative);
+      else{
       basket.dataset.complete=String(complete);
+      if(label)label.textContent=basket.dataset.mode==="held"?"BASKET TODAY":"RECOMMENDATIONS TODAY";
       value.textContent=complete?pct(result.pct):"—";
       value.dataset.tone=complete&&result.pct>0?"up":complete&&result.pct<0?"down":"flat";
       note.textContent=complete?(opened?"Live":"Last session")+" · "+(basket.dataset.mode==="held"?(result.weighted?"value-weighted":"indicative equal-weight"):"equal-weight")+" · "+time({quoteAt:result.t}):basket.dataset.ready!=="true"?"Waiting for verified portfolio / close":result.count+"/"+(basket.dataset.mode==="held"?rows.length:3)+" quotes available";
       basket.title="Current stocks' session price movement only; excludes cash, charges and realized P&L; not return since purchase.";
-      spark(basket.querySelector(".sg-basket-spark"),complete?basketSeries(rows,result.session,result.weighted):[],result.pct);
-      const relative=basket.querySelector(".sg-basket-relative");
+      if(host){host.title="";spark(host,complete?basketSeries(rows,result.session,result.weighted):[],result.pct);chartControl(host);}
       if(relative){const same=complete&&midSession===result.session&&Number.isFinite(midShown?.changePct)&&(!opened||!!mq)&&(!opened||Math.abs(Date.parse(mq.quoteAt)-result.t)<=180000);const diff=same?rounded(result.pct-midShown.changePct):null;const label=el("span",diff===null?"Vs MidSmall 400 · unavailable":diff>0?"Outperforming MidSmall 400":diff<0?"Underperforming MidSmall 400":"Matching MidSmall 400"),v=el("strong",diff===null?"—":(diff>0?"+":"")+diff.toFixed(2)+" % points");v.dataset.tone=tone(diff);relative.replaceChildren(label,v);}
+      }
     }
     const active=new Set(symbols());for(const s of emaStates.keys())if(!active.has(s))emaStates.delete(s);
     const requested=requestedSymbols(),visible=Object.fromEntries(requested.map(s=>[s,quote(s)]).filter(x=>x[1]));

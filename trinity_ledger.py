@@ -160,6 +160,7 @@ def replay(log):
     cash = basis = capital = realized = charges = initial = 0
     positions, refs, marks, sold, flows, register = {},set(),[],[],[],[]
     inception = funded = None
+    last_valuation = None
     ordered = sorted(active.items(),key=lambda x:(x[1][1]["date"],x[1][1]["type"]=="mark",x[1][0]))
     for key,(_,e) in ordered:
         kind,day = e["type"],e["date"]
@@ -172,6 +173,12 @@ def replay(log):
             require(positions.keys() <= e["prices"].keys(), "Correction requires missing closing prices")
             value = cash + sum(h["quantity"]*e["prices"][s] for s,h in positions.items())
             marks.append(dict(date=day,equity=integer(value,0)))
+            # Read-only reconciliation for the last verified close. Copy positions
+            # before subsequent executions mutate them. No new ledger event.
+            last_valuation = dict(date=day,equity=value,cash=cash,basis=basis,
+                                  realized=realized,charges=charges,netCapital=capital,
+                                  positions=[dict(h,markPrice=e["prices"][symbol])
+                                             for symbol,h in positions.items()])
             continue
         ref = e["reference"].upper()
         require(ref not in refs, "Duplicate execution or cash reference")
@@ -231,7 +238,8 @@ def replay(log):
     state = dict(version=1,slots=slots+[None]*(3-len(slots)),sold=sold,riskBase=dict(offset=0,streak=0,trigger=None))
     return dict(revision=len(log),cash=cash,basis=basis,netCapital=capital,realized=realized,
                 charges=charges,funded=funded,inception=inception,positions=slots,marks=marks,
-                performance=perf,transactions=register,strategy=state,audit=log)
+                performance=perf,transactions=register,strategy=state,audit=log,
+                lastValuation=last_valuation)
 
 
 class Ledger:

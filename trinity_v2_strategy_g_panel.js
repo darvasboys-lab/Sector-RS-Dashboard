@@ -559,7 +559,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
       basket.dataset.mode=count?"held":"candidate";
       basket.dataset.ready=String(!storageError&&usable);
       basket.append(el("small",count?"BASKET TODAY":"RECOMMENDATIONS TODAY","sg-meta sg-basket-label"),el("strong","—","sg-basket-value"),el("small","Waiting for quotes","sg-basket-note sg-meta"));
-      basket.append(el("small","("+(!usable||!risk.known?"Exposure pending":risk.remaining>0?"Half Exposure":"Normal Exposure")+")","sg-compact-exposure"),el("div",undefined,"sg-basket-spark"),el("div",undefined,"sg-basket-relative"));
+      basket.append(el("small","("+(!usable||!risk.known?"Exposure pending":risk.remaining>0?"Half Exposure":"Normal Exposure")+")","sg-compact-exposure"),el("button",undefined,"sg-basket-spark"),el("div",undefined,"sg-basket-relative"));
       head.append(basket);
       section.append(head);
       if(privateImportStatus)section.append(el("div",privateImportStatus,"sg-meta"));
@@ -593,6 +593,8 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
       const riskToggle=el("button",riskExpanded?"Less":"Sizing details","sg-risk-toggle");riskToggle.type="button";
       riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));
       riskToggle.onclick=()=>{riskExpanded=!riskExpanded;riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));riskToggle.textContent=riskExpanded?"Less":"Sizing details";};
+      const cagr=account?.cagrButton?.();
+      if(cagr){riskbox.dataset.hasCagr="true";riskLabel.after(cagr);}
       riskbox.append(riskToggle);section.append(riskbox);
       if(storageError)section.append(el("div",storageError,"sg-note sg-warning"));
       if(data.prelaunch)section.append(el("div","Pre-launch watchlist · first prospective signal from 14 Dec 2026 or later; no historical portfolio imported.","sg-note sg-warning"));

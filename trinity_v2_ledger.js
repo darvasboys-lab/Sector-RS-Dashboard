@@ -20,10 +20,51 @@
     if(!Number.isSafeInteger(value+account.cash))return null;
     return {value,equity:account.cash+value,unrealized:value-account.basis};
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={paise,valuation};return;}
+  // Same start-of-day flow convention as trinity_ledger.performance. The
+  // official 90-day performance gate is unchanged; the compact estimate is
+  // explicitly provisional before one year. Never average stock returns.
+  const istDay=now=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Kolkata"}).format(new Date(now));
+  function cagrSnapshot(a,live,now=Date.now()){
+    if(!a?.inception||!Array.isArray(a.transactions)||!Array.isArray(a.marks))return null;
+    const last=a.marks.at(-1),day=istDay(now);
+    const flows=a.transactions.filter(r=>["capital","deposit","withdraw"].includes(r.type));
+    const flow=r=>r.type==="withdraw"?-r.amount:r.amount;
+    let mark=a.lastValuation?.date===last?.date?a.lastValuation:null;
+    let asOf=last?.date||null,since=a.performance?.since??null,source="Verified close",quoteTime=null;
+    const v=live?.enabled&&live.marketOpen&&!live.error&&(!last||day>last.date)&&
+      a.transactions.every(r=>r.date<=day)?valuation(a,live,now):null;
+    if(v){
+      const prev=last?.date||a.inception;
+      const initial=flows.filter(r=>r.date<=a.inception).reduce((sum,r)=>sum+flow(r),0);
+      const later=flows.filter(r=>r.date>prev&&r.date<=day);
+      const base=(last?.equity??initial)+later.reduce((sum,r)=>sum+flow(r),0);
+      const index=last?(Number.isFinite(since)?1+since/100:null):1;
+      // A missing cash-flow close invalidates chaining; do not guess a return.
+      since=Number.isFinite(index)&&index>=0&&base>0&&later.every(r=>r.date===day)?
+        (index*v.equity/base-1)*100:null;
+      asOf=day;source="Live CMP";
+      quoteTime=a.positions.length?Math.min(...a.positions.map(h=>Date.parse(live.quotes[h.symbol].quoteAt))):null;
+      mark={date:day,equity:v.equity,cash:a.cash,basis:a.basis,realized:a.realized,
+        charges:a.charges,netCapital:a.netCapital,positions:a.positions.map(h=>({...h,markPrice:Math.round(live.quotes[h.symbol].price*100)}))};
+    }
+    const days=asOf?(Date.parse(asOf)-Date.parse(a.inception))/86400000:null;
+    const power=Number.isFinite(since)&&since>=-100&&days>0?
+      Math.expm1(Math.log1p(since/100)*365.2425/days)*100:null;
+    const cagr=source==="Verified close"&&days>=90&&Number.isFinite(a.performance?.cagr)?
+      a.performance.cagr:Number.isFinite(power)?power:null;
+    return {asOf,source,quoteTime,days,since,cagr,provisional:days!==null&&days<365,mark,
+      pending:a.transactions.some(r=>!asOf||r.date>asOf)};
+  }
+  function cagrLabel(s){
+    if(!Number.isFinite(s?.cagr))return "CAGR —";
+    const n=s.cagr,sign=n>0?"+":"";
+    const value=Math.abs(n)>=10000?new Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits:1}).format(n):n.toFixed(1);
+    return "CAGR"+(s.provisional?"*":"")+" "+sign+value+"%";
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={paise,valuation,cagrSnapshot,cagrLabel};return;}
   const two=document.querySelector('meta[name="trinity-account"]')?.content==="server-v2-auth";
   const enabled=two||!!document.querySelector('meta[name="trinity-account"][content="server-v2"]');
-  const account=window.trinityLedger={enabled,data:null,error:"",view,trade,monitor};
+  const account=window.trinityLedger={enabled,data:null,error:"",view,trade,monitor,cagrButton};
   if(!enabled)return;
   if(two)account.preferenceKey=key=>{
     if(!session||closed)throw Error("Sign in first");
@@ -274,7 +315,134 @@
     }
     refreshValues();
   }
+  // Private, read-only drill-down; never included in public feed or local storage.
+  let cagrDialog=null;
+  const node=(tag,value,cls)=>{
+    const n=document.createElement(tag);
+    if(value!==undefined)n.textContent=value;
+    if(cls)n.className=cls;
+    return n;
+  };
+  const moneyPaise=x=>Number.isFinite(x)?(x/100).toLocaleString("en-IN",{style:"currency",currency:"INR"}):"—";
+  const pct=x=>Number.isFinite(x)?(x>0?"+":"")+x.toFixed(2)+"%":"—";
+  const tone=x=>x>0?"up":x<0?"down":"flat";
+  function cagrButton(){
+    const b=node("button",undefined,"sg-personal-cagr");b.type="button";
+    b.setAttribute("aria-haspopup","dialog");
+    setCagrButton(b);
+    b.onclick=()=>openCagr();
+    return b;
+  }
+  function setCagrButton(b){
+    const s=account.error?null:cagrSnapshot(account.data,live);
+    b.textContent=cagrLabel(s);b.dataset.tone=tone(s?.cagr);
+    b.setAttribute("aria-label","Personal "+b.textContent+(s?.asOf?" · "+s.source+" "+s.asOf:"")+" · view trade history");
+    b.title="Personal CAGR · tap for all confirmed trades";
+  }
+  function openCagr(){
+    if(closed)return;
+    if(!cagrDialog){
+      cagrDialog=node("dialog",undefined,"tm-personal-cagr-dialog");
+      cagrDialog.setAttribute("aria-label","Personal CAGR and trades");
+      const head=node("header"),close=node("button","Done");
+      close.type="button";close.className="tm-cagr-close";close.onclick=()=>cagrDialog.close();
+      head.append(node("h2","Personal CAGR"),close);
+      cagrDialog.append(head,node("div",undefined,"tm-cagr-scroll"));
+      cagrDialog.addEventListener("click",e=>{if(e.target===cagrDialog)cagrDialog.close();});
+      cagrDialog.addEventListener("close",()=>{cagrDialog.querySelector(".tm-cagr-scroll").replaceChildren();});
+      document.body.append(cagrDialog);
+    }
+    renderCagr();
+    if(!cagrDialog.open)cagrDialog.showModal();
+  }
+  function renderCagr(){
+    if(!cagrDialog)return;
+    const body=cagrDialog.querySelector(".tm-cagr-scroll"),a=account.error?null:account.data;
+    const scroll=body.scrollTop;body.replaceChildren();
+    if(!a){body.append(node("p",account.error||"Loading private portfolio…"));return;}
+    const s=cagrSnapshot(a,live),m=s?.mark;
+    const line=(parent,label,value,colour=null)=>{
+      const row=node("div",undefined,"tm-cagr-line"),v=node("strong",value);
+      if(colour)v.dataset.tone=colour;
+      row.append(node("span",label),v);parent.append(row);
+    };
+    const metric=node("section",undefined,"tm-cagr-metric");
+    const value=node("strong",pct(s?.cagr));value.dataset.tone=tone(s?.cagr);
+    metric.append(value,node("small",s?.asOf?s.source+" · "+s.asOf:"Awaiting first complete valuation"));
+    body.append(metric);
+    line(body,"Actual return since first purchase",pct(s?.since),tone(s?.since));
+    line(body,"First confirmed purchase",a.inception||"—");
+    if(s?.days!==null&&s?.days!==undefined)line(body,"Elapsed days",String(s.days));
+    if(m){
+      line(body,"Account equity",moneyPaise(m.equity));
+      line(body,"Net capital",moneyPaise(m.netCapital));
+      line(body,"Cash",moneyPaise(m.cash));
+      line(body,"Realised P&L",moneyPaise(m.realized),tone(m.realized));
+      const unrealized=m.equity-m.cash-m.basis;
+      line(body,"Unrealised P&L",moneyPaise(unrealized),tone(unrealized));
+      line(body,"Charges already paid",moneyPaise(m.charges));
+      line(body,"Total net P&L",moneyPaise(m.realized+unrealized),tone(m.realized+unrealized));
+    }
+    const note=!a.inception?"No confirmed purchases yet.":!s?.asOf?"Awaiting a complete verified close or fresh quotes for every open holding.":
+      !Number.isFinite(s.since)?"Return withheld: a cash flow lacks a matching valuation.":s.days===0?"CAGR needs at least one elapsed day.":s.provisional?
+      "* Provisional annualisation before one year; short periods can produce extreme values.":"Annualised time-weighted account return.";
+    body.append(node("p",note+" Cash flows are excluded from return; execution fees are included in net P&L.","tm-cagr-note"));
+    if(s?.pending)body.append(node("p","Newer entries are listed below but are not yet included in this valuation.","tm-cagr-note"));
+    if(s?.source==="Live CMP"){
+      const stamp=Number.isFinite(s.quoteTime)?new Date(s.quoteTime).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" IST · ":"";
+      body.append(node("p",stamp+"Indicative live valuation; not a verified closing mark.","tm-cagr-note"));
+    }
+    body.append(node("h3",s?.asOf?"Open positions at valuation":"Current open positions"));
+    const holdings=m?.positions||(!s?.asOf?a.positions:[]);
+    if(!holdings.length)body.append(node("p",m||!s?.asOf?"No open positions.":"Position breakdown unavailable for this mark.","tm-cagr-note"));
+    for(const h of holdings){
+      const item=node("div",undefined,"tm-cagr-trade");
+      item.append(node("strong",h.symbol),node("small",h.bought+" · "+h.quantity+" shares · OPEN"));
+      line(item,"Avg cost incl. fees",moneyPaise(h.basis/h.quantity));
+      if(Number.isFinite(h.markPrice)){
+        line(item,"Marked price",moneyPaise(h.markPrice));
+        const pnl=h.quantity*h.markPrice-h.basis;
+        line(item,"Unrealised P&L",moneyPaise(pnl),tone(pnl));
+      }
+      body.append(item);
+    }
+    // Show completed position cycles separately while keeping every actual
+    // execution below (including partial exits, re-entries and older buys).
+    if(s?.pending&&a.positions.length){
+      body.append(node("h3","Currently held · latest register"));
+      for(const h of a.positions)line(body,h.symbol,h.quantity+" shares");
+    }
+    const closedTrades=a.strategy?.sold||[];
+    body.append(node("h3","Closed positions ("+closedTrades.length+")"));
+    if(!closedTrades.length)body.append(node("p","No closed positions.","tm-cagr-note"));
+    for(const h of closedTrades.slice().reverse()){
+      const item=node("div",undefined,"tm-cagr-trade");
+      item.append(node("strong",h.symbol+" · CLOSED"),node("small",h.bought+" → "+h.date+(!s?.asOf||h.date>s.asOf?" · Not yet valued":"")));
+      line(item,"Net realised P&L",moneyPaise(h.netPnl*100),tone(h.netPnl));
+      body.append(item);
+    }
+    const rows=a.transactions.filter(r=>r.symbol).slice().reverse();
+    body.append(node("h3","All confirmed trades ("+rows.length+")"));
+    if(!rows.length)body.append(node("p","No confirmed trades.","tm-cagr-note"));
+    for(const r of rows){
+      const item=node("div",undefined,"tm-cagr-trade");
+      const side=r.type==="sell"?"SELL":"BUY";
+      item.append(node("strong",r.symbol+" · "+side),node("small",r.date+" · "+r.quantity+" shares"+(!s?.asOf||r.date>s.asOf?" · Not yet valued":"")));
+      line(item,"Execution",moneyPaise(r.price));
+      line(item,"Charges",moneyPaise(r.fees));
+      if(r.type==="sell")line(item,"Realised P&L",moneyPaise(r.realized),tone(r.realized));
+      body.append(item);
+    }
+    body.scrollTop=scroll;
+  }
+  window.addEventListener("ledgerChanged",refreshCagr);
+  window.addEventListener("hashchange",()=>{if(cagrDialog?.open)cagrDialog.close();});
+  function refreshCagr(){
+    document.querySelectorAll(".sg-personal-cagr").forEach(setCagrButton);
+    if(cagrDialog?.open)renderCagr();
+  }
   function refreshValues(){
+    refreshCagr();
     const v=account.data&&valuation(account.data,live);
     document.querySelectorAll("#uni [data-valuation]").forEach(n=>{
       const x=v?.[n.dataset.valuation];

@@ -21,6 +21,7 @@ def test(browser,web,width,require_rs50=False):
     errors=[]
     ctx=browser.new_context(viewport={"width":width,"height":844},service_workers="block",locale="en-IN",has_touch=width<=900)
     logged_in=False
+    ledger_fixture=EMPTY
     ctx.add_init_script("""(() => {
       window.tmInitialFlash=[];
       const check=()=>{
@@ -59,7 +60,7 @@ def test(browser,web,width,require_rs50=False):
             return r.fulfill(content_type="text/html",body="<title>Executor fixture</title><p>Executor fixture</p>")
         name=url.path[1:] or "rs_leadership.html"
         if name=="api/trinity-v2/ledger":
-            return r.fulfill(json=EMPTY)
+            return r.fulfill(json=ledger_fixture)
         if name=="api/free-quotes":
             return r.fulfill(json={"marketOpen":False,"quotes":{}})
         path=(web/name).resolve()
@@ -173,6 +174,85 @@ def test(browser,web,width,require_rs50=False):
         assets=page.evaluate("""() => [...document.querySelectorAll('script[src],link[href]')].map(x=>x.getAttribute('src')||x.getAttribute('href'))""")
         assert any(re.fullmatch(r"/_ui/[a-f0-9]{64}/trinity_navigation.js",x) for x in assets)
         assert not any(x.startswith("/_ui/") and (x.endswith("_data.js") or x.endswith("dashboard_update_status.js")) for x in assets)
+    # Test the compact private CAGR with synthetic actual buys, a closed
+    # position and a still-open one. Never load the real user's portfolio.
+    held=dict(symbol="TESTA",sector="Synthetic TESTA",bought="2026-12-11",
+              signalDate="2026-12-10",quantity=2,basis=20000,partialPnl=0)
+    ledger_fixture=dict(EMPTY,revision=5,funded="2026-12-11",inception="2026-12-11",
+        cash=81500,basis=20000,netCapital=100000,realized=1500,charges=0,
+        positions=[held],marks=[dict(date="2026-12-11",equity=101000),dict(date="2026-12-14",equity=102500)],
+        performance=dict(since=2.5,cagr=None,curve=[dict(date="2026-12-11",equity=101000,index=101),
+                                                   dict(date="2026-12-14",equity=102500,index=102.5)]),
+        lastValuation=dict(date="2026-12-14",equity=102500,cash=81500,basis=20000,
+                           netCapital=100000,realized=1500,charges=0,
+                           positions=[dict(held,markPrice=10500)]),
+        strategy=dict(version=1,slots=[held,None,None],sold=[dict(symbol="TESTB",bought="2026-12-11",date="2026-12-14",netPnl=15)],
+                      riskBase=dict(offset=0,streak=0,trigger=None)),
+        transactions=[
+            dict(type="capital",date="2026-12-11",amount=100000),
+            dict(type="buy",date="2026-12-11",symbol="TESTA",quantity=2,price=10000,fees=0),
+            dict(type="buy",date="2026-12-11",symbol="TESTB",quantity=1,price=5000,fees=0),
+            dict(type="sell",date="2026-12-14",symbol="TESTB",quantity=1,price=6500,fees=0,realized=1500)])
+    page.goto(HOST+"/#home",wait_until="domcontentloaded")
+    # A same-document hash change does not necessarily fetch the private ledger.
+    page.reload(wait_until="load")
+    page.wait_for_function("window.trinityLedger?.data?.revision===5")
+    page.wait_for_function("document.querySelector('.sg-personal-cagr')?.textContent.includes('CAGR*')")
+    cagr=page.locator(".sg-personal-cagr")
+    assert cagr.is_visible()
+    if width<=900:
+        layout=page.evaluate("""() => {
+          const row=document.querySelector('.sg-risk'), a=row.querySelector('strong'), b=row.querySelector('.sg-personal-cagr'), c=row.querySelector('.sg-risk-toggle');
+          const [r,x,y,z]=[row,a,b,c].map(n=>n.getBoundingClientRect());
+          return {normal:row.dataset.tone==='normal',ordered:x.right<=y.left+1&&y.right<=z.left+1,
+            sameRow:Math.abs((x.top+x.bottom)-(y.top+y.bottom))<=2&&Math.abs((y.top+y.bottom)-(z.top+z.bottom))<=2,
+            fits:r.right<=innerWidth&&r.left>=0&&z.right<=r.right&&x.height<=25,
+            noOverflow:document.documentElement.scrollWidth<=innerWidth&&b.scrollWidth<=b.clientWidth+1};
+        }""")
+        assert all(layout.values()), (width,layout)
+    cagr.click()
+    modal=page.get_by_role("dialog",name="Personal CAGR and trades")
+    assert modal.is_visible()
+    assert modal.get_by_text("All confirmed trades (3)",exact=True).is_visible()
+    assert modal.get_by_text("TESTA",exact=True).is_visible()
+    assert modal.get_by_text("TESTB · CLOSED",exact=True).is_visible()
+    assert modal.get_by_text("TESTB · SELL",exact=True).is_visible()
+    assert modal.get_by_text("TESTB · BUY",exact=True).is_visible()
+    assert modal.get_by_text("Verified close · 2026-12-14",exact=True).is_visible()
+    assert modal.get_by_text("Total net P&L",exact=True).is_visible()
+    modal.get_by_role("button",name="Done").click()
+    assert modal.is_hidden()
+    if width<=900:
+        # Exercise the same chart button without altering any real account data.
+        page.evaluate("""() => {
+          window.MARKET_INDEX_DATA={source:"NSE Indices historical price index",indices:{
+            midsmall400:{name:"NIFTY MIDSMALLCAP 400",rows:[
+              ["2026-12-10",100,100,100,100],["2026-12-11",101,101,101,101],
+              ["2026-12-14",102,102,102,102]]}}};
+          window.RS_DATA.daily_dates=window.RS_DATA.daily_dates.filter(r=>![0,6].includes(new Date(r[0]+"T00:00:00Z").getUTCDay()));
+          window.trinityLiveQuotes.render();
+        }""")
+        chart=page.locator("button.sg-basket-spark")
+        basket=page.locator(".sg-basket")
+        assert chart.is_visible() and chart.get_attribute("data-mode")=="1D"
+        for mode in ("3D","1W","1M","6M","VS","1D"):
+            chart.click()
+            assert chart.get_attribute("data-mode")==mode, (width,mode)
+            page.evaluate("window.trinityLiveQuotes.render()")
+            assert chart.get_attribute("data-mode")==mode, (width,mode)
+            if mode in ("1W","1M","6M"):
+                assert "PARTIAL" in basket.locator(".sg-basket-label").inner_text()
+                assert basket.locator(".sg-basket-value").inner_text()=="+2.50%"
+                assert "not a full" in basket.locator(".sg-basket-note").inner_text()
+            elif mode=="VS":
+                assert basket.locator(".sg-basket-value").inner_text()=="+2.50%"
+                assert "MidSmall 400 +2.00%" in basket.locator(".sg-basket-relative").inner_text()
+                assert "+0.50 pp" in basket.locator(".sg-basket-relative").inner_text()
+                assert chart.locator("svg path[stroke='#a47b25']").count()>0
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,mode)
+        page.locator(".sg-risk-toggle").click()
+        assert page.locator(".sg-risk").get_attribute("data-expanded")=="true"
+        page.locator(".sg-risk-toggle").click()
     page.get_by_role("button",name="Executor",exact=True).click()
     page.wait_for_url(HOST+"/executor/")
     assert page.title()=="Executor fixture"
