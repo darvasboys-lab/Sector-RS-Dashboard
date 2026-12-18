@@ -559,7 +559,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
       basket.dataset.mode=count?"held":"candidate";
       basket.dataset.ready=String(!storageError&&usable);
       basket.append(el("small",count?"BASKET TODAY":"RECOMMENDATIONS TODAY","sg-meta sg-basket-label"),el("strong","—","sg-basket-value"),el("small","Waiting for quotes","sg-basket-note sg-meta"));
-      basket.append(el("small","("+(!usable||!risk.known?"Exposure pending":risk.remaining>0?"Half Exposure":"Normal Exposure")+")","sg-compact-exposure"),el("div",undefined,"sg-basket-spark"),el("div",undefined,"sg-basket-relative"));
+      basket.append(el("small","("+(!usable||!risk.known?"Exposure pending":risk.remaining>0?"Half Exposure":"Normal Exposure")+")","sg-compact-exposure"),el("button",undefined,"sg-basket-spark"),el("div",undefined,"sg-basket-relative"));
       head.append(basket);
       section.append(head);
       if(privateImportStatus)section.append(el("div",privateImportStatus,"sg-meta"));

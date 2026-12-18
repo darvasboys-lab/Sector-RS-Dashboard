@@ -180,8 +180,9 @@ def test(browser,web,width,require_rs50=False):
               signalDate="2026-12-10",quantity=2,basis=20000,partialPnl=0)
     ledger_fixture=dict(EMPTY,revision=5,funded="2026-12-11",inception="2026-12-11",
         cash=81500,basis=20000,netCapital=100000,realized=1500,charges=0,
-        positions=[held],marks=[dict(date="2026-12-14",equity=102500)],
-        performance=dict(since=2.5,cagr=None,curve=[]),
+        positions=[held],marks=[dict(date="2026-12-11",equity=101000),dict(date="2026-12-14",equity=102500)],
+        performance=dict(since=2.5,cagr=None,curve=[dict(date="2026-12-11",equity=101000,index=101),
+                                                   dict(date="2026-12-14",equity=102500,index=102.5)]),
         lastValuation=dict(date="2026-12-14",equity=102500,cash=81500,basis=20000,
                            netCapital=100000,realized=1500,charges=0,
                            positions=[dict(held,markPrice=10500)]),
@@ -222,6 +223,33 @@ def test(browser,web,width,require_rs50=False):
     modal.get_by_role("button",name="Done").click()
     assert modal.is_hidden()
     if width<=900:
+        # Exercise the same chart button without altering any real account data.
+        page.evaluate("""() => {
+          window.MARKET_INDEX_DATA={source:"NSE Indices historical price index",indices:{
+            midsmall400:{name:"NIFTY MIDSMALLCAP 400",rows:[
+              ["2026-12-10",100,100,100,100],["2026-12-11",101,101,101,101],
+              ["2026-12-14",102,102,102,102]]}}};
+          window.RS_DATA.daily_dates=window.RS_DATA.daily_dates.filter(r=>![0,6].includes(new Date(r[0]+"T00:00:00Z").getUTCDay()));
+          window.trinityLiveQuotes.render();
+        }""")
+        chart=page.locator("button.sg-basket-spark")
+        basket=page.locator(".sg-basket")
+        assert chart.is_visible() and chart.get_attribute("data-mode")=="1D"
+        for mode in ("3D","1W","1M","6M","VS","1D"):
+            chart.click()
+            assert chart.get_attribute("data-mode")==mode, (width,mode)
+            page.evaluate("window.trinityLiveQuotes.render()")
+            assert chart.get_attribute("data-mode")==mode, (width,mode)
+            if mode in ("1W","1M","6M"):
+                assert "PARTIAL" in basket.locator(".sg-basket-label").inner_text()
+                assert basket.locator(".sg-basket-value").inner_text()=="+2.50%"
+                assert "not a full" in basket.locator(".sg-basket-note").inner_text()
+            elif mode=="VS":
+                assert basket.locator(".sg-basket-value").inner_text()=="+2.50%"
+                assert "MidSmall 400 +2.00%" in basket.locator(".sg-basket-relative").inner_text()
+                assert "+0.50 pp" in basket.locator(".sg-basket-relative").inner_text()
+                assert chart.locator("svg path[stroke='#a47b25']").count()>0
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,mode)
         page.locator(".sg-risk-toggle").click()
         assert page.locator(".sg-risk").get_attribute("data-expanded")=="true"
         page.locator(".sg-risk-toggle").click()

@@ -69,3 +69,23 @@ body[data-trinity-v2=true] .tm-personal-cagr-dialog{
 @media(max-width:900px){
   body[data-trinity-v2=true] .tm-personal-cagr-dialog{margin:auto auto 12px;max-height:85dvh}
 }
+
+/* Tap the existing Home sparkline to cycle through actual account returns. */
+body[data-trinity-v2=true] #strategyGPanel button.sg-basket-spark{
+  appearance:none;box-sizing:border-box;width:100%;min-width:0;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  padding:0!important;margin:0;min-height:0;line-height:1.2;text-align:center;
+  font-family:inherit;cursor:pointer;touch-action:manipulation;
+}
+body[data-trinity-v2=true] #strategyGPanel button.sg-basket-spark:focus-visible{
+  outline:2px solid #a57b27;outline-offset:2px;border-radius:8px;
+}
+body[data-trinity-v2=true] #strategyGPanel .sg-chart-period{
+  display:inline-block;color:#765016;font-weight:750;white-space:nowrap;font-size:9px;
+}
+body[data-trinity-v2=true] #strategyGPanel .sg-spark-times{align-items:center;gap:3px}
+body[data-trinity-v2=true] #strategyGPanel .sg-history-benchmark{color:#866219;font-weight:650}
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket[data-chart-mode=VS] .sg-basket-note,
+body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-basket[data-chart-mode]:not([data-chart-mode="1D"]) .sg-basket-note{
+  display:block;white-space:normal;font-size:10px;line-height:1.2
+}
