@@ -192,6 +192,18 @@
     card.querySelector(".tm-index-value").textContent=shown?money(shown.price):"—";
     const change=card.querySelector(".tm-index-change");change.textContent=pct(shown?.changePct);change.dataset.tone=tone(shown?.changePct);
     card.querySelector(".tm-index-date").textContent=shown?(q?(opened?"Live · ":"Last · ")+new Date(q.quoteAt).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false}):"Close · "+session.slice(5)):session?"Stale · "+session.slice(5):"Quote unavailable";
+    let chart=card.querySelector(".tm-index-spark");
+    if(!chart){chart=el("div",undefined,"tm-index-spark");chart.style.cssText="position:absolute;right:9px;bottom:12px;width:46%;pointer-events:none;overflow:hidden";card.style.position="relative";card.append(chart);}
+    const prior=q&&Number.isFinite(q.changePct)&&q.changePct>-100?q.price/(1+q.changePct/100):null;
+    const series=current&&prior>0?basketSeries([{mark:{prior},bars:q.minuteBars}],session,false):[];
+    chart.hidden=series.length<2;
+    if(!chart.hidden){
+      spark(chart,series,q.changePct);
+      chart.querySelector("svg").style.cssText="display:block;width:100%;height:38px;mask-image:linear-gradient(to right,transparent,#000 28%)";
+      chart.querySelector("svg").setAttribute("aria-label","Index intraday return versus previous close");
+      chart.querySelector(".sg-spark-times").style.cssText="display:flex;justify-content:space-between;font-size:8px;line-height:10px;color:#64748b";
+      chart.title="Actual index minute bars versus previous close";
+    }else chart.replaceChildren();
     card.title=shown?(q?source(q)+" · "+time(q):"Verified NSE close "+session):"Latest session quote unavailable";
   }
   function marketBadge(){

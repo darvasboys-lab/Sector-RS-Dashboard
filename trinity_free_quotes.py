@@ -87,6 +87,7 @@ def yahoo_mid(now,opened):
         p=dated(daily,expected)
         prev=dated(daily,prior_day) or mid_cached_close(prior_day)
         t=None
+        bars=None
         if not opened and p and (expected!=now.date().isoformat() or now.time()>=clocktime(15,30)):
             t=datetime.fromisoformat(expected+"T15:30:00+05:30")
             if expected!=now.date().isoformat() or now.time()>=clocktime(16,15):mid_store_close(expected,p)
@@ -118,6 +119,8 @@ def yahoo_mid(now,opened):
         if not prev:
             prev=dated(history(period="1mo",interval="1d"),prior_day)
         q={"price":p,"changePct":100*(p/prev-1) if prev else None,"quoteAt":t.isoformat(),"receivedAt":now.isoformat(),"source":"Yahoo Finance"}
+        if bars is None:bars=history(period="5d",interval="1m",prepost=False)
+        if bars is not None:q["minuteBars"]=minute_bars(bars,t.date())
         return {MID:q} if usable(q,now,opened) else {}
     except Exception:
         return {}
@@ -159,7 +162,15 @@ def nse_mid(now,opened):
         r=requests.get("https://www.nseindia.com/api/allIndices",timeout=(3,4),allow_redirects=False,headers={"Accept":"application/json","User-Agent":"Mozilla/5.0"})
         r.raise_for_status()
         q=nse_mid_parse(r.json(),now,opened)
-        if q and q["quoteAt"][:10]==expected_mid_session(now):return {MID:q}
+        if q and q["quoteAt"][:10]==expected_mid_session(now):
+            try:
+                import yfinance as yf
+                ticker=yf.Ticker("NIFTYMIDSML400.NS")
+                bars=ticker.history(period="5d",interval="1m",auto_adjust=False,prepost=False,timeout=8,raise_errors=True)["Close"].dropna()
+                if ticker.get_history_metadata().get("symbol")=="NIFTYMIDSML400.NS":
+                    q["minuteBars"]=minute_bars(bars,stamp(q["quoteAt"]).date())
+            except Exception:pass
+            return {MID:q}
     except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
         pass
     y=yahoo_mid(now,opened)
