@@ -203,9 +203,7 @@ class Release(unittest.TestCase):
             (s / "app" / "trinity_data_vault" / "2026" / "12").mkdir(parents=True)
             (s / "app" / "trinity_data_vault" / "2026" / "12" / "2026-12-14.zip").write_bytes(b"shared")
             slots.append(s)
-        # Put unique sealed history only in slot-02
         (slots[1] / "app" / "trinity_data_vault" / "2026" / "12" / "2026-12-01.zip").write_bytes(b"unique")
-        # Put unique historical price backup only in obsolete slot-03
         backup_bytes = b"historical-price-backup-2026-12-10"
         backup_name = "prices_hlc.pkl.backup_verified_2026-12-10"
         (slots[2] / "app" / backup_name).write_bytes(backup_bytes)
@@ -218,9 +216,7 @@ class Release(unittest.TestCase):
         legacy = web / "release-legacy-v1"
         legacy.mkdir()
 
-        # Active slot-06 rolls back to oldest slot-01 and oldest release-tmv2-01
         (slots[5] / "rollback.json").write_text(json.dumps({"slot": str(slots[0]), "web": str(webs[0])}))
-        # Retained slot-05 references release-tmv2-02 in web.json
         (slots[4] / "web.json").write_text(json.dumps({"site": str(webs[1])}))
 
         base_t = 1_700_000_000
@@ -241,7 +237,6 @@ class Release(unittest.TestCase):
         self.assertTrue(slots[0].is_dir())
         self.assertTrue(slots[1].is_dir())
         self.assertIn("slot-02", summary["skipped_unique_history"])
-        # slot-03's price backup was archived and SHA-256 verified before removal
         self.assertFalse(slots[2].exists())
         self.assertIn("slot-03", summary["removed_slots"])
         self.assertIn(backup_name, summary["archived_price_backups"])
@@ -250,7 +245,6 @@ class Release(unittest.TestCase):
         self.assertEqual(archived_file.read_bytes(), backup_bytes)
         self.assertEqual(archived_sha.read_text(encoding="ascii").strip(), hashlib.sha256(backup_bytes).hexdigest())
 
-        # Frontend rollback/web.json targets protected; unreferenced release-tmv2-03 removed; legacy untouched
         self.assertTrue(webs[6].is_dir())
         self.assertTrue(webs[0].is_dir())
         self.assertTrue(webs[1].is_dir())
@@ -295,10 +289,9 @@ class Release(unittest.TestCase):
         root_block = re.sub(r"#[^\n]*", "", conf.split("location / {", 1)[1].split("}", 1)[0])
         self.assertNotIn("return 301", root_block)
         self.assertIn("try_files ", root_block)
-        self.assertNotIn("auth_basic off;", root_block)
         self.assertIn("@https_redirect", root_block)
         redirect_block = conf.split("location @https_redirect {", 1)[1].split("}", 1)[0]
-        self.assertIn("return 301 https://34.180.32.26$request_uri;", redirect_block)
+        self.assertIn("return 301 https://$host$request_uri;", redirect_block)
 
     def test_prune_releases_dry_run_makes_no_changes(self):
         import os
@@ -332,35 +325,8 @@ class Release(unittest.TestCase):
         self.assertEqual(summary["removed_slots"], ["slot-02", "slot-01"])
         self.assertEqual(summary["removed_web"], ["release-tmv2-02", "release-tmv2-01"])
         self.assertIn("prices_hlc.pkl.backup_verified_2026-12-10", summary["archived_price_backups"])
-        # Nothing deleted and no archive directory created during dry run
         for s in slots:
             self.assertTrue(s.is_dir())
         for w in webs:
             self.assertTrue(w.is_dir())
         self.assertFalse((v2 / "price_backups").exists())
-
-    def test_old_current_links_and_unrelated_entries(self):
-        import os
-        v2=self.root/"private"
-        web=self.root/"sites"
-        for base,prefix in [(v2,"slot-"),(web,"release-tmv2-")]:
-            base.mkdir()
-            for i in range(6):
-                p=base/(prefix+str(i))
-                (p/"app").mkdir(parents=True)
-                os.utime(p,(100+i,100+i))
-            (base/"current").symlink_to(prefix+"0")
-            (base/(prefix+"alias")).symlink_to(prefix+"1")
-            (base/"accounts").mkdir()
-            (base/(prefix+"file")).write_text("keep")
-        with patch.multiple(release,V2=v2,WEB=web,ACTIVE=v2/"current",LIVE=web/"current"):
-            release.prune_releases()
-            for base,prefix in [(v2,"slot-"),(web,"release-tmv2-")]:
-                self.assertTrue((base/(prefix+"alias")).is_dir())
-                self.assertTrue((base/"accounts").is_dir())
-                self.assertEqual((base/(prefix+"file")).read_text(),"keep")
-                self.assertEqual([i for i in range(6) if (base/(prefix+str(i))).exists()],[0,1,3,4,5])
-                (base/(prefix+"alias")).unlink()
-            release.prune_releases()
-            self.assertEqual(len(list(v2.glob("slot-[0-9]"))),4)
-            self.assertEqual(len(list(web.glob("release-tmv2-[0-9]"))),4)

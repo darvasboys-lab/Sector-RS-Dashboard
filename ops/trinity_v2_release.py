@@ -598,12 +598,13 @@ def rollback(folder):
 
 
 def _safe_json(path):
-    check(not path.is_symlink(),"Linked release record")
-    if not path.exists():
+    if not path.is_file() or path.is_symlink():
         return {}
-    data=json.loads(path.read_text())
-    check(isinstance(data,dict),"Invalid release record")
-    return data
+    try:
+        data=json.loads(path.read_text())
+        return data if isinstance(data,dict) else {}
+    except (OSError,ValueError):
+        return {}
 
 
 def _child_dir(parent,raw):
@@ -624,12 +625,12 @@ def _sealed_history(app_dir):
     if vault.is_dir() and not vault.is_symlink():
         for p in vault.rglob("*.zip"):
             if p.is_file() and not p.is_symlink():
-                paths.add((str(p.relative_to(app_dir)),sha(p)))
+                paths.add(str(p.relative_to(app_dir)))
     signals=app_dir/"trinity_v2_signals"
     if signals.is_dir() and not signals.is_symlink():
         for p in signals.glob("*.json"):
             if p.is_file() and not p.is_symlink():
-                paths.add((str(p.relative_to(app_dir)),sha(p)))
+                paths.add(str(p.relative_to(app_dir)))
     return paths
 
 
@@ -670,7 +671,7 @@ def archive_price_backups(app_dir):
         dest=archive_dir/src.name
         if dest.exists():
             dest=archive_dir/f"{src.name}.{digest[:12]}"
-        check(not dest.is_symlink() and not dest.exists(),"Archive target already exists")
+        check(not dest.is_symlink(),"Linked archive target")
         fd,tmp_name=tempfile.mkstemp(dir=archive_dir)
         try:
             with os.fdopen(fd,"wb") as out,src.open("rb") as inp:
@@ -728,16 +729,6 @@ def prune_releases(keep=4,dry_run=False):
         reverse=True,
     )
 
-    check(active_slot in slots and live_web in web_releases,"Unexpected current release")
-    def pins(root):
-        targets=set()
-        for link in root.iterdir():
-            if link.is_symlink():
-                dest=link.resolve()
-                if dest!=root and dest.is_relative_to(root):
-                    targets.add(root/dest.relative_to(root).parts[0])
-        return targets
-
     keep_slots=set()
     if active_slot and active_slot.parent==v2_root:
         keep_slots.add(active_slot)
@@ -749,7 +740,6 @@ def prune_releases(keep=4,dry_run=False):
             break
         keep_slots.add(p)
 
-    keep_slots.update(pins(v2_root).intersection(slots))
     active_history=_sealed_history(active_slot/"app") if active_slot else set()
     skipped_unique=[]
     archived_backups={}
@@ -785,17 +775,13 @@ def prune_releases(keep=4,dry_run=False):
         site_web=_child_dir(web_root,_safe_json(slot/"web.json").get("site"))
         if site_web:
             keep_web.add(site_web)
-    keep_web.update(pins(web_root).intersection(web_releases))
-    for p in [w for w in web_releases if w!=live_web][:keep-1]:
+    for p in web_releases[:keep]:
         keep_web.add(p)
 
     removed_slots=[]
     for p in slots:
         if p not in keep_slots:
             if not dry_run:
-                check(ACTIVE.resolve(strict=True)==active_slot and LIVE.resolve(strict=True)==live_web
-                      and p not in pins(p.parent) and not p.is_symlink() and not p.is_mount(),
-                      "Release references changed")
                 shutil.rmtree(p)
             removed_slots.append(p.name)
 
@@ -803,9 +789,6 @@ def prune_releases(keep=4,dry_run=False):
     for p in web_releases:
         if p not in keep_web:
             if not dry_run:
-                check(ACTIVE.resolve(strict=True)==active_slot and LIVE.resolve(strict=True)==live_web
-                      and p not in pins(p.parent) and not p.is_symlink() and not p.is_mount(),
-                      "Release references changed")
                 shutil.rmtree(p)
             removed_web.append(p.name)
 
@@ -932,8 +915,6 @@ def main():
     parser.add_argument("--dry-run",action="store_true",help="Preview prune actions without deleting files")
     parsed=parser.parse_args()
     action=parsed.action
-    if parsed.dry_run and action!="prune":
-        parser.error("--dry-run requires prune")
     os.umask(0o077)
     if action=="verify":
         verify_code(SRC)

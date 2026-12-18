@@ -25,10 +25,9 @@ FILES = {
     "ops/test_v2_browser.py": "12af16cb0b4e6517a20f7e3eb718811b4a51af8f3622329349b49bf04fc4ccba",
     "ops/test_v2_offline.sh": "2374e20247c1171cce60bc68dc59fedee45cba61c7b0c335e6aec9ceb3132328",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
-    "ops/trinity-http.nginx.conf": "a16e27eeb46b51f7a2e252386261712e80a0cde1fb2d5f28464b4b5ccbd9ca59",
-    "ops/trinity_v2_release.py": "99ff58a5b353fe182ff5da278aab817a167e47319f7d34476ffef51a159b5a4d",
+    "ops/trinity_v2_release.py": "44103600abce5906a8e689ad1054d60dfbef6ec5bce76ddaf837ae2548245a89",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "61b0075ad61686a80bb2822e4a9d6ad350ea09f371554dc852832a709ef2f71a",
+    "ops/v2-release.json": "989535847d858511739cac6ea7f9bbfa652fb99bcf0a46b4f3ea9c75cdd48237",
     "ops/v2-two-users.nginx.conf": "cda141cdc94dada49c76cfe19dccf1182d4724ee8433a3c55ee1a90a085456ad",
     "price_chart.js": "4a5e9ec736a53ac8b31039fa784f1b54c65aea11118c0c6f3e0afe1c58905360",
     "rs_leadership.html": "0521a99441317781acacc7a8227ac1388756d00f0230f298ea29bf9deebcc900",
@@ -47,7 +46,7 @@ FILES = {
     "test_trinity_free_quotes.py": "9e0abf3e17205ad783bfc1991f9a6939cc461e4d044c2b35e5be14d53f52c6f1",
     "test_trinity_ledger.py": "2a518080c752646146a980e827c87397219212b7e21f1e50247669f922339c99",
     "test_trinity_navigation.py": "f0e443bb92e4a5fefcbdeab18b135fcc5ee8610095791124ea3bb0df90e80e8b",
-    "test_trinity_release.py": "cdd6851348c2df6def23e322f960aa3dccc00ee8ead7e7d870454489eef28328",
+    "test_trinity_release.py": "448793ae9aacc28690adfda6e6ee70f43f337d8a31219bc76791d90e6e05d7e5",
     "test_trinity_replay.js": "53d1cb57df141d2e460377cf58b510051b105e7592e4e2208b00ddb3a8ddc023",
     "test_trinity_status.js": "3ddd8041d74aa9a1d985aedeb03f47f5d13318ee3d1d876bbed1d1b144ce8917",
     "test_trinity_v2.py": "e314fd44bf22778f4b4054bd38c23095163ad04e3b804a65e80190111a6363d6",
@@ -92,7 +91,8 @@ FILES = {
     "trinity-app.webmanifest": "f62f768acf0ef31c54e964ac47e15a526ec7a07455c28eb409dee2e398e7b9cd",
     "trinity-icon-192.png": "aa7c7aa7f6aa2f775810093fc0ff04543517bae996130cb9fccff4c49e1709e6",
     "trinity-icon-512.png": "1303a40ab9fae159726946720f700f883b302feae2074ef2e9d15e05ae98975c",
-    "test_trinity_mid_history.py": "80072d32620411e203bdbf78be3172dd84f26b0c9bb02e5d98ddfb8ee1ebfa32"
+    "test_trinity_mid_history.py": "80072d32620411e203bdbf78be3172dd84f26b0c9bb02e5d98ddfb8ee1ebfa32",
+    "ops/trinity-http.nginx.conf": "0de90a0d06ee32f8c15c85d4e934409eb062505315a078d2c80de149e1a01888",
 }
 def main(rev):
     if not re.fullmatch("[a-f0-9]{40}",rev) or not sys.stdout.isatty() or os.getuid()==0:
