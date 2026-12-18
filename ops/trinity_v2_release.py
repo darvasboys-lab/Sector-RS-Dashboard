@@ -33,6 +33,8 @@ PY=BASE/".venv311/bin/python"
 IST=timezone(timedelta(hours=5,minutes=30))
 STRATEGY="trinity-v2-rs40-ema30-075"
 SERVICES=("trinity-quotes","trinity-telegram","trinity-refresh")
+PRICE_BACKUP_GLOB="prices_hlc.pkl.backup_*"
+SLOT_COPY_IGNORE=(".git","__pycache__",PRICE_BACKUP_GLOB)
 MANIFEST="ops/v2-release.json"
 ASSETS=set("""strategy_g_glass.css trinity_performance.css trinity_v2_gold.css trinity_navigation.css
 trinity_status.js trinity_v2_ledger.js trinity_navigation.js rs_leadership_data.js eligibility_data.js
@@ -397,7 +399,8 @@ def candidate():
     check(shutil.disk_usage(V2).free>2*total+2**30,"Need space for isolated app and recovery copy")
     folder=Path(tempfile.mkdtemp(dir=V2,prefix="slot-"))
     app=folder/"app"
-    shutil.copytree(src,app,ignore=shutil.ignore_patterns(".git","__pycache__"))
+    archive_price_backups(src)
+    shutil.copytree(src,app,ignore=shutil.ignore_patterns(*SLOT_COPY_IGNORE))
     for name in list(verify_code(SRC))+[MANIFEST]:
         dst=app/name
         dst.parent.mkdir(exist_ok=True,parents=True)
@@ -593,6 +596,230 @@ def rollback(folder):
     print("Previous site and services restored. Private V2 state retained.")
 
 
+
+def _safe_json(path):
+    check(not path.is_symlink(),"Linked release record")
+    if not path.exists():
+        return {}
+    data=json.loads(path.read_text())
+    check(isinstance(data,dict),"Invalid release record")
+    return data
+
+
+def _child_dir(parent,raw):
+    if not isinstance(raw,str) or not raw:
+        return None
+    p=Path(raw)
+    if p.is_symlink() or not p.is_dir():
+        return None
+    resolved=p.resolve()
+    if resolved.parent!=parent.resolve():
+        return None
+    return resolved
+
+
+def _sealed_history(app_dir):
+    paths=set()
+    vault=app_dir/"trinity_data_vault"
+    if vault.is_dir() and not vault.is_symlink():
+        for p in vault.rglob("*.zip"):
+            if p.is_file() and not p.is_symlink():
+                paths.add((str(p.relative_to(app_dir)),sha(p)))
+    signals=app_dir/"trinity_v2_signals"
+    if signals.is_dir() and not signals.is_symlink():
+        for p in signals.glob("*.json"):
+            if p.is_file() and not p.is_symlink():
+                paths.add((str(p.relative_to(app_dir)),sha(p)))
+    return paths
+
+
+def _verified_archive_digests(archive_dir):
+    verified={}
+    if not archive_dir.is_dir() or archive_dir.is_symlink():
+        return verified
+    for p in sorted(archive_dir.glob(PRICE_BACKUP_GLOB)):
+        if not p.is_file() or p.is_symlink() or p.name.endswith(".sha256"):
+            continue
+        sidecar=archive_dir/(p.name+".sha256")
+        if not sidecar.is_file() or sidecar.is_symlink():
+            continue
+        expected=sidecar.read_text(encoding="ascii").strip()
+        if re.fullmatch(r"[a-f0-9]{64}",expected) and sha(p)==expected:
+            verified[expected]=p
+    return verified
+
+
+def archive_price_backups(app_dir):
+    """Persist unique historical price backups into V2/price_backups with SHA-256 verification."""
+    if not app_dir.is_dir() or app_dir.is_symlink():
+        return {}
+    backups=[p for p in sorted(app_dir.glob(PRICE_BACKUP_GLOB)) if p.is_file() and not p.is_symlink()]
+    if not backups:
+        return {}
+    archive_dir=V2/"price_backups"
+    check(not archive_dir.is_symlink(),"Linked price backup archive")
+    archive_dir.mkdir(mode=0o700,exist_ok=True)
+    archive_dir.chmod(0o700)
+    verified=_verified_archive_digests(archive_dir)
+    archived={}
+    for src in backups:
+        digest=sha(src)
+        if digest in verified:
+            archived[src.name]=digest
+            continue
+        dest=archive_dir/src.name
+        if dest.exists():
+            dest=archive_dir/f"{src.name}.{digest[:12]}"
+        check(not dest.is_symlink() and not dest.exists(),"Archive target already exists")
+        fd,tmp_name=tempfile.mkstemp(dir=archive_dir)
+        try:
+            with os.fdopen(fd,"wb") as out,src.open("rb") as inp:
+                shutil.copyfileobj(inp,out,1024*1024)
+                out.flush()
+                os.fsync(out.fileno())
+            os.chmod(tmp_name,0o600)
+            check(sha(Path(tmp_name))==digest,"Archived price backup checksum mismatch")
+            os.replace(tmp_name,dest)
+        finally:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+        sidecar=archive_dir/(dest.name+".sha256")
+        fd_s,tmp_sha=tempfile.mkstemp(dir=archive_dir)
+        try:
+            with os.fdopen(fd_s,"w",encoding="ascii") as out:
+                out.write(digest+"\n")
+                out.flush()
+                os.fsync(out.fileno())
+            os.chmod(tmp_sha,0o600)
+            os.replace(tmp_sha,sidecar)
+        finally:
+            if os.path.exists(tmp_sha):
+                os.unlink(tmp_sha)
+        check(sha(dest)==digest,"Persisted price backup verification failed")
+        verified[digest]=dest
+        archived[src.name]=digest
+    return archived
+
+
+def prune_releases(keep=4,dry_run=False):
+    """Prune obsolete backend slots and frontend V2 releases safely.
+
+    Must run under release.lock after successful activation. Protects:
+      - active backend slot and live frontend release,
+      - the newest `keep` backend slots and `keep` frontend releases,
+      - rollback.json and web.json targets referenced by any retained slot,
+      - any backend slot holding sealed vault/signal history absent from the active slot,
+      - unique historical price backups (archived & SHA-256 verified into V2/price_backups first).
+    """
+    check(isinstance(keep,int) and keep>=2,"keep must be an integer >= 2")
+    v2_root=V2.resolve()
+    web_root=WEB.resolve()
+    active_slot=ACTIVE.resolve(strict=True) if ACTIVE.is_symlink() else None
+    live_web=LIVE.resolve(strict=True) if LIVE.is_symlink() else None
+
+    slots=sorted(
+        [p.resolve() for p in v2_root.glob("slot-*") if p.is_dir() and not p.is_symlink()],
+        key=lambda p:(p.stat().st_mtime_ns,p.name),
+        reverse=True,
+    )
+    web_releases=sorted(
+        [p.resolve() for p in web_root.glob("release-tmv2-*") if p.is_dir() and not p.is_symlink()],
+        key=lambda p:(p.stat().st_mtime_ns,p.name),
+        reverse=True,
+    )
+
+    check(active_slot in slots and live_web in web_releases,"Unexpected current release")
+    def pins(root):
+        targets=set()
+        for link in root.iterdir():
+            if link.is_symlink():
+                dest=link.resolve()
+                if dest!=root and dest.is_relative_to(root):
+                    targets.add(root/dest.relative_to(root).parts[0])
+        return targets
+
+    keep_slots=set()
+    if active_slot and active_slot.parent==v2_root:
+        keep_slots.add(active_slot)
+        rb_slot=_child_dir(v2_root,_safe_json(active_slot/"rollback.json").get("slot"))
+        if rb_slot:
+            keep_slots.add(rb_slot)
+    for p in slots:
+        if len(keep_slots)>=keep:
+            break
+        keep_slots.add(p)
+
+    keep_slots.update(pins(v2_root).intersection(slots))
+    active_history=_sealed_history(active_slot/"app") if active_slot else set()
+    skipped_unique=[]
+    archived_backups={}
+    for p in slots:
+        if p in keep_slots:
+            continue
+        if active_slot is None or (_sealed_history(p/"app") - active_history):
+            keep_slots.add(p)
+            skipped_unique.append(p.name)
+            continue
+        if dry_run:
+            for bp in sorted((p/"app").glob(PRICE_BACKUP_GLOB)):
+                if bp.is_file() and not bp.is_symlink():
+                    archived_backups[bp.name]=sha(bp)
+        else:
+            try:
+                archived=archive_price_backups(p/"app")
+                if archived:
+                    verified=_verified_archive_digests(V2/"price_backups")
+                    check(all(d in verified for d in archived.values()),"Unverified price backup archive")
+                    archived_backups.update(archived)
+            except Exception:
+                keep_slots.add(p)
+                skipped_unique.append(p.name)
+
+    keep_web=set()
+    if live_web and live_web.parent==web_root:
+        keep_web.add(live_web)
+    for slot in keep_slots:
+        rb_web=_child_dir(web_root,_safe_json(slot/"rollback.json").get("web"))
+        if rb_web:
+            keep_web.add(rb_web)
+        site_web=_child_dir(web_root,_safe_json(slot/"web.json").get("site"))
+        if site_web:
+            keep_web.add(site_web)
+    keep_web.update(pins(web_root).intersection(web_releases))
+    for p in [w for w in web_releases if w!=live_web][:keep-1]:
+        keep_web.add(p)
+
+    removed_slots=[]
+    for p in slots:
+        if p not in keep_slots:
+            if not dry_run:
+                check(ACTIVE.resolve(strict=True)==active_slot and LIVE.resolve(strict=True)==live_web
+                      and p not in pins(p.parent) and not p.is_symlink() and not p.is_mount(),
+                      "Release references changed")
+                shutil.rmtree(p)
+            removed_slots.append(p.name)
+
+    removed_web=[]
+    for p in web_releases:
+        if p not in keep_web:
+            if not dry_run:
+                check(ACTIVE.resolve(strict=True)==active_slot and LIVE.resolve(strict=True)==live_web
+                      and p not in pins(p.parent) and not p.is_symlink() and not p.is_mount(),
+                      "Release references changed")
+                shutil.rmtree(p)
+            removed_web.append(p.name)
+
+    return {
+        "archived_price_backups": sorted(archived_backups),
+        "dry_run": bool(dry_run),
+        "kept_slots": sorted(p.name for p in keep_slots),
+        "kept_web": sorted(p.name for p in keep_web),
+        "removed_slots": removed_slots,
+        "removed_web": removed_web,
+        "skipped_unique_history": sorted(skipped_unique),
+    }
+
+
 def deploy(before_switch=None):
     audit()
     origin,owner=config()
@@ -649,6 +876,12 @@ def deploy(before_switch=None):
     except BaseException:
         rollback(slot)
         raise
+    try:
+        pruned=prune_releases()
+        if pruned["removed_slots"] or pruned["removed_web"]:
+            print("Pruned obsolete releases:",len(pruned["removed_slots"]),"slots,",len(pruned["removed_web"]),"web releases",flush=True)
+    except Exception as exc:
+        print("WARNING: release retention failed after activation:",type(exc).__name__,exc,file=sys.stderr,flush=True)
     print("V2 activated. Check the authenticated dashboard and Telegram delivery.")
 
 
@@ -695,8 +928,12 @@ def refresh():
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action",nargs="?",default="audit",
-                        choices=["audit","stage","deploy","rollback","refresh","health","verify"])
-    action=parser.parse_args().action
+                        choices=["audit","stage","deploy","rollback","refresh","prune","health","verify"])
+    parser.add_argument("--dry-run",action="store_true",help="Preview prune actions without deleting files")
+    parsed=parser.parse_args()
+    action=parsed.action
+    if parsed.dry_run and action!="prune":
+        parser.error("--dry-run requires prune")
     os.umask(0o077)
     if action=="verify":
         verify_code(SRC)
@@ -729,6 +966,8 @@ def main():
             rollback(slot)
         elif action=="refresh":
             refresh()
+        elif action=="prune":
+            print(json.dumps(prune_releases(dry_run=parsed.dry_run),sort_keys=True))
 
 
 if __name__=="__main__":

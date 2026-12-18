@@ -190,3 +190,177 @@ class Release(unittest.TestCase):
         self.write("trinity_v2_panel_data","STRATEGY_G_PANEL_DATA",dict(self.panel,ranked=["unexpected"]))
         with self.assertRaises(RuntimeError):
             release.verify_seal(self.app,self.day)
+
+    def test_prune_releases_protects_rollback_refs_unique_history_and_archives_price_backups(self):
+        import hashlib, os
+        v2 = self.root / "v2"
+        web = self.root / "web_prune"
+        v2.mkdir()
+        web.mkdir()
+        slots = []
+        for idx in range(1, 7):
+            s = v2 / f"slot-0{idx}"
+            (s / "app" / "trinity_data_vault" / "2026" / "12").mkdir(parents=True)
+            (s / "app" / "trinity_data_vault" / "2026" / "12" / "2026-12-14.zip").write_bytes(b"shared")
+            slots.append(s)
+        # Put unique sealed history only in slot-02
+        (slots[1] / "app" / "trinity_data_vault" / "2026" / "12" / "2026-12-01.zip").write_bytes(b"unique")
+        # Put unique historical price backup only in obsolete slot-03
+        backup_bytes = b"historical-price-backup-2026-12-10"
+        backup_name = "prices_hlc.pkl.backup_verified_2026-12-10"
+        (slots[2] / "app" / backup_name).write_bytes(backup_bytes)
+
+        webs = []
+        for idx in range(1, 8):
+            w = web / f"release-tmv2-0{idx}"
+            w.mkdir()
+            webs.append(w)
+        legacy = web / "release-legacy-v1"
+        legacy.mkdir()
+
+        # Active slot-06 rolls back to oldest slot-01 and oldest release-tmv2-01
+        (slots[5] / "rollback.json").write_text(json.dumps({"slot": str(slots[0]), "web": str(webs[0])}))
+        # Retained slot-05 references release-tmv2-02 in web.json
+        (slots[4] / "web.json").write_text(json.dumps({"site": str(webs[1])}))
+
+        base_t = 1_700_000_000
+        for idx, s in enumerate(slots):
+            os.utime(s, (base_t + idx * 10, base_t + idx * 10))
+        for idx, w in enumerate(webs):
+            os.utime(w, (base_t + idx * 10, base_t + idx * 10))
+
+        active = v2 / "current"
+        live = web / "current"
+        active.symlink_to(slots[5])
+        live.symlink_to(webs[6])
+
+        with patch.multiple(release, V2=v2, WEB=web, ACTIVE=active, LIVE=live):
+            summary = release.prune_releases(keep=4)
+
+        self.assertTrue(slots[5].is_dir())
+        self.assertTrue(slots[0].is_dir())
+        self.assertTrue(slots[1].is_dir())
+        self.assertIn("slot-02", summary["skipped_unique_history"])
+        # slot-03's price backup was archived and SHA-256 verified before removal
+        self.assertFalse(slots[2].exists())
+        self.assertIn("slot-03", summary["removed_slots"])
+        self.assertIn(backup_name, summary["archived_price_backups"])
+        archived_file = v2 / "price_backups" / backup_name
+        archived_sha = v2 / "price_backups" / (backup_name + ".sha256")
+        self.assertEqual(archived_file.read_bytes(), backup_bytes)
+        self.assertEqual(archived_sha.read_text(encoding="ascii").strip(), hashlib.sha256(backup_bytes).hexdigest())
+
+        # Frontend rollback/web.json targets protected; unreferenced release-tmv2-03 removed; legacy untouched
+        self.assertTrue(webs[6].is_dir())
+        self.assertTrue(webs[0].is_dir())
+        self.assertTrue(webs[1].is_dir())
+        self.assertFalse(webs[2].exists())
+        self.assertIn("release-tmv2-03", summary["removed_web"])
+        self.assertTrue(legacy.is_dir())
+
+    def test_archive_price_backups_preserves_distinct_same_name_content(self):
+        v2 = self.root / "v2_arch"
+        v2.mkdir()
+        app1 = self.root / "app_arch_1"
+        app2 = self.root / "app_arch_2"
+        app1.mkdir()
+        app2.mkdir()
+        name = "prices_hlc.pkl.backup_verified_2026-12-10"
+        (app1 / name).write_bytes(b"version-A")
+        (app2 / name).write_bytes(b"version-B")
+        with patch.object(release, "V2", v2):
+            d1 = release.archive_price_backups(app1)
+            d2 = release.archive_price_backups(app2)
+            verified = release._verified_archive_digests(v2 / "price_backups")
+        self.assertIn(d1[name], verified)
+        self.assertIn(d2[name], verified)
+        self.assertNotEqual(verified[d1[name]], verified[d2[name]])
+
+    def test_candidate_copy_ignore_excludes_price_backups(self):
+        import shutil as _shutil
+        self.assertIn("prices_hlc.pkl.backup_*", release.SLOT_COPY_IGNORE)
+        ignore = _shutil.ignore_patterns(*release.SLOT_COPY_IGNORE)
+        ignored = ignore("/app", ["prices_hlc.pkl", "prices_hlc.pkl.backup_verified_2026-12-10", ".git", "__pycache__"])
+        self.assertIn("prices_hlc.pkl.backup_verified_2026-12-10", ignored)
+        self.assertNotIn("prices_hlc.pkl", ignored)
+
+    def test_http_acme_nginx_config_preserves_root_auth_and_allows_acme(self):
+        conf = (ROOT / "ops" / "trinity-http.nginx.conf").read_text()
+        self.assertIn('auth_basic "Trinity Momentum";', conf)
+        self.assertIn("auth_basic_user_file /etc/nginx/trinity-password;", conf)
+        acme_block = conf.split("location ^~ /.well-known/acme-challenge/ {", 1)[1].split("}", 1)[0]
+        self.assertIn("auth_basic off;", acme_block)
+        self.assertIn("root /var/www/trinity-acme;", acme_block)
+        import re
+        root_block = re.sub(r"#[^\n]*", "", conf.split("location / {", 1)[1].split("}", 1)[0])
+        self.assertNotIn("return 301", root_block)
+        self.assertIn("try_files ", root_block)
+        self.assertNotIn("auth_basic off;", root_block)
+        self.assertIn("@https_redirect", root_block)
+        redirect_block = conf.split("location @https_redirect {", 1)[1].split("}", 1)[0]
+        self.assertIn("return 301 https://34.180.32.26$request_uri;", redirect_block)
+
+    def test_prune_releases_dry_run_makes_no_changes(self):
+        import os
+        v2 = self.root / "v2_dry"
+        web = self.root / "web_dry"
+        v2.mkdir()
+        web.mkdir()
+        slots = []
+        for idx in range(1, 7):
+            s = v2 / f"slot-0{idx}"
+            (s / "app").mkdir(parents=True)
+            slots.append(s)
+        (slots[0] / "app" / "prices_hlc.pkl.backup_verified_2026-12-10").write_bytes(b"backup")
+        webs = []
+        for idx in range(1, 7):
+            w = web / f"release-tmv2-0{idx}"
+            w.mkdir()
+            webs.append(w)
+        base_t = 1_700_000_000
+        for idx, s in enumerate(slots):
+            os.utime(s, (base_t + idx * 10, base_t + idx * 10))
+        for idx, w in enumerate(webs):
+            os.utime(w, (base_t + idx * 10, base_t + idx * 10))
+        active = v2 / "current"
+        live = web / "current"
+        active.symlink_to(slots[5])
+        live.symlink_to(webs[5])
+        with patch.multiple(release, V2=v2, WEB=web, ACTIVE=active, LIVE=live):
+            summary = release.prune_releases(keep=4, dry_run=True)
+        self.assertTrue(summary["dry_run"])
+        self.assertEqual(summary["removed_slots"], ["slot-02", "slot-01"])
+        self.assertEqual(summary["removed_web"], ["release-tmv2-02", "release-tmv2-01"])
+        self.assertIn("prices_hlc.pkl.backup_verified_2026-12-10", summary["archived_price_backups"])
+        # Nothing deleted and no archive directory created during dry run
+        for s in slots:
+            self.assertTrue(s.is_dir())
+        for w in webs:
+            self.assertTrue(w.is_dir())
+        self.assertFalse((v2 / "price_backups").exists())
+
+    def test_old_current_links_and_unrelated_entries(self):
+        import os
+        v2=self.root/"private"
+        web=self.root/"sites"
+        for base,prefix in [(v2,"slot-"),(web,"release-tmv2-")]:
+            base.mkdir()
+            for i in range(6):
+                p=base/(prefix+str(i))
+                (p/"app").mkdir(parents=True)
+                os.utime(p,(100+i,100+i))
+            (base/"current").symlink_to(prefix+"0")
+            (base/(prefix+"alias")).symlink_to(prefix+"1")
+            (base/"accounts").mkdir()
+            (base/(prefix+"file")).write_text("keep")
+        with patch.multiple(release,V2=v2,WEB=web,ACTIVE=v2/"current",LIVE=web/"current"):
+            release.prune_releases()
+            for base,prefix in [(v2,"slot-"),(web,"release-tmv2-")]:
+                self.assertTrue((base/(prefix+"alias")).is_dir())
+                self.assertTrue((base/"accounts").is_dir())
+                self.assertEqual((base/(prefix+"file")).read_text(),"keep")
+                self.assertEqual([i for i in range(6) if (base/(prefix+str(i))).exists()],[0,1,3,4,5])
+                (base/(prefix+"alias")).unlink()
+            release.prune_releases()
+            self.assertEqual(len(list(v2.glob("slot-[0-9]"))),4)
+            self.assertEqual(len(list(web.glob("release-tmv2-[0-9]"))),4)
