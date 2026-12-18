@@ -190,7 +190,7 @@ def recent_minute_low(lows,now,quote_at):
 LOCK=threading.Lock()
 CACHE={}; ATTEMPT={}; DAILY={}
 STATIC={urlsplit(x).path for x in re.findall(r'<script src="([^"]+)"',(ROOT/"rs_leadership.html").read_text(encoding="utf-8-sig"))}
-STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css","trinity_navigation.css","trinity_v2_gold.css","trinity_momentum_v2.html"})
+STATIC.update({"rs_leadership.html","strategy_g_glass.css","trinity_performance.css","trinity_navigation.css","trinity_v2_gold.css","trinity_momentum_v2.html","trinity-app.webmanifest","trinity-icon-192.png","trinity-icon-512.png"})
 def num(v):
     try:
         n=float(str(v).replace(",","").strip().rstrip("%"))
@@ -406,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:return self.js(503,{"error":"Quote service unavailable"})
         f=static_path(u.path)
         if not f:return self.js(404,{"error":"Not found"})
-        return self.send(200,f.read_bytes(),{".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8"}.get(f.suffix,"application/javascript; charset=utf-8"))
+        return self.send(200,f.read_bytes(),{".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".webmanifest":"application/manifest+json",".png":"image/png"}.get(f.suffix,"application/javascript; charset=utf-8"))
 def main():
     try:server=ThreadingHTTPServer((HOST,PORT),Handler)
     except OSError:raise SystemExit("Port 8765 in use. Stop the old FYERS / SectorRS server first.")

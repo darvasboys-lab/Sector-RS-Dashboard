@@ -5,7 +5,7 @@ unset TRINITY_AUTH_DIR TRINITY_ACCOUNTS_DIR TRINITY_TWO_USER TRINITY_LEDGER_DIR 
 python_bin="${PYTHON:-python3}"
 "$python_bin" -B ops/trinity_v2_release.py verify
 "$python_bin" -B trinity_v2_feed.py --test
-"$python_bin" -B -m unittest test_trinity_v2 test_trinity_free_quotes test_trinity_navigation test_trinity_release test_v2_telegram test_trinity_ledger test_trinity_auth test_production test_fyers_live_server test_ops_hardening test_trinity_unified_release
+"$python_bin" -B -m unittest test_trinity_v2 test_trinity_free_quotes test_trinity_mid_history test_trinity_navigation test_trinity_release test_v2_telegram test_trinity_ledger test_trinity_auth test_production test_fyers_live_server test_ops_hardening test_trinity_unified_release
 for src in trinity_v2_*.js trinity_navigation.js trinity_status.js; do
     case "$src" in *_data.js) continue;; esac
     node --check "$src"

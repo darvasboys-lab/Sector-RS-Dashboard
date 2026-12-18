@@ -40,7 +40,8 @@ stock_eligibility.js eligible_breadth_data.js eligible_breadth.js market_index_d
 price_chart_index.js price_chart.js rsi_mini_chart.js dashboard_update_status.js trinity_v2_panel_data.js
 trinity_v2_performance_data.js trinity_v2_performance.js trinity_v2_actual_portfolio.js trinity_v2_signal.js
 trinity_v2_strategy_g_panel.js trinity_v2_fresh_recommendations.js trinity_market_header.js
-trinity_v2_ema_monitor.js trinity_v2_free_quotes.js strategy_g_layout.js trinity_top_bar_layout.js""".split())
+trinity_v2_ema_monitor.js trinity_v2_free_quotes.js strategy_g_layout.js trinity_top_bar_layout.js
+trinity-app.webmanifest trinity-icon-192.png trinity-icon-512.png trinity_mid_history_data.js""".split())
 
 
 def check(ok,msg):
@@ -112,7 +113,7 @@ def two_user_mode():
 # Only compiled frontend source is eligible for long-lived browser caching.
 # Market feeds, HTML, login, account state and all APIs stay outside this namespace.
 UI_ASSETS=frozenset(n for n in ASSETS if not n.endswith("_data.js") and n not in
-                    {"price_chart_index.js","dashboard_update_status.js"})
+                    {"price_chart_index.js","dashboard_update_status.js","trinity-app.webmanifest","trinity-icon-192.png","trinity-icon-512.png"})
 
 
 def version_ui_assets(dest):
@@ -135,6 +136,11 @@ def build_site(app,dest,origin,now=None):
     check(re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin),"HTTPS origin required")
     check(not any(dest.iterdir()),"New empty web release required")
     day=verify_feed(app,now)
+    from trinity_mid_history import previous, SYMBOL, NAME
+    history=load(app,"trinity_mid_history_data","TRINITY_MID_HISTORY")
+    check(history.get("version")==1 and history.get("symbol")==SYMBOL and history.get("name")==NAME
+          and history.get("target")==day and len(previous(history,day))==len(history.get("rows",[])),
+          "Invalid MidSmall comparison feed")
     html=(app/"rs_leadership.html").read_text(encoding="utf-8-sig")
     tags=re.findall(r'<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"',html)
     names=[urlsplit(tag).path for tag in tags]
@@ -367,6 +373,10 @@ def stage(app,origin):
 
 def rebuild(app):
     subprocess.run([PY,"-B",app/"open_dashboard.py","--headless"],cwd=app,timeout=7200,check=True)
+    # Refresh the independent comparison feed even on the cached-stock fast path.
+    target=verify_feed(app)
+    subprocess.run([PY,"-B","-c","from pathlib import Path; from trinity_mid_history import refresh; import sys; refresh(Path.cwd(),sys.argv[1])",target],
+                   cwd=app,timeout=180,check=True)
 
 
 def candidate():
@@ -586,15 +596,17 @@ def deploy(before_switch=None):
     if two_user_mode():
         check(not ACCESS.is_symlink() and "# configuration file "+str(ACCESS)+":" in nginx,"Check HTTPS access include")
         proxy=proxy_config(ACCESS.with_name("trinity-legacy.conf").read_text())
-        prior_proxy=proxy.replace("location = /api/trinity-v2/auth/check {\n    return 404;\n}\n","").replace("    proxy_set_header X-Trinity-Client-IP $remote_addr;\n","")
+        branding=proxy[proxy.index("# Public install branding only."):proxy.index("location = /login")]
+        pre_branding_proxy=proxy.replace(branding,"",1)
+        prior_proxy=pre_branding_proxy.replace("location = /api/trinity-v2/auth/check {\n    return 404;\n}\n","").replace("    proxy_set_header X-Trinity-Client-IP $remote_addr;\n","")
         old_proxy=prior_proxy.replace("error_page 401 = @trinity_login;\n}\nlocation @trinity_login {\n    absolute_redirect off;\n    return 302 /login;", "error_page 401 =302 /login;")
         # Accept the exact previous reviewed snippet for one-step migration.
-        legacy_cache_proxy=proxy.replace("# Immutable, content-addressed frontend source only; never account or market feeds.\nlocation ^~ /_ui/ {\n    auth_request /_session;\n    try_files $uri =404;\n    add_header Cache-Control \"private, max-age=31536000, immutable\";\n    add_header Vary Cookie always;\n    add_header X-Frame-Options DENY always;\n    add_header X-Content-Type-Options nosniff always;\n    add_header Referrer-Policy no-referrer always;\n    gzip on;\n    gzip_vary on;\n    gzip_types application/javascript text/javascript text/css;\n}\n","").replace(
+        legacy_cache_proxy=pre_branding_proxy.replace("# Immutable, content-addressed frontend source only; never account or market feeds.\nlocation ^~ /_ui/ {\n    auth_request /_session;\n    try_files $uri =404;\n    add_header Cache-Control \"private, max-age=31536000, immutable\";\n    add_header Vary Cookie always;\n    add_header X-Frame-Options DENY always;\n    add_header X-Content-Type-Options nosniff always;\n    add_header Referrer-Policy no-referrer always;\n    gzip on;\n    gzip_vary on;\n    gzip_types application/javascript text/javascript text/css;\n}\n","").replace(
             "    # Compress shared static dashboard assets, not the private API locations.\n    gzip on;\n    gzip_vary on;\n    gzip_types application/javascript text/javascript text/css;\n","")
         legacy_cache_prior=legacy_cache_proxy.replace("location = /api/trinity-v2/auth/check {\n    return 404;\n}\n","").replace("    proxy_set_header X-Trinity-Client-IP $remote_addr;\n","")
         legacy_cache_old=legacy_cache_prior.replace("error_page 401 = @trinity_login;\n}\nlocation @trinity_login {\n    absolute_redirect off;\n    return 302 /login;", "error_page 401 =302 /login;")
         check(not PROXY.is_symlink() and PROXY.read_text() in
-              (proxy,prior_proxy,old_proxy,legacy_cache_proxy,legacy_cache_prior,legacy_cache_old),"Check staged HTTPS snippet")
+              (proxy,pre_branding_proxy,prior_proxy,old_proxy,legacy_cache_proxy,legacy_cache_prior,legacy_cache_old),"Check staged HTTPS snippet")
         node=shutil.which("node",path=f"{V2}/bin:/usr/local/bin:/usr/bin:/bin")
         check(node and int(run(node,"-p","process.versions.node.split('.')[0]"))>=18,"Install service Node 18+ first")
     else:

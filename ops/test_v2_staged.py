@@ -36,6 +36,7 @@ def fixture(app):
     write("eligible_breadth_data","ELIGIBLE_BREADTH_DATA",dict(version=1,asof=DAY,
         symbols=symbols,rows={}))
     write("market_index_data","MARKET_INDEX_DATA",dict(indices={}))
+    write("trinity_mid_history_data","TRINITY_MID_HISTORY",dict(version=1,symbol="NIFTYMIDSML400.NS",name="NIFTY MIDSMALLCAP 400",target=DAY,rows=[]))
     write("dashboard_update_status","DASHBOARD_UPDATE_STATUS",dict(state="CURRENT",target=DAY,vault="VERIFIED"))
     ranked=[dict(symbol=s,sector="Synthetic "+s,state="ready",priority=75-i-.57485885174192,rs=80-i,
         reason=dict(score=75-i-.57485885174192,parts=dict(rs=30-i-.57485885174192,peers=20,respect=15,stability=10,macro=0)))

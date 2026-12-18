@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Trinity Momentum",
+  "short_name": "Trinity",
+  "start_url": "/#home",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#141a29",
+  "background_color": "#faf8f2",
+  "icons": [
+    {"src": "/trinity-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/trinity-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

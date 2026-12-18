@@ -69,11 +69,13 @@ def test(browser,web,width,require_rs50=False):
         if name=="api/free-quotes":
             return r.fulfill(json={"marketOpen":False,"quotes":{}})
         path=(web/name).resolve()
-        if not path.is_relative_to(web) or not path.is_file() or path.suffix not in (".js",".css",".html"):
+        if not path.is_relative_to(web) or not path.is_file() or path.suffix not in (".js",".css",".html",".png",".webmanifest"):
             return r.fulfill(status=404,body="")
         if Path(name).name=="trinity_v2_free_quotes.js":
             body=re.sub('location.origin==="https://[^"]+"','location.origin==="'+HOST+'"',path.read_text())
             return r.fulfill(content_type="application/javascript",body=body)
+        if path.suffix==".webmanifest":
+            return r.fulfill(content_type="application/manifest+json",body=path.read_text())
         return r.fulfill(path=path)
     ctx.route("**/*",route)
     page=ctx.new_page()
@@ -86,6 +88,13 @@ def test(browser,web,width,require_rs50=False):
         page.wait_for_url(HOST+"/")
     page.wait_for_function("window.trinityLedger?.data?.revision===0")
     page.wait_for_function("document.body.dataset.tmReady==='true'")
+    branding=page.evaluate("""async () => {
+        const link=document.querySelector('link[rel=manifest]');
+        const m=await fetch(link.href).then(r=>r.json());
+        const sizes=await Promise.all(m.icons.map(i=>fetch(i.src).then(r=>r.blob()).then(b=>createImageBitmap(b)).then(b=>[b.width,b.height])));
+        return [m.start_url,m.display,sizes];
+    }""")
+    assert branding==["/#home","standalone",[[192,192],[512,512]]], branding
     assert page.locator("#tmNav nav button").all_text_contents()==["Home","Market","Discover","Portfolio","More","Executor"]
     assert page.locator("#tmOptions").is_hidden()
     assert page.evaluate("window.tmInitialFlash") == [], page.evaluate("window.tmInitialFlash")
@@ -248,8 +257,9 @@ def test(browser,web,width,require_rs50=False):
         page.evaluate("""() => {
           window.MARKET_INDEX_DATA={source:"NSE Indices historical price index",indices:{
             midsmall400:{name:"NIFTY MIDSMALLCAP 400",rows:[
-              ["2026-12-10",100,100,100,100],["2026-12-11",101,101,101,101],
-              ["2026-12-14",102,102,102,102]]}}};
+              ["2026-12-10",100,100,100,100]]}}};
+          window.TRINITY_MID_HISTORY={version:1,symbol:"NIFTYMIDSML400.NS",name:"NIFTY MIDSMALLCAP 400",target:"2026-12-14",rows:[
+            ["2026-12-11",101,"Yahoo Finance daily"],["2026-12-14",102,"NSE"]]};
           window.RS_DATA.daily_dates=window.RS_DATA.daily_dates.filter(r=>![0,6].includes(new Date(r[0]+"T00:00:00Z").getUTCDay()));
           window.trinityLiveQuotes.render();
         }""")
@@ -270,6 +280,10 @@ def test(browser,web,width,require_rs50=False):
                 assert "MidSmall 400 +2.00%" in basket.locator(".sg-basket-relative").inner_text()
                 assert "+0.50 pp" in basket.locator(".sg-basket-relative").inner_text()
                 assert chart.locator("svg path[stroke='#a47b25']").count()>0
+                page.evaluate("window.TRINITY_MID_HISTORY.rows=[]; window.trinityLiveQuotes.render()")
+                assert basket.locator(".sg-basket-value").inner_text()=="+2.50%"
+                assert "pending" in basket.locator(".sg-basket-note").inner_text()
+                assert chart.locator("svg path[stroke='#a47b25']").count()==0
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,mode)
         page.locator(".sg-risk-toggle").click()
         assert page.locator(".sg-risk").get_attribute("data-expanded")=="true"

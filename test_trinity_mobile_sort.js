@@ -40,6 +40,14 @@ assert.equal(vs.start,actual.inception);assert.equal(vs.inception,true);
 assert.equal(vs.benchmark.length,vs.portfolio.length);
 approx(vs.value,10);approx(vs.benchmarkValue,100*(106/101-1));
 assert.equal(vs.comparisonClipped,false);
+// Verified close-only fallback can repair gaps in a stale official OHLC feed.
+const fallback={version:1,symbol:"NIFTYMIDSML400.NS",name:"NIFTY MIDSMALLCAP 400",target:D[6],rows:D.slice(2).map((d,i)=>[d,102+i,"Yahoo Finance daily"])};
+const repaired=accountHistory(actual,{...raw,indices:{midsmall400:{...raw.indices.midsmall400,rows:raw.indices.midsmall400.rows.slice(0,2)}}},D,"VS",fallback);
+approx(repaired.value,10);approx(repaired.benchmarkValue,100*(106/101-1));
+assert.equal(repaired.end,D[6]);
+assert.equal(accountHistory(actual,null,D,"VS",{...fallback,symbol:"^NSEI"}).value,null);
+assert.equal(accountHistory(actual,null,D,"VS",{...fallback,rows:fallback.rows.map(r=>[r[0],r[1],"live"])}).value,null);
+approx(accountHistory(actual,null,D,"SINCE").value,10);
 const stale={...raw,indices:{midsmall400:{...raw.indices.midsmall400,rows:raw.indices.midsmall400.rows.slice(0,-1)}}};
 const staleVs=accountHistory(actual,stale,D,"VS");assert.equal(staleVs.comparisonClipped,true);
 assert.equal(staleVs.end,D[5]);approx(staleVs.value,1);
