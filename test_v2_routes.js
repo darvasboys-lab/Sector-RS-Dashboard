@@ -29,11 +29,12 @@ const document={readyState:"loading",
   querySelectorAll:key=>elements[key]?[elements[key]]:[],addEventListener,
 };
 let timers=0;
-const ctx={document,location:{hash:"#home",assign(url){ctx.destination=url;}},addEventListener,scrollTo(){},setInterval(){timers++;},
+const ctx={document,location:{hash:"#overview",assign(url){ctx.destination=url;}},addEventListener,scrollTo(){},setInterval(){timers++;},
   ResizeObserver:class{observe(){}},localStorage:{getItem(){throw Error("Server must not read local positions")}},
   RS_DATA:{snapshots:{}},STRATEGY_G_PANEL_DATA:{date:"2026-12-14",ranked:[]},unpackSector:x=>x,
   trinityRecommendationEvidence:{chooseFresh:()=>({valid:true,picks:[]})},
-  history:{pushState(a,b,hash){ctx.location.hash=hash;}},
+  matchMedia:query=>({matches:query==="(display-mode: standalone)"}),
+  history:{pushState(a,b,hash){ctx.location.hash=hash;},replaceState(a,b,hash){ctx.location.hash=hash;}},
   AbortSignal,Intl,Event,dispatchEvent:e=>listeners[e.type]?.forEach(fn=>fn(e)),
   fetch:async()=>({ok:true,json:async()=>({revision:1,strategy:{slots:[null,null,null]},
     positions:[],transactions:[],marks:[],audit:[],funded:"2026-12-14",performance:{curve:[]},basis:0,cash:1,netCapital:1,charges:0,realized:0})})};
@@ -47,6 +48,7 @@ for(const f of ["trinity_v2_ledger.js","trinity_navigation.js"])vm.runInContext(
   for(const fn of listeners.DOMContentLoaded||[])await fn();
   assert.equal(document.body.dataset.tmReady,"true");
   assert.equal(document.body.dataset.tmPage,"home");
+  assert.equal(ctx.location.hash,"#home");
   assert.equal(elements["#tmOptions"].hidden,true);
   for(const fn of listeners.load||[])await fn();
   assert.equal(ctx.trinityLedger.data.revision,1);
@@ -78,5 +80,5 @@ for(const f of ["trinity_v2_ledger.js","trinity_navigation.js"])vm.runInContext(
     assert.ok(elements["#uni"].children.length<=2);
   }
   assert.deepEqual(counts(),before);assert.equal(timers,1);
-  console.log("PASS: 22 routes × 50 cycles, native Executor, RS50, hidden-before-ready, stable listener and timer counts");
+  console.log("PASS: installed launch resets to Home, 22 routes × 50 cycles, native Executor, RS50, hidden-before-ready, stable listener and timer counts");
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -221,7 +221,17 @@ function init(){
  }
  })
  ready=true;
- route(current());
+ // Installed Chrome shortcuts can retain a previously saved route. Normalize
+ // the initial document URL only; hash changes inside the app still navigate.
+ const installed=window.navigator?.standalone===true||
+   ['standalone','minimal-ui','window-controls-overlay'].some(mode=>
+     window.matchMedia?.('(display-mode: '+mode+')')?.matches);
+ if(installed){
+   if(current()!=='home'){
+     try{history.replaceState(history.state,'','#home')}catch{location.hash='home'}
+   }
+   route('home');
+ }else route(current());
  document.body.dataset.tmReady='true';
 }
 // Loaded after other DOM-ready widgets so their containers are mounted first.
