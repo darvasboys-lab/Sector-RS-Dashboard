@@ -375,8 +375,14 @@ def rebuild(app):
     subprocess.run([PY,"-B",app/"open_dashboard.py","--headless"],cwd=app,timeout=7200,check=True)
     # Refresh the independent comparison feed even on the cached-stock fast path.
     target=verify_feed(app)
-    subprocess.run([PY,"-B","-c","from pathlib import Path; from trinity_mid_history import refresh; import sys; refresh(Path.cwd(),sys.argv[1])",target],
-                   cwd=app,timeout=180,check=True)
+    command=[PY,"-B","-c","from pathlib import Path; from trinity_mid_history import refresh; import sys; refresh(Path.cwd(),sys.argv[1],offline=len(sys.argv)>2)",target]
+    try:
+        subprocess.run(command,cwd=app,timeout=180,check=True)
+    except (subprocess.SubprocessError,OSError):
+        # Benchmark availability must not hold up the strategy or EOD marks.
+        # Repack only existing validated closes against the new target.
+        print("MidSmall provider refresh interrupted; retaining verified closes.",flush=True)
+        subprocess.run(command+["offline"],cwd=app,timeout=30,check=True)
 
 
 def candidate():

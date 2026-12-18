@@ -69,6 +69,13 @@ class Release(unittest.TestCase):
             self.assertFalse((self.site/name).exists())
         self.assertIn('location.origin==="https://dashboard.invalid"',(self.site/"trinity_v2_free_quotes.js").read_text())
 
+    def test_benchmark_timeout_preserves_refresh(self):
+        import subprocess
+        with patch.object(release,"verify_feed",return_value=self.day),patch.object(release.subprocess,"run",side_effect=[None,subprocess.TimeoutExpired("benchmark",180),None]) as run:
+            release.rebuild(self.app)
+        self.assertEqual(run.call_count,3)
+        self.assertEqual(run.call_args.args[0][-1],"offline")
+
     def test_install_branding(self):
         import struct
         self.stage()

@@ -30,6 +30,10 @@ class MidHistory(unittest.TestCase):
             with patch.object(h,"yahoo_closes",side_effect=RuntimeError),patch.object(h,"fetch_archive",side_effect=lambda d:(d,None)):
                 self.assertEqual(h.refresh(app,target,cache),out)
             self.assertEqual(h.read_js(app/h.FEED,h.VAR),out)
+            with patch.object(h,"yahoo_closes") as yahoo,patch.object(h,"fetch_archive") as archive:
+                self.assertEqual(h.refresh(app,target,cache,offline=True),out)
+                yahoo.assert_not_called()
+                archive.assert_not_called()
 
     def test_archive_exact_date_and_identity(self):
         raw="Index Name,Index Date,Closing Index Value\nNifty MidSmallcap 400,17-12-2026,21000.25\nNifty 50,17-12-2026,25000\nNifty MidSmallcap 400,16-12-2026,20000\n"

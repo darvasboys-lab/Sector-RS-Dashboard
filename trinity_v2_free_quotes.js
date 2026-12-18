@@ -74,7 +74,7 @@
         if(points.length<2||points[0].index<=0)return unavailable("Awaiting matching MidSmall 400 closes");
         start=points[0].date;baseline=points[0].index;compare=mid.get(start);comparisonClipped=true;
       }
-      comparisonClipped=comparisonClipped||points.at(-1).date!==end;
+      comparisonClipped=comparisonClipped||points.length!==curve.length||points.at(-1).date!==end;
     }else if(mode==="SINCE"){
       start=a.inception;baseline=100;points=curve;inception=true;
     }else if(["3D","1W","1M","6M"].includes(mode)){

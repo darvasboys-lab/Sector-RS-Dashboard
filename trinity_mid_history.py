@@ -76,19 +76,33 @@ def cached_close(folder, d):
 def yahoo_closes(start, end, allowed):
     import yfinance as yf
     ticker = yf.Ticker(SYMBOL)
-    bars = ticker.history(start=start, end=(date.fromisoformat(end) + timedelta(days=1)).isoformat(),
-                          interval="1d", auto_adjust=False, raise_errors=True, timeout=12)
-    if ticker.get_history_metadata().get("symbol") != SYMBOL:
-        return {}
     rows = {}
-    duplicate = set()
-    for at, value in bars["Close"].items():
-        d = (at.tz_convert("Asia/Kolkata") if at.tzinfo else at).date().isoformat()
-        if d in rows:
-            duplicate.add(d)
-        if d in allowed and start <= d <= end and price(value):
-            rows[d] = price(value)
-    return {d: p for d, p in rows.items() if d not in duplicate}
+    def collect(**kwargs):
+        bars = ticker.history(interval="1d", auto_adjust=False, raise_errors=True, timeout=12, **kwargs)
+        if ticker.get_history_metadata().get("symbol") != SYMBOL:
+            return {}
+        found, duplicate = {}, set()
+        for at, value in bars["Close"].items():
+            d = (at.tz_convert("Asia/Kolkata") if at.tzinfo else at).date().isoformat()
+            if d in found:
+                duplicate.add(d)
+            if d in allowed and start <= d <= end and price(value):
+                found[d] = price(value)
+        return {d: p for d, p in found.items() if d not in duplicate}
+    try:
+        rows.update(collect(start=start,end=(date.fromisoformat(end)+timedelta(days=1)).isoformat()))
+    except Exception:
+        pass
+    # Some Yahoo responses omit recent daily rows for explicit date ranges.
+    # Retry that short range once, still bounded by the verified target date.
+    recent=(date.fromisoformat(end)-timedelta(days=31)).isoformat()
+    if any(d>=recent and d not in rows for d in allowed):
+        try:
+            for d,p in collect(period="1mo").items():
+                rows.setdefault(d,p)
+        except Exception:
+            pass
+    return rows
 
 
 def archive_close(raw, d):
@@ -124,7 +138,7 @@ def fetch_archive(d):
         return d, None
 
 
-def refresh(app, target, cache_dir=None):
+def refresh(app, target, cache_dir=None, offline=False):
     if not day(target):
         raise ValueError("Invalid verified close target")
     # Price-chart dates come from the verified stock cache; no synthetic weekdays.
@@ -141,7 +155,7 @@ def refresh(app, target, cache_dir=None):
         if p:
             data[d] = (p, "Yahoo Finance daily")
     missing = sorted(allowed - data.keys())
-    if missing:
+    if missing and not offline:
         try:
             for d, p in yahoo_closes(missing[0], target, set(missing)).items():
                 if d in missing and price(p):
