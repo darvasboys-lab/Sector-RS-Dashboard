@@ -115,6 +115,119 @@
       benchmarkValue:benchmark.at(-1)?.[1]??null,partial,inception,comparisonClipped};
   }
   if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid,accountHistory,nextChartMode};return;}
+// Companion to Trinity's existing accountHistory() comparison in the quotes module.
+function installGemFlip(readSeries){
+  const styles=document.createElement('style');
+  styles.textContent=`
+  #strategyGPanel .sg-head.gf{position:relative;cursor:pointer;isolation:isolate}
+  #strategyGPanel .gf.gf-reverse>:not(.gf-face){visibility:hidden!important;pointer-events:none}
+  #strategyGPanel .gf:not(.gf-reverse)>.gf-face{display:none!important}
+  #strategyGPanel .gf .gf-face{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-radius:inherit;box-sizing:border-box;overflow:hidden;color:#203e36;background:radial-gradient(ellipse at top left,#e3f2e9,transparent 78%),linear-gradient(122deg,#fffef8,#fff7e4);box-shadow:inset 0 0 0 1px #bba76c42;font:550 11px/1.2 system-ui;font-variant-numeric:tabular-nums;letter-spacing:0;text-align:left;container-type:inline-size}
+  #strategyGPanel .gf-row{display:flex;align-items:center;justify-content:space-between;gap:5px}
+  #strategyGPanel .gf-key{display:flex;align-items:center;gap:14px}
+  #strategyGPanel .gf-key span{white-space:nowrap;color:#126650}
+  #strategyGPanel .gf-key span+span{color:#906015}
+  #strategyGPanel .gf-key span:before{content:"";display:inline-block;width:12px;margin-right:5px;vertical-align:middle;border-top:2px solid}
+  #strategyGPanel .gf-key span+span:before{border-top-style:dashed}
+  #strategyGPanel .gf-key b{font-size:15px;letter-spacing:-.4px;display:block;margin-top:2px}
+  #strategyGPanel .gf button.gf-auto{padding:4px 8px!important;border:1px solid #28574233!important;background:#fff9!important;color:#365a50!important;border-radius:20px!important;font:650 10px/1.25 system-ui!important;min-height:32px!important;width:auto!important;white-space:nowrap;box-shadow:none!important;cursor:pointer}
+  #strategyGPanel .gf button.gf-auto[aria-pressed=true]{background:#165c49!important;color:white!important}
+  #strategyGPanel .gf-plot{flex:1;min-height:0;width:100%;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);place-items:center;color:#53695e}
+  #strategyGPanel .gf-plot svg{display:block;width:100%;height:100%;min-height:0;overflow:visible}
+  #strategyGPanel .gf-foot{font:550 10px/1.2 system-ui;color:#50645d}
+  #strategyGPanel .gf-foot b{color:#234d40}
+  #strategyGPanel .gf [role=button]:focus-visible,#strategyGPanel .gf button.gf-auto:focus-visible{outline:2px solid #23735c;outline-offset:2px}
+  @container(max-width:370px){#strategyGPanel .gf-key{gap:8px;font-size:10px}#strategyGPanel .gf-key b{font-size:13px}#strategyGPanel .gf-key span:before{width:7px;margin-right:3px}#strategyGPanel .gf-foot{font-size:9px}}
+  @container(max-width:305px){#strategyGPanel .gf-key span:before{display:none}#strategyGPanel .gf button.gf-auto{padding:3px 5px!important;font-size:9px!important}#strategyGPanel .gf-key{gap:5px;font-size:9px}#strategyGPanel .gf-foot{font-size:8px}}
+  @media(min-width:901px){#strategyGPanel .gf.gf-reverse{min-height:144px;border-radius:19px}}
+  `;
+  document.head.append(styles);
+  const make=(tag,cls,txt)=>{const n=document.createElement(tag);n.className=cls;if(txt)n.textContent=txt;return n};
+  const percent=x=>(x>=.005?'+':'')+x.toFixed(2)+'%';
+  const day=d=>new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  let head,face,autoBtn,heading,plot,keys,foot,reverse=false,automatic=false,timer,busy=false,scene=0;
+  const active=()=>head?.isConnected&&!document.hidden&&document.body.dataset.tmPage==='home'&&!document.querySelector('dialog[open],.sg-edit-layout');
+  function schedule(){
+    clearTimeout(timer);
+    if(automatic&&!document.hidden)timer=setTimeout(()=>{
+      if(active()&&head.getClientRects().length&&!head.contains(document.activeElement)&&!busy)flip(false);
+      else schedule();
+    },10000);
+  }
+  function draw(){
+    const h=readSeries();
+    keys.replaceChildren();plot.replaceChildren();foot.replaceChildren();
+    const ok=h?.portfolio?.length>=2&&h.portfolio.length===h.benchmark?.length;
+    for(const [name,v] of [['Trinity',h?.value],['Nifty MidSmallcap 400',h?.benchmarkValue]]){
+      const n=make('span','',name);n.append(make('b','',ok?percent(v):'—'));keys.append(n);
+    }
+    if(!ok){plot.textContent=h?.reason||'Waiting for matching closes';foot.textContent='Tap to return to Three Gems';return}
+    const p=h.portfolio,q=h.benchmark,all=[...p,...q].map(r=>r[1]);
+    const low=Math.min(0,...all),high=Math.max(0,...all),range=high-low||1;
+    const X=r=>8+584*(r[0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1);
+    const Y=v=>high===low?50:89-78*(v-low)/range;
+    const path=rows=>rows.map((r,i)=>(i&&!r[3]?'L':'M')+X(r).toFixed(2)+' '+Y(r[1]).toFixed(2)).join(' ');
+    const line=(rows,color,dash)=>'<path d="'+path(rows)+'" stroke="'+color+'" stroke-width="'+(dash?1.8:2.35)+'" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" '+(dash?'stroke-dasharray="4 4"':'')+' fill="none"/><path d="M592 '+Y(rows.at(-1)[1])+'h.01" stroke="'+color+'" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/>';
+    const fill=p.some(r=>r[3])?'':'<path d="'+path(p)+' L592 100 H8 Z" fill="url(#gfWash)"/>';
+    plot.innerHTML='<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cumulative returns at matching closes. Solid green for Trinity, dashed gold for Nifty MidSmallcap 400."><defs><linearGradient id="gfWash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#158467" stop-opacity=".19"/><stop offset="1" stop-color="#158467" stop-opacity="0"/></linearGradient></defs>'+fill+'<path d="M8 '+Y(0)+'H592" stroke="#607467" stroke-opacity=".4" vector-effect="non-scaling-stroke" stroke-dasharray="2 4"/>'+line(q,'#b88227',true)+line(p,'#11765c',false)+'</svg>';
+    const spread=h.value-h.benchmarkValue;
+    foot.append(make('span','',day(h.start)+' – '+day(h.end)+' '+h.end.slice(0,4)),make('b','',h.comparisonClipped?'Matched closes':'Net return'),make('span','',(spread>0?'+':'')+spread.toFixed(2)+' pp'));
+    face.title='Realised + unrealised account return, adjusted for cash flows. Gap in percentage points. Tap to return.';
+  }
+  function setFace(back,focus){
+    reverse=back;head.classList.toggle('gf-reverse',back);
+    if(back){draw();if(focus)plot.focus({preventScroll:true})}
+    else if(focus)heading.focus({preventScroll:true});
+  }
+  async function flip(manual,keyboard=false){
+    if(busy)return;
+    const id=scene,target=!reverse,focus=keyboard;
+    if(manual&&!keyboard&&head.contains(document.activeElement))document.activeElement.blur();
+    busy=true;clearTimeout(timer);
+    const motion=head.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const turn=(a,b,easing)=>head.animate([a,b].map(d=>({transform:'perspective(1100px) rotateY('+d+'deg)'})),{duration:245,easing}).finished.catch(()=>{});
+    if(motion)await turn(0,90,'ease-in');
+    if(id!==scene)return;
+    setFace(target,focus);
+    if(motion)await turn(-90,0,'ease-out');
+    if(id===scene){busy=false;schedule()}
+  }
+  function mount(){
+    const next=document.querySelector('#strategyGPanel .sg-head');
+    if(!next||next===head)return;
+    head=next;scene++;if(busy)schedule();busy=false;head.classList.add('gf');
+    heading=head.querySelector('.sg-gems-heading');
+    face=make('div','gf-face');const row=make('div','gf-row');
+    keys=make('div','gf-key');autoBtn=make('button','gf-auto');autoBtn.type='button';
+    function toggle(){autoBtn.setAttribute('aria-pressed',String(automatic));autoBtn.textContent=automatic?'Pause 10s':'Auto 10s';autoBtn.title='Flip every 10 seconds'}
+    autoBtn.onclick=()=>{automatic=!automatic;autoBtn.blur();toggle();schedule()};toggle();
+    plot=make('div','gf-plot');foot=make('div','gf-row gf-foot');
+    row.append(keys,autoBtn);face.append(row,plot,foot);head.append(face);
+    for(const [node,label] of [[heading,'Three Gems · show return comparison'],[plot,'Return to Three Gems']]){
+      node.tabIndex=0;node.setAttribute('role','button');node.setAttribute('aria-label',label);node.title=label;
+      node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(true,true)}};
+    }
+    head.addEventListener('click',e=>{
+      // The sparkline replaces its SVG during the click. Use the original event
+      // path so a detached SVG child cannot also trigger the card flip.
+      if(e.composedPath().some(n=>n.matches?.('button,a,input,select,summary,textarea,[contenteditable]')))return;
+      if(!window.getSelection()?.toString())flip(true);
+    });
+    setFace(reverse,false);
+  }
+  document.addEventListener('sectorrs:strategy-g-rendered',mount);
+  document.addEventListener('DOMContentLoaded',mount);
+  document.addEventListener('visibilitychange',schedule);
+  window.addEventListener('hashchange',schedule);
+  window.addEventListener('ledgerChanged',()=>{mount();if(reverse&&head)draw()});
+  mount();
+}
+installGemFlip(()=>{
+  const ledger=window.trinityLedger;
+  const account=ledger?.enabled&&!ledger.error?ledger.data:null;
+  const dates=window.PRICE_CHART_INDEX?.dates||(window.RS_DATA?.daily_dates||[]).map(row=>row[0]);
+  return accountHistory(account,window.MARKET_INDEX_DATA,dates,'VS',window.TRINITY_MID_HISTORY);
+});
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const keys=["SectorRS.trinityV2.actualPortfolio.v1","SectorRS.trinityV2.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
   if(window.trinityLedger?.enabled)keys.splice(0,2);
