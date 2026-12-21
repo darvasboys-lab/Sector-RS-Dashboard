@@ -28,3 +28,37 @@ for(const [i,[day]] of daily_dates.entries()){
 }
 assert.deepEqual(emerging({daily_dates,snapshots},daily_dates.at(-1)[0]).rows.map(r=>[r.name,r.change]),[['Strong',3]]);
 assert.equal(emerging({daily_dates,snapshots},daily_dates.at(-1)[0],s=>s!=='C').rows.length,0);
+
+
+{
+ const {indexChart}=require("./trinity_market_header");
+ for(const [mid,gift,symbol] of [[false,false,"NSE:NIFTY"],[false,true,"NSEIX:NIFTY1!"],[true,false,"NSE:NIFTYMIDSML400"],[true,true,"NSE:NIFTYMIDSML400"]]){
+   const web=indexChart(mid,gift,false),intent=indexChart(mid,gift,true);
+   assert.equal(new URL(web).searchParams.get("symbol"),symbol);
+   assert.equal(web.split("?")[0],"https://www.tradingview.com/chart/");
+   assert.equal(intent.split("#")[0],web.replace("https:","intent:"));
+   assert.ok(intent.includes("#Intent;scheme=https;package=com.tradingview.tradingviewapp;"));
+   assert.equal(decodeURIComponent(intent.split("S.browser_fallback_url=")[1].split(";")[0]),web);
+ }
+ console.log("PASS: index card Android intents and matching TradingView web charts");
+}
+
+{
+ const {bindCharts}=require("./trinity_market_header");
+ const events={},urls=[],label={textContent:"NIFTY 50"};
+ let editing=false;
+ const card={dataset:{},style:{},setAttribute(){},closest:()=>editing,querySelector:()=>label,
+   addEventListener(type,fn){assert.ok(!events[type]);events[type]=fn}};
+ const doc={getElementById:id=>id==="tmCompactNifty"?card:null};
+ for(let i=0;i<10;i++)bindCharts(doc,true,url=>urls.push(url));
+ const event={key:"Enter",preventDefault(){}};
+ events.click(event);
+ label.textContent="GIFT NIFTY";
+ events.keydown(event);
+ label.textContent="NIFTY 50";
+ events.click(event);
+ editing=true;
+ events.click(event);
+ assert.deepEqual(urls.map(url=>decodeURIComponent(url.split("symbol=")[1].split("#")[0])),["NSE:NIFTY","NSEIX:NIFTY1!","NSE:NIFTY"]);
+ console.log("PASS: tap, keyboard, session switch, repeated refresh and layout editing");
+}
