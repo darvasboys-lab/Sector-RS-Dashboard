@@ -263,6 +263,25 @@ def test(browser,web,width,require_rs50=False):
           window.RS_DATA.daily_dates=window.RS_DATA.daily_dates.filter(r=>![0,6].includes(new Date(r[0]+"T00:00:00Z").getUTCDay()));
           window.trinityLiveQuotes.render();
         }""")
+        # The comparison uses account equity, never the basket or model return.
+        hero=page.locator("#strategyGPanel .sg-head")
+        hero.locator(".sg-gems-heading").tap()
+        back=hero.locator(".gf-face")
+        back.wait_for(state="visible")
+        assert back.locator(".gf-key b").all_text_contents()==["+2.50%","+2.00%"]
+        assert "+0.50 pp" in back.locator(".gf-foot").inner_text()
+        assert back.evaluate("""b=>b.scrollWidth<=b.clientWidth+1 &&
+            b.querySelector('svg').getBoundingClientRect().height>20"""),width
+        toggle=back.locator(".gf-auto")
+        assert toggle.get_attribute("aria-pressed")=="false"
+        toggle.tap()
+        assert toggle.get_attribute("aria-pressed")=="true"
+        toggle.tap()
+        assert toggle.get_attribute("aria-pressed")=="false"
+        page.wait_for_function("!document.querySelector('.sg-head').getAnimations().length")
+        back.locator(".gf-plot").tap()
+        back.wait_for(state="hidden")
+        page.wait_for_function("!document.querySelector('.sg-head').getAnimations().length")
         chart=page.locator("button.sg-basket-spark")
         basket=page.locator(".sg-basket")
         assert chart.is_visible() and chart.get_attribute("data-mode")=="1D"
