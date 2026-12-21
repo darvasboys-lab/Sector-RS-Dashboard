@@ -163,6 +163,60 @@ const trinityMarketHeader=(()=>{
     if(market)return dx<0?3:0;
     return (page==="home"&&dx<0)||(portfolio&&dx>0)?1:null;
   }
+  function bookmarkPosition(x,y,width,height){
+    const w=Math.max(1,width-32),h=Math.max(1,height-50);
+    return {x:Math.max(0,Math.min(1,x/w)),y:Math.max(0,Math.min(1,y/h))};
+  }
+  function movableTab(tab,show,cancelSwipe){
+    const key=()=>window.trinityLedger.preferenceKey?.("SectorRS.bookmark.v1")||"SectorRS.bookmark.v1";
+    let hold=null,block=false,position=null;
+    function place(p){
+      position=p;
+      tab.style.left=p?"calc("+100*p.x+"% - "+32*p.x+"px)":"0px";
+      tab.style.top=p?"clamp(env(safe-area-inset-top, 0px), calc("+100*p.y+"% - "+50*p.y+"px), calc(100% - 50px - env(safe-area-inset-bottom, 0px)))":"42%";
+      tab.style.borderRadius=!p||p.x===0?"0 14px 14px 0":p.x===1?"14px 0 0 14px":"14px";
+    }
+    function restore(){
+      try{
+        const p=JSON.parse(localStorage.getItem(key())||"null");
+        place([p?.x,p?.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)?p:null);
+      }catch{place(null)}
+    }
+    restore();
+    window.addEventListener?.("trinityPreferences",restore);
+    tab.oncontextmenu=e=>e.preventDefault();
+    tab.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||hold)return;
+      block=false;
+      const r=tab.getBoundingClientRect();
+      tab.setPointerCapture(e.pointerId);
+      hold={id:e.pointerId,x:e.clientX,y:e.clientY,dx:e.clientX-r.left,dy:e.clientY-r.top,start:position};
+      hold.timer=setTimeout(()=>{
+        hold.drag=true;block=true;cancelSwipe();buzz(20);tab.dataset.moving="true";
+      },350);
+    };
+    tab.onpointermove=e=>{
+      if(!hold||hold.id!==e.pointerId)return;
+      if(!hold.drag){
+        if(Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10){clearTimeout(hold.timer);block=true}
+        return;
+      }
+      place(bookmarkPosition(e.clientX-hold.dx,e.clientY-hold.dy,window.innerWidth,window.innerHeight));
+    };
+    tab.onlostpointercapture=tab.onpointercancel=tab.onpointerup=e=>{
+      if(!hold||hold.id!==e.pointerId)return;
+      clearTimeout(hold.timer);
+      if(hold.drag){
+        if(e.type!=="pointerup")place(hold.start);
+        else if(position)try{localStorage.setItem(key(),JSON.stringify(position))}catch{}
+      }
+      hold=null;delete tab.dataset.moving;
+    };
+    tab.onclick=e=>{
+      if(block&&e?.detail!==0){block=false;return}
+      show();
+    };
+  }
   function mountWatch(android,openChart){
     if(document.getElementById("twList")||!window.trinityLedger?.enabled)return;
     const make=(tag,cls,text)=>{
@@ -196,7 +250,9 @@ const trinityMarketHeader=(()=>{
 #uni .twMonths button{font-size:22px}
 #uni .twMonths button:disabled{opacity:.35}
 #uni .twDetail{color:#174937;font-weight:650;font-variant-numeric:tabular-nums}
-#twTab{display:none;position:fixed;left:0;top:42%;z-index:850;border:1px solid #fff;border-left:none;background:#175847;color:white;width:29px;height:50px;padding:0;border-radius:0 14px 14px 0;box-shadow:0 3px 14px #143c3422;touch-action:pan-y}
+#twTab{display:none;position:fixed;left:0;top:42%;z-index:850;border:1px solid #fff;border-left:none;background:#175847;color:white;width:32px;height:50px;min-width:0;box-sizing:border-box;padding:0;border-radius:0 14px 14px 0;box-shadow:0 3px 14px #143c3422;touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+#twTab[data-moving=true]{cursor:grabbing;background:#117659;box-shadow:0 0 0 5px #21896533,0 5px 14px #143c3455}
+#twTab svg{pointer-events:none}
 body[data-tm-page=home]:not(:has(dialog[open],.tm-top-editing,.sg-edit-layout)) #twTab{display:grid;place-items:center}
 #twList{position:fixed;inset:0 auto 0 0;margin:0;border:none;padding:0;width:min(91vw,410px);max-width:none;height:100dvh;max-height:none;background:linear-gradient(145deg,#ecf7f2,#fffaf0 48%,#f5f8f9);color:#18362f;border-radius:0 25px 25px 0;box-shadow:12px 0 42px #0c332933;font:15px system-ui,sans-serif;overflow:hidden;overscroll-behavior:contain}
 #twList[open]{display:flex;flex-direction:column}
@@ -211,11 +267,14 @@ body:has(#twList[open]){overflow:hidden}
 #twList .twHeading{flex:1;font-size:23px;font-weight:750;letter-spacing:-.7px}
 #twList .twEdit{font-size:14px;font-weight:600;color:#226453}
 #twList .twClose{font-size:25px;width:40px}
-#twList .twSortBar{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 16px 8px;margin-top:-8px;flex-wrap:wrap}
-#twList .twSortBar button{font-size:13px;font-weight:650;color:#526b61;padding:0 6px;border-radius:13px}
+#twList .twSortBar{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 14px 10px;flex-wrap:wrap;flex:none}
+#twList .twSortBar button{font-size:13px;font-weight:650;color:#195747;padding:0 10px;border-radius:13px;background:#ffffffd9;border:1px solid #c9dfd6}
+#twList .twSortBar button:disabled{opacity:1;color:#61736e;cursor:default}
+#twList .twSortBar button:last-child:not(:disabled){background:#175847;color:white}
+#twList .twSortBar button:last-child[aria-pressed="true"]{background:#106b52;color:white}
 #twList .twSortBar button[aria-pressed="true"]{background:#d9eee5;color:#115941}
 #twList .twProgress{font-size:11px;color:#506860;font-variant-numeric:tabular-nums}
-#twList .twScroll{overflow-anchor:none;flex:1;overflow:auto;overscroll-behavior:contain;background:#ffffffbd;border-radius:18px;padding:0 14px;margin:0 12px}
+#twList .twScroll{overflow-anchor:none;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;background:#ffffffbd;border-radius:18px;padding:0 14px;margin:0 12px}
 #twList .twRow{display:flex;align-items:center;border-bottom:1px solid #153c3014;gap:6px}
 #twList .twStock{flex:1;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;padding:14px 0;min-width:0;font-weight:700;font-size:clamp(13px,3.6vw,16px)}
 #twList .twName{overflow-wrap:anywhere;min-width:0}
@@ -229,7 +288,7 @@ body:has(#twList[open]){overflow:hidden}
 @media(prefers-reduced-motion:no-preference){#twList[open]{animation:twSlide .2s ease-out}@keyframes twSlide{from{transform:translateX(-100%)}}}
 `);
     const tab=make("button",""),panel=make("dialog",""),head=make("div","twHead"),title=make("div","twHeading"),edit=make("button","twEdit","Edit"),close=make("button","twClose","×");
-    tab.id="twTab";tab.title="Open watchlist";tab.setAttribute("aria-label",tab.title);
+    tab.id="twTab";tab.title="Open watchlist · Hold and drag to move";tab.setAttribute("aria-label",tab.title);
     tab.innerHTML='<svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true"><path d="M2 2h12v16l-6-4-6 4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
     panel.id="twList";panel.setAttribute("aria-label","Watchlist");close.setAttribute("aria-label","Close watchlist");
     const input=make("input","twSearch"),list=make("div","twScroll"),foot=make("div","twFoot"),add=make("button","twAdd"),error=make("div","twError");
@@ -275,7 +334,7 @@ body:has(#twList[open]){overflow:hidden}
       sort.setAttribute("aria-label",direction<0?"Highest change first. Show lowest first":"Show highest percentage change first");
       reorder();list.scrollTop=0;schedule();
     }
-    sort.onclick=()=>{setOrder(direction===-1?1:-1);buzz()};
+    sort.onclick=()=>{if(mode==="edit")render("view");setOrder(direction===-1?1:-1);buzz()};
     original.onclick=()=>setOrder(0);
     function stop(){clearTimeout(timer);request?.abort();request=null}
     function schedule(ms=100){
@@ -393,7 +452,8 @@ body:has(#twList[open]){overflow:hidden}
       const searching=mode==="search",adding=mode==="add"||searching,editing=mode==="edit";
       if(editing)direction=0;
       if(adding||editing)undo.hidden=true;
-      bar.hidden=editing||adding||items.length<2;
+      bar.hidden=adding;
+      original.disabled=sort.disabled=items.length<2;
       title.textContent=searching?"Search stocks":adding?"Add stock":"Watchlist";
       edit.hidden=adding||!items.length;edit.textContent=editing?"Done":"Edit";
       input.hidden=!adding;add.textContent=searching?"Close search":adding?"Back to watchlist":"+ Add stock";
@@ -438,7 +498,7 @@ body:has(#twList[open]){overflow:hidden}
       universe=watchSymbols([...Object.keys(window.PRICE_CHART_INDEX?.symbols||{}),...saved.keys()]).sort();
       direction=0;input.value="";removed=null;undo.hidden=true;panel.showModal();render(search?"search":"view");(search?input:close).focus();buzz();
     }
-    tab.onclick=()=>show();close.onclick=()=>panel.close();
+    movableTab(tab,()=>show(),()=>{gesture=null});close.onclick=()=>panel.close();
     panel.onclick=e=>{if(e.target===panel&&e.clientX>panel.getBoundingClientRect().right)panel.close()};
     panel.onclose=()=>{stop();list.replaceChildren();rows.clear();items=[]};
     edit.onclick=()=>render(mode==="edit"?"view":"edit");
@@ -454,6 +514,7 @@ body:has(#twList[open]){overflow:hidden}
     document.addEventListener("touchstart",e=>{
       gesture=null;
       if(e.touches.length!==1||e.target.closest(".twGrip,input,textarea,select,canvas,[contenteditable=true]"))return;
+      if(e.target.closest("#twTab")&&e.touches[0].clientX>44)return;
       const p=e.touches[0],page=document.body.dataset.tmPage;
       if(panel.open){
         const row=mode==="view"&&e.target.closest(".twRow");
@@ -485,7 +546,7 @@ body:has(#twList[open]){overflow:hidden}
       if(g.closing)panel.close();else show();
     },{passive:false});
   }
-  return {calendar,dayPnl,swipePage,miniPath,moved,watchOrder,watchPrice,watchSwipe,watchSymbols,chartUrl,mountWatch,emerging,savedNifty,displayEmerging,indexChart,bindCharts};
+  return {bookmarkPosition,movableTab,calendar,dayPnl,swipePage,miniPath,moved,watchOrder,watchPrice,watchSwipe,watchSymbols,chartUrl,mountWatch,emerging,savedNifty,displayEmerging,indexChart,bindCharts};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=trinityMarketHeader;
 else if(typeof document!=="undefined"){
