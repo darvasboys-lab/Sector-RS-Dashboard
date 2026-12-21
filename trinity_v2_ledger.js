@@ -117,7 +117,7 @@
     const p=data.prices[symbol];
     return {period:30,data:{...data,prices:{...data.prices,[symbol]:{...p,ema20:p.ema30,exitPeriod:30}}}};
   }
-  async function sync(op){
+  async function sync(op,inline=false){
     if(closed)return;
     if(busy){if(op)alert("Account sync in progress. Review and retry.");return;}
     busy=true;
@@ -144,8 +144,9 @@
       if(closed)return;
       if(!response.ok){
         if(op&&[400,409].includes(response.status)){
-          alert(payload.error||"Review the register and retry.");
+          if(!inline)alert(payload.error||"Review the register and retry.");
           if(response.status===409)setTimeout(()=>sync(),10);
+          if(inline)return {rejected:payload.error||"Review Trades before retrying.",conflict:response.status===409};
           return;
         }
         throw Error("Private account unavailable");
@@ -153,12 +154,17 @@
       if(payload.unchanged)return;
       if(!Number.isSafeInteger(payload.revision)||!Array.isArray(payload.strategy?.slots))throw Error("Invalid account response");
       account.data=payload;account.error="";lastIntent=null;
+      if(!op&&pendingBuy&&payload.transactions?.some(t=>t.id===pendingBuy.id)){
+        pendingBuy=null;
+        document.getElementById("tmPurchase")?.close();
+      }
       notify();
+      if(inline)return {saved:true};
       if(op)alert("Saved to the private register.");
     }catch(_){
       if(closed)return;
       account.error="Private account unavailable. Confirmations paused until sync succeeds.";
-      if(op)alert("Save status uncertain. Check Trades or Cash flows before retrying.");
+      if(op&&!inline)alert("Save status uncertain. Check Trades or Cash flows before retrying.");
       account.data=null;notify();
     }finally{busy=false;}
   }
@@ -205,7 +211,135 @@
       post(e,old);
     }catch(err){if(err)alert(err.message);}
   }
-  function trade(type,holding,signal){edit(type,null,holding,signal);}
+  // Keep a pending intent in memory only. A lost reply must never mint a new
+  // operation ID or silently rebase an execution onto a newer account.
+  let pendingBuy=null;
+  function purchase(h,signal){
+    if(closed||document.getElementById("tmPurchase"))return;
+    const d=node("dialog");d.id="tmPurchase";
+    d.setAttribute("aria-labelledby","tmPurchaseTitle");
+    const css=node("style",`
+      #tmPurchase{box-sizing:border-box;width:min(420px,94vw);max-height:92dvh;overflow:auto;margin:auto;padding:20px;border:1px solid #decba4;border-radius:22px;background:linear-gradient(#fff9e9,#fff 24%);color:#172d31;box-shadow:0 18px 60px #11272c38;font:14px/1.4 system-ui;text-align:left}
+      #tmPurchase::backdrop{background:#0b1e2a77;backdrop-filter:blur(3px)}
+      #tmPurchase form{display:grid;gap:12px;margin:0}
+      #tmPurchase h2{font-size:23px;letter-spacing:-.5px;margin:2px 0}
+      #tmPurchase small{color:#576267;font-size:12px}
+      #tmPurchase header>small:first-child{color:#875f15;letter-spacing:1.4px;font-weight:750}
+      #tmPurchase label{display:grid;gap:5px;min-width:0;color:#36474d;font-weight:600;font-size:13px}
+      #tmPurchase input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid #ccd5d7;background:white;color:#172d31;border-radius:11px;padding:9px;font:16px system-ui}
+      #tmPurchase input:focus{outline:2px solid #987323}
+      #tmPurchase .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      #tmPurchase section{background:#f5f7f6;border-radius:14px;padding:12px;display:grid;gap:6px}
+      #tmPurchase section div{display:flex;justify-content:space-between;gap:6px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+      #tmPurchase section div:last-child{border-top:1px solid #dce4e1;padding-top:7px;font-weight:700}
+      #tmPurchase button{min-height:46px;border:0;border-radius:12px;font:600 14px system-ui;background:#edf1ef;color:#254541}
+      #tmPurchase button[type=submit]{background:#164c43;color:white}
+      #tmPurchase button:disabled{opacity:.55}
+      #tmPurchase [role=alert]{color:#a32821;overflow-wrap:anywhere}
+      #tmPurchase [role=alert]:empty{display:none}
+    `);
+    const form=node("form"),head=node("header"),title=node("h2",h.symbol);
+    title.id="tmPurchaseTitle";
+    head.append(node("small","RECORD PURCHASE"),title,node("small",h.sector+" · Signal "+signal));
+    form.noValidate=true;form.autocomplete="off";form.append(head);
+    d.append(css,form);document.body.append(d);
+    const field=(parent,label,name,mode,value="")=>{
+      const wrap=node("label",label),input=node("input");
+      input.name=name;input.value=value;input.inputMode=mode;input.required=true;
+      wrap.append(input);parent.append(wrap);return input;
+    };
+    const date=field(form,"Purchase date","date","none");
+    date.type="date";date.removeAttribute("inputmode");date.max=today();date.value=today();
+    const pair=node("div",undefined,"pair");form.append(pair);
+    const quantity=field(pair,"Shares","quantity","numeric");
+    const price=field(pair,"Price per share (₹)","price","decimal");
+    const fees=field(form,"Total charges and taxes (₹)","fees","decimal","0");
+    const summary=node("section");
+    function row(label){
+      const line=node("div"),amount=node("strong","—");
+      line.append(node("span",label),amount);summary.append(line);return amount;
+    }
+    const cash=row("Available cash"),cost=row("Total incl. charges"),left=row("Cash after purchase");
+    const error=node("div");error.setAttribute("role","alert");
+    const actions=node("div",undefined,"pair"),cancel=node("button","Cancel"),save=node("button","Save purchase");
+    cancel.type="button";save.type="submit";actions.append(cancel,save);
+    form.append(summary,node("small","Reference assigned automatically. Saves to your ledger only. No broker order will be placed."),error,actions);
+    const revision=account.data?.revision;
+    let sending=false,attempt=null,duplicateReviewed=false;
+    function read(){
+      const a=account.data;
+      cash.textContent=moneyPaise(a?.cash);cost.textContent=left.textContent="—";
+      if(!a||account.error)throw Error("Wait for the portfolio to sync, then reopen this form.");
+      if(!a.funded)throw Error("Set starting capital in Portfolio → Overview first.");
+      if(a.revision!==revision)throw Error("Portfolio changed. Review Trades and reopen this form.");
+      if(!date.value||date.value<"2026-12-14"||date.value>today())throw Error("Enter the actual purchase date through today (IST).");
+      if(date.value<=signal)throw Error("Purchase must be after the signal on "+signal+".");
+      if(!/^[1-9]\d*$/.test(quantity.value.trim())||!Number.isSafeInteger(+quantity.value))throw Error("Enter a whole number of shares above zero.");
+      const e={type:"buy",date:date.value,signalDate:signal,symbol:h.symbol,sector:h.sector,quantity:+quantity.value};
+      try{e.price=paise(price.value);}catch{throw Error("Enter a positive price with up to two decimals.");}
+      try{e.fees=paise(fees.value,true);}catch{throw Error("Enter charges of zero or more with up to two decimals.");}
+      const total=e.price*e.quantity+e.fees;
+      if(!Number.isSafeInteger(total))throw Error("Check the share quantity and price.");
+      cost.textContent=moneyPaise(total);
+      if(!a.transactions.some(t=>t.date>e.date)){
+        left.textContent=moneyPaise(a.cash-total);
+        if(total>a.cash)throw Error("Insufficient cash. Short by "+moneyPaise(total-a.cash)+".");
+      }
+      return e;
+    }
+    function update(){
+      error.textContent="";
+      try{read();}catch(err){if(price.value&&quantity.value)error.textContent=err.message;}
+    }
+    form.oninput=update;update();
+    cancel.onclick=()=>d.close();
+    d.oncancel=ev=>{if(sending)ev.preventDefault();};
+    d.onclose=()=>d.remove();
+    function locked(value){for(const input of form.querySelectorAll("input"))input.disabled=value;}
+    function restore(op){
+      attempt=op;locked(true);save.textContent="Retry same save";
+      const e=op.event;
+      date.value=e.date;quantity.value=e.quantity;price.value=(e.price/100).toFixed(2);fees.value=(e.fees/100).toFixed(2);
+      update();error.textContent="Save unconfirmed. Check Trades. Retry uses the same reference.";
+    }
+    if(pendingBuy){
+      if(pendingBuy.event.symbol===h.symbol&&pendingBuy.event.signalDate===signal)restore(pendingBuy);
+      else{locked(true);save.disabled=true;error.textContent="Check Trades for the pending "+pendingBuy.event.symbol+" purchase before recording another.";}
+    }
+    form.onsubmit=async ev=>{
+      ev.preventDefault();
+      if(sending||closed||save.disabled)return;
+      if(busy){error.textContent="Portfolio syncing. Try again shortly.";return;}
+      if(!pendingBuy){
+        let event;
+        try{event=read();}catch(err){error.textContent=err.message;return;}
+        const same=account.data.transactions.some(t=>t.type==="buy"&&t.symbol===event.symbol&&t.date===event.date&&t.quantity===event.quantity&&t.price===event.price);
+        if(same&&!duplicateReviewed){
+          error.textContent="A matching purchase exists. Save again only for a separate execution.";
+          duplicateReviewed=true;save.textContent="Save separate fill";return;
+        }
+        if(!attempt)attempt={revision,id:crypto.randomUUID()};
+        attempt.event={...event,reference:"BUY-"+attempt.id};
+      }
+      if(!d.open||!attempt||(pendingBuy&&attempt!==pendingBuy))return;
+      sending=true;locked(true);save.disabled=cancel.disabled=true;save.textContent="Saving…";
+      pendingBuy=attempt;
+      const result=await sync(attempt,true);
+      if(closed)return;
+      sending=false;cancel.disabled=save.disabled=false;
+      if(result?.saved){
+        pendingBuy=null;form.replaceChildren(head,node("strong","Purchase saved to Trades."),cancel);
+        cancel.textContent="Done";cancel.focus();return;
+      }
+      if(result?.rejected){
+        pendingBuy=null;locked(false);save.textContent="Save purchase";error.textContent=result.rejected;
+        if(result.conflict)save.disabled=true;
+      }else restore(attempt);
+    };
+    form.addEventListener("input",()=>{duplicateReviewed=false;save.textContent="Save purchase";});
+    d.showModal();
+  }
+  function trade(type,holding,signal){if(type==="buy")return purchase(holding,signal);edit(type,null,holding,signal);}
   function view(p,{box,line,node,action,money}){
     const a=account.data;
     const cash=x=>money(x/100),pct=x=>Number.isFinite(x)?x.toFixed(2)+"%":"—";

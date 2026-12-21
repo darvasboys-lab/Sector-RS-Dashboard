@@ -470,7 +470,17 @@ def ledger_request(handler,write,ledger):
         return reply(200,snap)
     except Conflict as exc:
         return reply(409,{"error":str(exc)})
-    except (ValueError,TypeError,KeyError,OverflowError,RecursionError):
+    except (ValueError,TypeError,KeyError,OverflowError,RecursionError) as exc:
+        # Only expose known validation messages, never raw exceptions or account data.
+        if type(exc) is ValueError and str(exc) in {
+            "Insufficient available cash", "Duplicate execution or cash reference",
+            "Set starting capital first", "Three positions maximum and one stock per sector",
+            "Execution date outside regular trading sessions", "Invalid signal session",
+            "A verified signal must precede the fill", "Use a valid V2 date through today in IST",
+            "Correction requires missing closing prices", "Amount or quantity out of range",
+            "Sector mismatch", "Enter a distinct execution or cash reference",
+        }:
+            return reply(400,{"error":str(exc)})
         return reply(400,{"error":"Check dates, reference, cash, share quantity and fees. Duplicate or inconsistent entry rejected."})
     except Exception:
         return reply(503,{"error":"Private portfolio or backup unavailable. Check the register before retrying."})

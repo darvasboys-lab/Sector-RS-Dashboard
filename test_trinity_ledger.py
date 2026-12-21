@@ -36,6 +36,24 @@ class Portfolio(unittest.TestCase):
     def add(self,*a,**kw):
         return self.db.submit(self.request(*a,**kw))
 
+    def test_safe_purchase_errors(self):
+        h=Mock()
+        h.js.side_effect=lambda status,data:(status,data)
+        h.headers=Message()
+        body=json.dumps(self.request("buy",D1,quantity=1,symbol="ABC",price=100,fees=0,
+                                     sector="Tech",signalDate=D0)).encode()
+        h.headers["Content-Length"]=str(len(body))
+        h.headers["Content-Type"]="application/json"
+        with patch("trinity_sessions.session_day",return_value=True):
+            h.rfile=BytesIO(body)
+            self.assertEqual(ledger.ledger_request(h,True,self.db),(400,{"error":"Set starting capital first"}))
+            self.assertEqual(self.db.revision(),0)
+            h.rfile=BytesIO(body)
+            with patch.object(self.db,"submit",side_effect=ValueError("private details")):
+                status,result=ledger.ledger_request(h,True,self.db)
+                self.assertEqual(status,400)
+                self.assertNotIn("private details",result["error"])
+
     def open(self):
         self.add("capital",D0,amount=100000)
         return self.add("buy",D1,quantity=10,symbol="ABC",price=1000,fees=5,sector="Tech",signalDate=D0)
