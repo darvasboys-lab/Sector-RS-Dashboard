@@ -424,9 +424,11 @@
     const cash=x=>money(x/100),pct=x=>Number.isFinite(x)?x.toFixed(2)+"%":"—";
     if(two&&session&&p==="account"){
       const b=box(session.user==="udit"?"Udit":"Aman");
+      b.className+=" tm-account-tools";
       button(b,"Sign out",()=>settings("logout"));
-      button(b,"Pair private Telegram",()=>settings("telegram-pair"));
-      button(b,"Disconnect Telegram",()=>settings("telegram-unlink"));
+      const pair=node("div");pair.className="tm-pair-actions";b.append(pair);
+      button(pair,"Pair private Telegram",()=>settings("telegram-pair"));
+      button(pair,"Disconnect Telegram",()=>settings("telegram-unlink"));
       const d=node("details"),f=node("form");
       d.append(node("summary","Change password"),f);b.append(d);
       const inputs=["Current password","New password (12–128 characters)"].map((label,i)=>{
@@ -457,10 +459,14 @@
       if(!a.funded)button(b,"Set starting capital",()=>edit("capital"));
       else{
         line(b,"First purchase",a.inception||"Awaiting confirmation");
-        line(b,"Net capital",cash(a.netCapital));
+        const capitalRow=line(b,"Net capital",cash(a.netCapital));
         const opening=a.transactions.find(t=>t.type==="capital");
         if(opening?.id&&opening.date>="2026-12-14"){
-          button(b,"Edit starting capital",()=>editStartingCapital(a,opening));
+          capitalRow.classList.add("tm-capital-row");
+          const editCapital=action(capitalRow,"Edit",()=>editStartingCapital(a,opening));
+          editCapital.type="button";
+          editCapital.setAttribute("aria-label","Edit starting capital");
+          editCapital.title="Edit starting capital";
         }else if(opening?.date<"2026-12-14"){
           b.append(node("small","Imported opening balance. Use Cash flows for later deposits or withdrawals."));
         }

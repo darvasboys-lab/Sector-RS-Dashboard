@@ -232,7 +232,24 @@ def test(browser,web,width,require_rs50=False):
             quantity=2,price=10000,fees=0,cashAfter=80000)])
     page.goto(HOST+"/#account")
     page.reload(wait_until="load")
-    page.get_by_text("Edit starting capital",exact=True).click(timeout=6000)
+    edit=page.get_by_role("button",name="Edit starting capital",exact=True)
+    edit.wait_for(timeout=6000)
+    assert edit.evaluate("""b=>{
+      const [label,value,edit]=Array.from(b.parentElement.children,n=>n.getBoundingClientRect());
+      return label.right<=edit.left && edit.right<=value.left && edit.height>=40 &&
+        edit.top<value.bottom && edit.bottom>value.top && value.right<=innerWidth;
+    }""")
+    if two:
+        assert page.locator(".tm-account-tools").evaluate("""card=>{
+          const [title,logout,pair,password]=Array.from(card.children,n=>n.getBoundingClientRect());
+          const [a,b]=Array.from(card.querySelectorAll(".tm-pair-actions button"),n=>n.getBoundingClientRect());
+          return title.right<=logout.left && logout.bottom<=pair.top && a.right<=b.left &&
+            a.top===b.top && a.height===b.height && Math.abs(a.width-b.width)<1 &&
+            password.top>=pair.bottom && card.scrollWidth<=card.clientWidth+1;
+        }""")
+    if width<=900:
+        assert page.locator("#tmNav").evaluate("el=>getComputedStyle(el).backgroundColor==='rgb(255, 255, 255)'")
+    edit.click()
     capital=page.locator("#tmCapital")
     assert capital.evaluate("d=>d.open && d.scrollWidth<=d.clientWidth+1")
     amount=capital.locator("[name=amount]")
