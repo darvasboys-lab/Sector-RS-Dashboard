@@ -560,7 +560,10 @@
   }
   function setCagrButton(b){
     const s=account.error?null:cagrSnapshot(account.data,live);
-    b.textContent=cagrLabel(s);b.dataset.tone=tone(s?.cagr);
+    const label=cagrLabel(s),split=label.indexOf(" ");
+    b.replaceChildren(node("span",label.slice(0,split+1),"sg-rate-label"),node("span",label.slice(split+1),"sg-rate-value"));
+    b.dataset.tone=tone(s?.cagr);
+    b.dataset.long=String(label.length-split-1>7);
     b.setAttribute("aria-label","Personal "+b.textContent+(s?.asOf?" · "+s.source+" "+s.asOf:"")+" · view trade history");
     b.title="Personal CAGR · tap for all confirmed trades";
   }

@@ -596,7 +596,16 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
       riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));
       riskToggle.onclick=()=>{riskExpanded=!riskExpanded;riskbox.dataset.expanded=String(riskExpanded);riskToggle.setAttribute("aria-expanded",String(riskExpanded));riskToggle.textContent=riskExpanded?"Less":"Sizing details";};
       const cagr=account?.cagrButton?.();
-      if(cagr){riskbox.dataset.hasCagr="true";riskLabel.after(cagr);}
+      if(cagr){
+        riskbox.dataset.hasCagr="true";
+        if(riskbox.dataset.tone==="normal"){
+          const streak=el("span","Loss streak ","sg-streak");
+          streak.append(el("b",risk.streak+"/5"));
+          riskLabel.replaceChildren(el("span","Normal size","sg-size-state"),el("span",normalSize,"sg-normal-size"),el("span"," · ","sg-size-separator"),streak);
+          if(risk.trigger)riskLabel.append(el("span"," · Last trigger "+risk.trigger,"sg-last-trigger"));
+        }
+        riskLabel.after(cagr);
+      }
       riskbox.append(riskToggle);section.append(riskbox);
       if(storageError)section.append(el("div",storageError,"sg-note sg-warning"));
       if(data.prelaunch)section.append(el("div","Pre-launch watchlist · first prospective signal from 14 Dec 2026 or later; no historical portfolio imported.","sg-note sg-warning"));
