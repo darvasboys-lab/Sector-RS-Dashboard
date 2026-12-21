@@ -214,30 +214,109 @@
   // Keep a pending intent in memory only. A lost reply must never mint a new
   // operation ID or silently rebase an execution onto a newer account.
   let pendingBuy=null;
+  function ledgerStyle(){
+    return node("style",`
+      :is(#tmPurchase,#tmCapital){box-sizing:border-box;width:min(420px,94vw);max-height:92dvh;overflow:auto;margin:auto;padding:20px;border:1px solid #decba4;border-radius:22px;background:linear-gradient(#fff9e9,#fff 24%);color:#172d31;box-shadow:0 18px 60px #11272c38;font:14px/1.4 system-ui;text-align:left}
+      :is(#tmPurchase,#tmCapital)::backdrop{background:#0b1e2a77;backdrop-filter:blur(3px)}
+      :is(#tmPurchase,#tmCapital) form{display:grid;gap:12px;margin:0}
+      :is(#tmPurchase,#tmCapital) h2{font-size:23px;letter-spacing:-.5px;margin:2px 0}
+      :is(#tmPurchase,#tmCapital) small{color:#576267;font-size:12px}
+      :is(#tmPurchase,#tmCapital) header>small:first-child{color:#875f15;letter-spacing:1.4px;font-weight:750}
+      :is(#tmPurchase,#tmCapital) label{display:grid;gap:5px;min-width:0;color:#36474d;font-weight:600;font-size:13px}
+      :is(#tmPurchase,#tmCapital) input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid #ccd5d7;background:white;color:#172d31;border-radius:11px;padding:9px;font:16px system-ui}
+      :is(#tmPurchase,#tmCapital) input:focus{outline:2px solid #987323}
+      :is(#tmPurchase,#tmCapital) .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      :is(#tmPurchase,#tmCapital) section{background:#f5f7f6;border-radius:14px;padding:12px;display:grid;gap:6px}
+      :is(#tmPurchase,#tmCapital) section div{display:flex;justify-content:space-between;gap:6px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+      :is(#tmPurchase,#tmCapital) section div:last-child{border-top:1px solid #dce4e1;padding-top:7px;font-weight:700}
+      :is(#tmPurchase,#tmCapital) button{min-height:46px;border:0;border-radius:12px;font:600 14px system-ui;background:#edf1ef;color:#254541}
+      :is(#tmPurchase,#tmCapital) button[type=submit]{background:#164c43;color:white}
+      :is(#tmPurchase,#tmCapital) button:disabled{opacity:.55}
+      :is(#tmPurchase,#tmCapital) [role=alert]{color:#a32821;overflow-wrap:anywhere}
+      :is(#tmPurchase,#tmCapital) [role=alert]:empty{display:none}
+    `);
+  }
+  function editStartingCapital(a,old){
+    if(closed||document.getElementById("tmCapital"))return;
+    const dialog=node("dialog"),form=node("form"),head=node("header");
+    dialog.id="tmCapital";dialog.setAttribute("aria-labelledby","tmCapitalTitle");
+    const title=node("h2","Edit starting capital");title.id="tmCapitalTitle";
+    head.append(node("small","ACTUAL PORTFOLIO"),title,node("small","Original funding date · "+old.date));
+    const amount=node("input"),reason=node("input");
+    amount.inputMode="decimal";amount.name="amount";
+    amount.value=(old.amount/100).toFixed(2);
+    reason.name="reason";reason.maxLength=200;reason.placeholder="e.g. Correcting a typo";
+    const field=(label,input)=>{const wrap=node("label",label);wrap.append(input);return wrap;};
+    const summary=node("section");
+    function row(text){
+      const line=node("div"),value=node("strong","—");
+      line.append(node("span",text),value);summary.append(line);return value;
+    }
+    row("Previous starting capital").textContent=moneyPaise(old.amount);
+    const net=row("New net capital"),cash=row("New available cash");
+    const error=node("div");error.setAttribute("role","alert");
+    const actions=node("div",undefined,"pair"),cancel=node("button","Cancel"),save=node("button","Save correction");
+    cancel.type="button";save.type="submit";actions.append(cancel,save);
+    form.autocomplete="off";
+    form.append(head,node("small","Correct the original amount only. For money added or withdrawn later, use Cash flows."),
+      field("Starting capital (₹)",amount),summary,field("Reason for correction",reason),
+      node("small","This recalculates historical balances and returns. Trades stay unchanged."),error,actions);
+    dialog.append(ledgerStyle(),form);document.body.append(dialog);
+    let sending=false;
+    cancel.onclick=()=>dialog.close();
+    dialog.oncancel=e=>{if(sending)e.preventDefault();};
+    dialog.onclose=()=>dialog.remove();
+    function preview(){
+      error.textContent="";save.disabled=true;net.textContent=cash.textContent="—";
+      const raw=amount.value.trim();
+      let value;
+      try{
+        if(raw.includes(",")&&!/^\d{1,3}(?:,\d{2})*,\d{3}(?:\.\d{1,2})?$/.test(raw))throw Error();
+        value=paise(raw.replaceAll(",",""));
+      }catch{error.textContent="Enter a positive rupee amount with up to two decimals.";return;}
+      const delta=value-old.amount;
+      if(!Number.isSafeInteger(a.netCapital+delta)||!Number.isSafeInteger(a.cash+delta)){
+        error.textContent="Amount exceeds the ledger limit.";return;
+      }
+      net.textContent=moneyPaise(a.netCapital+delta);cash.textContent=moneyPaise(a.cash+delta);
+      if(a.cash+delta<0||a.transactions.some(t=>t.cashAfter+delta<0)){
+        error.textContent="This would leave insufficient cash for an existing transaction.";return;
+      }
+      save.disabled=!delta||!reason.value.trim();
+      return value;
+    }
+    form.oninput=preview;preview();
+    form.onsubmit=async ev=>{
+      ev.preventDefault();
+      if(closed||sending)return;
+      const value=preview();
+      if(save.disabled)return;
+      if(busy){error.textContent="Portfolio syncing. Try again shortly.";return;}
+      if(account.data?.revision!==a.revision||account.error){
+        error.textContent="Portfolio changed. Close and reopen this form.";return;
+      }
+      const op={id:crypto.randomUUID(),revision:a.revision,replace:old.id,reason:reason.value.trim(),
+        event:{type:"capital",date:old.date,reference:old.reference,amount:value}};
+      sending=true;cancel.disabled=save.disabled=amount.disabled=reason.disabled=true;
+      save.textContent="Saving…";
+      const result=await sync(op,true);
+      if(closed)return;
+      sending=false;cancel.disabled=false;cancel.textContent="Close";
+      if(result?.saved){
+        form.replaceChildren(head,node("strong","Starting capital corrected to "+moneyPaise(value)),cancel);
+        cancel.focus();return;
+      }
+      save.textContent="Save correction";
+      error.textContent=result?.rejected||"Save unconfirmed. Check Cash flows before trying again.";
+      if(result?.rejected&&!result.conflict)save.disabled=amount.disabled=reason.disabled=false;
+    };
+    dialog.showModal();amount.select();
+  }
   function purchase(h,signal){
     if(closed||document.getElementById("tmPurchase"))return;
     const d=node("dialog");d.id="tmPurchase";
     d.setAttribute("aria-labelledby","tmPurchaseTitle");
-    const css=node("style",`
-      #tmPurchase{box-sizing:border-box;width:min(420px,94vw);max-height:92dvh;overflow:auto;margin:auto;padding:20px;border:1px solid #decba4;border-radius:22px;background:linear-gradient(#fff9e9,#fff 24%);color:#172d31;box-shadow:0 18px 60px #11272c38;font:14px/1.4 system-ui;text-align:left}
-      #tmPurchase::backdrop{background:#0b1e2a77;backdrop-filter:blur(3px)}
-      #tmPurchase form{display:grid;gap:12px;margin:0}
-      #tmPurchase h2{font-size:23px;letter-spacing:-.5px;margin:2px 0}
-      #tmPurchase small{color:#576267;font-size:12px}
-      #tmPurchase header>small:first-child{color:#875f15;letter-spacing:1.4px;font-weight:750}
-      #tmPurchase label{display:grid;gap:5px;min-width:0;color:#36474d;font-weight:600;font-size:13px}
-      #tmPurchase input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid #ccd5d7;background:white;color:#172d31;border-radius:11px;padding:9px;font:16px system-ui}
-      #tmPurchase input:focus{outline:2px solid #987323}
-      #tmPurchase .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-      #tmPurchase section{background:#f5f7f6;border-radius:14px;padding:12px;display:grid;gap:6px}
-      #tmPurchase section div{display:flex;justify-content:space-between;gap:6px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
-      #tmPurchase section div:last-child{border-top:1px solid #dce4e1;padding-top:7px;font-weight:700}
-      #tmPurchase button{min-height:46px;border:0;border-radius:12px;font:600 14px system-ui;background:#edf1ef;color:#254541}
-      #tmPurchase button[type=submit]{background:#164c43;color:white}
-      #tmPurchase button:disabled{opacity:.55}
-      #tmPurchase [role=alert]{color:#a32821;overflow-wrap:anywhere}
-      #tmPurchase [role=alert]:empty{display:none}
-    `);
+    const css=ledgerStyle();
     const form=node("form"),head=node("header"),title=node("h2",h.symbol);
     title.id="tmPurchaseTitle";
     head.append(node("small","RECORD PURCHASE"),title,node("small",h.sector+" · Signal "+signal));
@@ -379,6 +458,12 @@
       else{
         line(b,"First purchase",a.inception||"Awaiting confirmation");
         line(b,"Net capital",cash(a.netCapital));
+        const opening=a.transactions.find(t=>t.type==="capital");
+        if(opening?.id&&opening.date>="2026-12-14"){
+          button(b,"Edit starting capital",()=>editStartingCapital(a,opening));
+        }else if(opening?.date<"2026-12-14"){
+          b.append(node("small","Imported opening balance. Use Cash flows for later deposits or withdrawals."));
+        }
         line(b,"Available cash",cash(a.cash));
         line(b,"Open cost incl. fees",cash(a.basis));
         line(b,"Realised P&L",cash(a.realized));
