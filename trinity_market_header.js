@@ -76,6 +76,16 @@ const trinityMarketHeader=(()=>{
     const age=now-Date.parse(q?.quoteAt);
     return good(q?.price)&&age>=-5000&&age<=(q.open?180000:604800000)?q:null;
   }
+  function watchOrder(items,quotes,direction,now){
+    if(!direction)return items.slice();
+    const changes=new Map(items.map(s=>[s,watchPrice(quotes.get(s),now)?.changePct]));
+    return items.slice().sort((a,b)=>{
+      const x=changes.get(a),y=changes.get(b);
+      if(!Number.isFinite(x))return Number.isFinite(y)?1:0;
+      if(!Number.isFinite(y))return -1;
+      return direction*(x-y);
+    });
+  }
   function mountWatch(android,openChart){
     if(document.getElementById("twList")||!window.trinityLedger?.enabled)return;
     const make=(tag,cls,text)=>{
@@ -100,7 +110,11 @@ body:has(#twList[open]){overflow:hidden}
 #twList .twHeading{flex:1;font-size:23px;font-weight:750;letter-spacing:-.7px}
 #twList .twEdit{font-size:14px;font-weight:600;color:#226453}
 #twList .twClose{font-size:25px;width:40px}
-#twList .twScroll{flex:1;overflow:auto;overscroll-behavior:contain;background:#ffffffbd;border-radius:18px;padding:0 14px;margin:0 12px}
+#twList .twSortBar{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 16px 8px;margin-top:-8px;flex-wrap:wrap}
+#twList .twSortBar button{font-size:13px;font-weight:650;color:#526b61;padding:0 6px;border-radius:13px}
+#twList .twSortBar button[aria-pressed="true"]{background:#d9eee5;color:#115941}
+#twList .twProgress{font-size:11px;color:#506860;font-variant-numeric:tabular-nums}
+#twList .twScroll{overflow-anchor:none;flex:1;overflow:auto;overscroll-behavior:contain;background:#ffffffbd;border-radius:18px;padding:0 14px;margin:0 12px}
 #twList .twRow{display:flex;align-items:center;border-bottom:1px solid #153c3014;gap:6px}
 #twList .twStock{flex:1;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;padding:14px 0;min-width:0;font-weight:700;font-size:16px}
 #twList .twName{overflow-wrap:anywhere;min-width:0}
@@ -119,7 +133,10 @@ body:has(#twList[open]){overflow:hidden}
     panel.id="twList";panel.setAttribute("aria-label","Watchlist");close.setAttribute("aria-label","Close watchlist");
     const input=make("input","twSearch"),list=make("div","twScroll"),foot=make("div","twFoot"),add=make("button","twAdd"),error=make("div","twError");
     input.type="search";input.placeholder="Search NSE symbol";input.setAttribute("aria-label",input.placeholder);error.setAttribute("role","status");
-    head.append(title,edit,close);foot.append(add);panel.append(head,input,error,list,foot);
+    let direction=0;
+    const bar=make("div","twSortBar"),original=make("button","","Added order"),sort=make("button","","% Change ↕"),progress=make("span","twProgress");
+    bar.append(original,progress,sort);
+    head.append(title,edit,close);foot.append(add);panel.append(head,input,error,bar,list,foot);
     document.head.append(css);document.body.append(tab,panel);
     let key,items=[],universe=[],mode,enabled=true,timer,request,gesture;
     const quotes=new Map(),attempts=new Map(),rows=new Map(),saved=new Map();
@@ -133,6 +150,27 @@ body:has(#twList[open]){overflow:hidden}
       const v=q?.changePct;
       el.price.append(make("small",v>0?"twUp":v<0?"twDown":"",Number.isFinite(v)?(v>0?"+":"")+v.toFixed(2)+"%":""));
     }
+    function reorder(){
+      if(mode==="add")return;
+      const now=Date.now();
+      const ordered=watchOrder(items,quotes,direction,now);
+      const pending=direction?items.filter(s=>!attempts.has(s)).length:0;
+      progress.textContent=enabled&&pending?(items.length-pending)+"/"+items.length:"";
+      for(const [i,s] of ordered.entries()){
+        const node=rows.get(s).node;
+        if(list.children[i]!==node)list.insertBefore(node,list.children[i]||null);
+      }
+    }
+    function setOrder(value){
+      direction=value;
+      original.setAttribute("aria-pressed",String(!direction));
+      sort.setAttribute("aria-pressed",String(!!direction));
+      sort.textContent="% Change "+(direction<0?"↓":direction>0?"↑":"↕");
+      sort.setAttribute("aria-label",direction<0?"Highest change first. Show lowest first":"Show highest percentage change first");
+      reorder();list.scrollTop=0;schedule();
+    }
+    sort.onclick=()=>setOrder(direction===-1?1:-1);
+    original.onclick=()=>setOrder(0);
     function stop(){clearTimeout(timer);request?.abort();request=null}
     function schedule(ms=100){
       clearTimeout(timer);
@@ -142,10 +180,17 @@ body:has(#twList[open]){overflow:hidden}
       if(!panel.open||panel.isConnected===false||document.hidden||!enabled||request)return;
       const box=list.getBoundingClientRect(),batch=[],now=Date.now();
       for(const [s,row] of rows){
+        if(direction){if(quotes.has(s)&&!watchPrice(quotes.get(s),now)){quotes.delete(s);paint(s)}continue}
         const rect=row.node.getBoundingClientRect();
         if(rect.bottom<box.top||rect.top>box.bottom)continue;
         paint(s);
         if(now-(attempts.get(s)||0)>=60000&&batch.length<4)batch.push(s);
+      }
+      if(direction){
+        // Include rows below the fold. Oldest attempts first avoid starving the tail.
+        const last=s=>attempts.get(s)||0;
+        batch.push(...items.filter(s=>now-last(s)>=60000).sort((a,b)=>last(a)-last(b)).slice(0,4));
+        reorder();
       }
       if(!batch.length)return schedule(10000);
       const ctrl=request=new AbortController();
@@ -165,6 +210,7 @@ body:has(#twList[open]){overflow:hidden}
         if(request===ctrl){
           request=null;
           for(const s of batch){attempts.set(s,Date.now());paint(s)}
+          if(direction)reorder();
           schedule(150);
         }
       }
@@ -177,6 +223,7 @@ body:has(#twList[open]){overflow:hidden}
     function render(next){
       stop();mode=next;error.textContent="";rows.clear();list.replaceChildren();
       const adding=mode==="add",editing=mode==="edit";
+      bar.hidden=adding||items.length<2;
       title.textContent=adding?"Add stock":"Watchlist";
       edit.hidden=adding||!items.length;edit.textContent=editing?"Done":"Edit";
       input.hidden=!adding;add.textContent=adding?"Back to watchlist":"+ Add stock";
@@ -194,7 +241,7 @@ body:has(#twList[open]){overflow:hidden}
           remove.onclick=()=>save(items.filter(x=>x!==s));node.append(remove);
         }
       }
-      list.scrollTop=0;schedule();
+      if(!adding)setOrder(items.length>1?direction:0);else list.scrollTop=0;
     }
     function show(){
       if(panel.open||document.body.dataset.tmPage!=="home"||document.querySelector("dialog[open],.tm-top-editing,.sg-edit-layout"))return;
@@ -208,7 +255,7 @@ body:has(#twList[open]){overflow:hidden}
         for(const row of sector[6]||[])if(good(row[9]))saved.set(row[0],{day,price:row[9]});
       }
       universe=watchSymbols([...Object.keys(window.PRICE_CHART_INDEX?.symbols||{}),...saved.keys()]).sort();
-      input.value="";panel.showModal();render("view");close.focus();
+      direction=0;input.value="";panel.showModal();render("view");close.focus();
     }
     tab.onclick=show;close.onclick=()=>panel.close();
     panel.onclick=e=>{if(e.target===panel&&e.clientX>panel.getBoundingClientRect().right)panel.close()};
@@ -220,7 +267,7 @@ body:has(#twList[open]){overflow:hidden}
     document.addEventListener("visibilitychange",()=>document.hidden?stop():schedule());
     document.addEventListener("sectorrs:live-quotes",e=>{
       enabled=e.detail?.enabled!==false;
-      if(!enabled){stop();quotes.clear();attempts.clear();rows.forEach((_,s)=>paint(s))}
+      if(!enabled){stop();quotes.clear();attempts.clear();rows.forEach((_,s)=>paint(s));if(panel.open)reorder()}
       else if(panel.open)schedule();
     });
     document.addEventListener("touchstart",e=>{
@@ -240,7 +287,7 @@ body:has(#twList[open]){overflow:hidden}
       }
     },{passive:false});
   }
-  return {watchPrice,watchSwipe,watchSymbols,chartUrl,mountWatch,emerging,savedNifty,displayEmerging,indexChart,bindCharts};
+  return {watchOrder,watchPrice,watchSwipe,watchSymbols,chartUrl,mountWatch,emerging,savedNifty,displayEmerging,indexChart,bindCharts};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=trinityMarketHeader;
 else if(typeof document!=="undefined"){

@@ -78,3 +78,12 @@ assert.equal(emerging({daily_dates,snapshots},daily_dates.at(-1)[0],s=>s!=='C').
  assert.ok(chartUrl("NSE:M&M",true).includes(encodeURIComponent(web)));
  console.log("PASS: watchlist symbols, swipe direction, quote expiry and TradingView routing");
 }
+{
+ const {watchOrder}=require("./trinity_market_header");
+ const items=["MISS","LOSS","UP","FLAT","UP2","STALE","NONE"];
+ const quotes=new Map([["LOSS",-1.5],["UP",2],["FLAT",0],["UP2",2],["STALE",9],["NONE",null]].map(([s,changePct])=>[s,{price:10,changePct,open:true,quoteAt:new Date(now-(s==="STALE"?181000:0)).toISOString()}]));
+ assert.deepEqual(watchOrder(items,quotes,-1,now),["UP","UP2","FLAT","LOSS","MISS","STALE","NONE"]);
+ assert.deepEqual(watchOrder(items,quotes,1,now),["LOSS","FLAT","UP","UP2","MISS","STALE","NONE"]);
+ assert.deepEqual(watchOrder(items,quotes,0,now),["MISS","LOSS","UP","FLAT","UP2","STALE","NONE"]);
+ console.log("PASS: both percent directions, ties, zero, missing, stale and original order");
+}
