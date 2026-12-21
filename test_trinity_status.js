@@ -87,3 +87,50 @@ assert.equal(emerging({daily_dates,snapshots},daily_dates.at(-1)[0],s=>s!=='C').
  assert.deepEqual(watchOrder(items,quotes,0,now),["MISS","LOSS","UP","FLAT","UP2","STALE","NONE"]);
  console.log("PASS: both percent directions, ties, zero, missing, stale and original order");
 }
+{
+ const {miniPath,dayPnl,swipePage,moved}=require("./trinity_market_header");
+ const end=Date.parse("2026-12-21T15:29:00+05:30");
+ const series=minuteBars=>miniPath({quoteAt:new Date(end).toISOString(),minuteBars});
+ assert.equal(series([[end-86400000,100],[end,20],[end+60000,4]]),"");
+ assert.equal(series([[end-60000,10],[end,20]]),"M1.0 29.0L79.0 3.0");
+ assert.ok(series([[end-60000,10],[end,10]]).includes("16.0"));
+ const days=["2026-12-18","2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-25"];
+ const a={inception:days[0],transactions:[{date:"2026-12-15",type:"capital",amount:10000},{date:days[1],type:"deposit",amount:5000},{date:days[2],type:"withdraw",amount:4000}],
+ marks:[10100,15050,11050,null,12000,12100].map((equity,i)=>({equity,date:days[i]})).filter(r=>r.equity!==null)};
+ assert.deepEqual([...dayPnl(a,days)],[[days[0],100],[days[1],-50],[days[2],0],[days[5],100]]);
+ assert.equal(dayPnl({...a,transactions:[]},days).size,0);
+ assert.equal(dayPnl({...a,marks:a.marks.slice(1)},days).has(days[1]),false);
+ assert.equal(swipePage("home",-110),1);assert.equal(swipePage("overview",-110),3);
+ assert.equal(swipePage("performance",110),1);assert.equal(swipePage("breadth",110),0);
+ assert.equal(swipePage("discover",110),null);
+ const input=["A","B","C"];
+ assert.deepEqual(moved(input,"A",2),["B","C","A"]);
+ assert.deepEqual(moved(input,"C",0),["C","A","B"]);
+ assert.deepEqual(input,["A","B","C"]);
+ console.log("PASS: watchlist minute bars, daily cash-adjusted P&L, missing sessions, swipes and reorder");
+}
+{
+ const {bookmarkPosition,movableTab}=require("./trinity_market_header");
+ assert.deepEqual(bookmarkPosition(-5,900,390,800),{x:0,y:1});
+ assert.deepEqual(bookmarkPosition(179,375,390,800),{x:.5,y:.5});
+ const context={window:{innerWidth:390,innerHeight:800,trinityLedger:{preferenceKey:k=>"test."+k}},
+  localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
+  setTimeout:f=>{timer=f;return 1},clearTimeout:()=>{timer=null},module:{exports:{}}};
+ let timer,opens=0,cancels=0;
+ const store=new Map();
+ require("node:vm").runInNewContext(require("node:fs").readFileSync(__dirname+"/trinity_market_header.js","utf8"),context);
+ function createTab(){
+   const tab={style:{},dataset:{},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:300})};
+   context.module.exports.movableTab(tab,()=>opens++,()=>cancels++);
+   return tab;
+ }
+ const t=createTab(),start={pointerId:1,isPrimary:true,button:0,clientX:10,clientY:310},end={...start,type:"pointerup"};
+ t.onpointerdown(start);t.onpointerup(end);t.onclick({detail:1});assert.equal(opens,1);
+ t.onpointerdown(start);timer();t.onpointermove({...start,clientX:189,clientY:385});t.onpointerup(end);t.onclick({detail:1});
+ assert.equal(opens,1);assert.equal(cancels,1);
+ assert.deepEqual(JSON.parse(store.get("test.SectorRS.bookmark.v1")),{x:.5,y:.5});
+ assert.equal(createTab().style.left,t.style.left);
+ const prev=t.style.left;t.onpointerdown(start);timer();t.onpointermove({...start,clientX:500});t.onpointercancel({...end,type:"pointercancel"});
+ assert.equal(t.style.left,prev);
+ console.log("PASS: bookmark tap, hold and drag, cancellation, bounds and saved position");
+}

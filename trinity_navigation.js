@@ -156,6 +156,8 @@ function portfolio(p){
  if(window.trinityLedger?.enabled){
    show('#trinityPerformance',p==='basket')
    if(group(p)===3&&p!=='basket')window.trinityLedger.view(p,{box,line,action,node,go,money})
+   if(p==='performance'&&window.trinityLedger.data&&!window.trinityLedger.error&&typeof trinityMarketHeader!=='undefined'&&trinityMarketHeader.calendar)
+     trinityMarketHeader.calendar(box('Daily P&L'),window.trinityLedger.data)
    return
  }
  const raw=read('actualPortfolio'),acc=Array.isArray(raw?.marks)&&Array.isArray(raw?.flows)?raw:null,s=read('strategyG')||{},held=Array.isArray(s.slots)?s.slots.filter(Boolean):[],a='#trinityActualPortfolio',l=a+' > details'
