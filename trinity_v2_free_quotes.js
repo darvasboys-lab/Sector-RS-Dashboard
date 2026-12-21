@@ -471,6 +471,17 @@ installGemFlip(()=>{
       const track=el("div",undefined,"tm-ema-track"),fill=el("div",undefined,"tm-ema-fill");fill.style.width=Math.min(100,Math.abs(result.distance)*20)+"%";track.append(fill);n.append(track);
       n.append(el("small","vs "+labelEma+" "+money(result.ema)+" · "+result.reference,"tm-ema-note"));
     }
+    // The price panel already displays the same confirmed EMA. Keep the
+    // distinct quote distance explicitly labelled, separate from close data.
+    if(watchOnly&&!opened&&result.label==="Market closed · monitor paused"&&
+       projected.confirmed&&projected.session===data.date&&Number.isFinite(projected.distance)&&
+       projected.ema===data.prices?.[s]?.ema20&&Number.isFinite(projected.ema)){
+      label.textContent="Monitor paused";
+      const distance=el("strong","CMP "+pct(projected.distance)+" vs "+labelEma,"tm-fresh-distance");
+      distance.title="Last quote against confirmed "+labelEma+" · "+projected.session+" · Monitor paused";
+      head.append(distance);
+      return;
+    }
     const live=el("div",undefined,"tm-ema-head");
     live.append(el("span",projected.label,"tm-ema-label"));
     if(Number.isFinite(projected.ema))live.append(el("strong",money(projected.ema)));
@@ -646,7 +657,7 @@ installGemFlip(()=>{
       const mark=math&&feed?.verified&&!feed.retained&&!feed.adjustedSymbols?.includes(s)&&!feed.adjustedSymbols?.some(x=>!feed.quarantinedSymbols?.includes(x))?math.dailyMark(feed.prices?.[s],q,feed.date,opened):null;
       if(mobileCmp){
         const change=el("strong",pct(mark?.pct),"sg-inline-return");change.dataset.tone=tone(mark?.pct);
-        mobileCmp.replaceChildren(el("span",q?money(q.price):"CMP —"),change);
+        mobileCmp.replaceChildren(el("span",q?(card.dataset.sgMode==="fresh"?"₹":"")+money(q.price):"CMP —"),change);
         mobileCmp.title=q?source(q)+" · "+time(q)+" · Daily return versus verified prior close":"Live price unavailable";
         mobileCmp.setAttribute("aria-label",q?"Current market price "+money(q.price)+" rupees, daily return "+pct(mark?.pct):"Current market price unavailable");
       }

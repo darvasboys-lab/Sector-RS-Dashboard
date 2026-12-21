@@ -627,6 +627,11 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
         card.dataset.sgQuantity=String(held?.quantity||fillTotals(held?.actualFills)?.quantity||"");
         const label=item.extra?"OPEN SLOT":secondary?"WATCH "+String(displayIndex+1).padStart(2,"0"):"GEM "+String(displayIndex+1).padStart(2,"0");
         card.append(el("div",label+" · "+(held?"HELD":!usable?"PREVIEW":r?"CANDIDATE":"CASH"),"sg-gem-label"));
+        if(secondary){
+          const tag=card.firstElementChild;
+          tag.textContent=label;
+          tag.append(el("span",!usable?"Saved preview":item.extra?"Open slot candidate":"Independent ranking","fr-source"));
+        }
         const top=el("div",undefined,"sg-top");
         if(r){
           const link=el("a",r.symbol,"sg-name sg-link");
@@ -647,11 +652,13 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
         if(r){const live=el("strong","—","sg-live-return");live.dataset.tone="flat";live.title="Session price return versus previous verified close";top.append(live);}
         top.append(el("span",held?(Number.isFinite(held.targetWeight)?(100*held.targetWeight).toFixed(2)+"% at signal":"Held"):(risk.known?(100*risk.weight).toFixed(2)+"%":"—"),"sg-meta"));
         card.append(top,el("div",r?.sector||(verified?"No eligible distinct-sector candidate":"Completed-session data missing"),"sg-meta sg-sector-name"));
+        if(secondary)top.append(card.lastElementChild);
         if(r){
           card.append(el("div","Sector peers · TradingView ↗","sg-navhint"));
           const prices=el("div",undefined,"sg-price");
           const close=el("span"),ema=el("span");
-          close.append(el("small","Close","sg-meta"),el("strong",money(p?.close)));
+          const priceText=v=>secondary&&Number.isFinite(v)?"₹"+money(v):money(v);
+          close.append(el("small",secondary?"Closing price":"Close","sg-meta"),el("strong",priceText(p?.close)));
           const change=p?.changePct;
           const rounded=Number.isFinite(change)?Math.round(change*100)/100:null;
           const tone=rounded>0?"up":rounded<0?"down":"flat";
@@ -659,7 +666,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
           const changeEl=el("small",changeLabel,"sg-change sg-change-"+tone);
           changeEl.title="Latest completed session ("+(data.date||"unavailable")+") versus preceding session close; adjusted daily prices, not live intraday change.";
           close.append(changeEl);
-          const active=held?signal(held,data,usable).ema:20;const activeValue=active===30?p?.ema30:active===20?p?.ema20:null;ema.append(el("small",active?"Active EMA"+active:"Active EMA · WAIT","sg-meta"),el("strong",money(activeValue)));
+          const active=held?signal(held,data,usable).ema:20;const activeValue=active===30?p?.ema30:active===20?p?.ema20:null;ema.append(el("small",active?"Active EMA"+active:"Active EMA · WAIT","sg-meta"),el("strong",priceText(activeValue)));
           if(Number.isFinite(p?.close)&&Number.isFinite(activeValue)&&activeValue>0){
             const distance=100*(p.close/activeValue-1);
             ema.append(el("small",(distance>0?"+":"")+distance.toFixed(2)+"% vs EMA"+active,"sg-change sg-change-"+(distance>0?"up":distance<0?"down":"flat")));
@@ -715,7 +722,19 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
           const kind=r.state==="ready"?"Ready":r.state==="emerging"&&r.earlyPlan?"Early plan":r.state==="watch"?"Watch":r.state==="emerging"?"Emerging":"Independent";
           // The shared data-status notice already explains unverified snapshots.
           // Do not repeat PREVIEW / WAIT on each candidate card or imply BUY.
-          if(item.independent&&i<0)card.append(el("div",state.slots.some(h=>h?.symbol===r.symbol)?"WATCHLIST · ALREADY HELD":"WATCHLIST ONLY","sg-status sg-muted"));
+          if(item.independent&&i<0){
+            card.dataset.watchOnly="true";
+            const owned=state.slots.some(h=>h?.symbol===r.symbol);
+            const badge=el("div",undefined,"sg-status sg-muted");
+            if(owned){
+              badge.classList.add("fr-owned");
+              const caption=el("div");
+              caption.append(el("strong","Already held"),el("small","In your portfolio"));
+              badge.append(caption);
+            }
+            badge.append(el("span","Watchlist only"));
+            card.append(badge);
+          }
           else if(usable&&risk.known)card.append(el("div",risk.remaining>0?"BUY / HALF SIZE":"BUY / NOT HELD","sg-status sg-buy"));else if(usable)card.append(el("div","WAIT / SIZING","sg-status sg-muted"));
           const metrics=el("div",undefined,"sg-gem-metrics");
           metrics.append(el("span",kind,"sg-kind sg-kind-"+r.state));
@@ -728,7 +747,12 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
           }
           card.insertBefore(metrics,card.querySelector(".sg-navhint")||card.querySelector(".sg-price")||card.querySelector(".sg-status")||null);
           if(usable)card.append(el("div",item.independent&&i<0?"Independent ranking · not an available portfolio entry":"Entry: next trading session close · no extra trigger","sg-meta"));
-          card.append(whyCard(r,data,usable,item.independent));
+          const reasons=whyCard(r,data,usable,item.independent);
+          if(secondary){
+            const weight=top.querySelector(":scope > .sg-meta:not(.sg-sector-name)");
+            if(weight)reasons.append(el("small","Signal allocation · "+weight.textContent));
+          }
+          card.append(reasons);
           card.append(button("Bought? · Confirm purchase",()=>{
             if(i<0)return;
             if(account)return account.trade("buy",r,data.date);
@@ -781,9 +805,16 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
       if(count){
         const title=el("div",undefined,"sg-recommendation-heading"),row=el("div",undefined,"sg-fresh-header"),label=el("div");
         label.append(el("span","TODAY'S MARKET WATCHLIST","sg-eyebrow"),el("h2","Fresh Recommendations"));
-        const refresh=el("button",freshRefreshBusy?"Refreshing…":"↻ Hard refresh","sg-fresh-refresh");refresh.type="button";refresh.disabled=freshRefreshBusy;refresh.onclick=hardFresh;row.append(label,refresh);title.append(row);
+        const refresh=el("button",freshRefreshBusy?"Refreshing…":"↻ Hard refresh","sg-fresh-refresh");refresh.type="button";
+        refresh.title=refresh.getAttribute("aria-label")||refresh.textContent;
+        refresh.setAttribute("aria-label",refresh.title);
+        refresh.textContent=freshRefreshBusy?"…":"↻";
+        refresh.disabled=freshRefreshBusy;refresh.onclick=hardFresh;row.append(label,refresh);title.append(row);
         const stamp=update?.target===data.date?rankTime(update.checkedAt):"";
-        title.append(el("small",(usable?"Verified ranking · ":"Saved / preview ranking · ")+(data.date||"Unavailable")+" · Market close 15:30 IST"+(stamp?" · Feed checked "+stamp:""),"sg-fresh-stamp"));
+        const verifiedDate=validDate(data.date)?new Date(data.date+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}):"Unavailable";
+        const stampLine=el("small",(usable?"✓ Verified ranking · ":"Saved / preview ranking · ")+verifiedDate+(stamp?" · "+(stamp.startsWith(verifiedDate.slice(0,-5)+", ")?stamp.split(", ").at(-1):stamp):""),"sg-fresh-stamp");
+        stampLine.title="Market close 15:30 IST"+(stamp?" · Feed checked "+stamp:"");
+        title.append(stampLine);
         if(freshRefreshNote){const note=el("small",freshRefreshNote,"sg-fresh-stamp");note.setAttribute("role","status");title.append(note);}
         if(!freshGrid.children.length)title.append(el("small","No qualifying recommendations in this feed.","sg-fresh-stamp"));
         section.append(title,freshGrid);
