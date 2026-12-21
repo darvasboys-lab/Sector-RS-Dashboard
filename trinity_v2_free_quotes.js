@@ -155,7 +155,128 @@
     const svg='<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cumulative returns from zero.'+(p[1][3]?' Dotted opening connects to the first matched close. Intermediate closes unavailable.':'')+' Trinity '+percent(p.at(-1)[1])+', Nifty MidSmallcap 400 '+percent(q.at(-1)[1])+'."><defs><linearGradient id="gfWash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#158467" stop-opacity=".19"/><stop offset="1" stop-color="#158467" stop-opacity="0"/></linearGradient></defs>'+fill+'<path d="M8 '+Y(0)+'H592" stroke="#607467" stroke-opacity=".4" vector-effect="non-scaling-stroke" stroke-dasharray="2 4"/>'+line(q,'#b88227',true)+line(p,'#11765c',false)+'<path d="M8 '+Y(0)+'h.01" stroke="#234d40" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/></svg>';
     return {svg,Y};
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
+  // One trade spans the first fill through the final sale. The ledger already
+  // attributes fees and partial-sale P&L, in paise, to each execution.
+  function strategyHealth(a,raw,calendar=[],history){
+    const open=new Map(),closed=[];
+    for(const t of a.transactions||[]){
+      if(t.type!=='buy'&&t.type!=='sell')continue;
+      const x=open.get(t.symbol)||{qty:0,cost:0,pnl:0};
+      if(t.type==='buy'){
+        x.qty+=t.quantity;
+        x.cost+=t.price*t.quantity+(t.fees??0);
+        open.set(t.symbol,x);
+      }else{
+        x.qty-=t.quantity;
+        x.pnl+=t.realized;
+        if(x.qty===0){
+          if(x.cost>0&&Number.isFinite(x.pnl))closed.push({pnl:x.pnl,pct:100*x.pnl/x.cost});
+          open.delete(t.symbol);
+        }
+      }
+    }
+    const wins=closed.filter(x=>x.pnl>0),losses=closed.filter(x=>x.pnl<0);
+    const sum=(xs,k)=>xs.reduce((s,x)=>s+x[k],0);
+    const mean=xs=>xs.length?sum(xs,'pct')/xs.length:null;
+    const mids=midCloses(raw,history),curve=a.performance?.curve||[];
+    const sessions=[...new Set([...calendar.filter(isDay),...mids.keys(),...curve.map(p=>p.date)])].sort();
+    const previous=new Map(sessions.map((d,i)=>[d,sessions[i-1]]));
+    let beats=0,days=0;
+    if(curve.length&&curve.at(-1).date===a.marks?.at(-1)?.date){
+      for(let i=0;i<curve.length;i++){
+        const p=curve[i],prior=previous.get(p.date),prev=curve[i-1];
+        if(prev?prev.date!==prior:p.date!==a.inception)continue;
+        const base=prev?prev.index:100;
+        if(!(base>0)||!Number.isFinite(p.index)||!mids.has(prior)||!mids.has(p.date))continue;
+        days++;
+        if(p.index/base-mids.get(p.date)/mids.get(prior)>1e-12)beats++;
+      }
+    }
+    const n=closed.length;
+    return {n,wins:wins.length,losses:losses.length,flat:n-wins.length-losses.length,
+      winRate:n?100*wins.length/n:null,avgWin:mean(wins),avgLoss:mean(losses),
+      factor:losses.length?sum(wins,'pnl')/-sum(losses,'pnl'):null,expectancy:mean(closed),
+      drawdown:curve.length?a.performance.drawdown:null,beats,days,beatRate:days?100*beats/days:null};
+  }
+
+  function installHealth(){
+    const css=document.createElement('style');
+    css.textContent=`
+    body:not([data-tm-page=home]) #tmStrategyHealth,.sg-edit-layout #tmStrategyHealth{display:none!important}
+    #tmStrategyHealth{grid-column:1/-1;order:999;min-width:0;box-sizing:border-box;margin:18px 0 14px;padding:clamp(14px,3vw,24px);border-radius:23px;border:1px solid #d4ddce;background:linear-gradient(120deg,#f1faf6,#fff 57%,#fff9ec);color:#193c33;font:500 13px/1.4 system-ui;box-shadow:0 4px 14px #193c330a;font-variant-numeric:tabular-nums;container-type:inline-size}
+    #tmStrategyHealth .th-row{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+    #tmStrategyHealth .th-title{font-size:19px;letter-spacing:-.5px;font-weight:750;color:#142f28}
+    #tmStrategyHealth .th-period{color:#755518;background:#faf0d8;padding:4px 10px;border-radius:16px;font-size:11px;font-weight:680}
+    #tmStrategyHealth .th-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 0;gap:0 16px}
+    #tmStrategyHealth .th-stat{border-top:1px solid #dfe7de;padding:12px 0;min-width:0}
+    #tmStrategyHealth .th-label,#tmStrategyHealth .th-note{font-size:12px;color:#53675e}
+    #tmStrategyHealth .th-val{display:block;font-size:clamp(18px,5cqw,23px);font-weight:740;letter-spacing:-.5px;overflow-wrap:anywhere}
+    #tmStrategyHealth .th-up{color:#11664e}
+    #tmStrategyHealth .th-down{color:#ac3546}
+    #tmStrategyHealth .th-bar{height:6px;display:flex;border-radius:6px;overflow:hidden;background:#e3e9e5;margin:10px 0 7px}
+    #tmStrategyHealth .th-summary{margin-top:14px}
+    #tmStrategyHealth .th-bench{border-top:1px solid #dddfd3;padding:12px 0}
+    #tmStrategyHealth summary{cursor:pointer;color:#4c6357;font-size:12px;padding:5px 0}
+    @container(min-width:620px){#tmStrategyHealth .th-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    `;
+    document.head.append(css);
+    const node=(tag,cls,txt)=>{
+      const el=document.createElement(tag);el.className='th-'+cls;
+      if(txt!==undefined)el.textContent=txt;return el;
+    };
+    const fmt=(v,signed=false)=>Number.isFinite(v)?(signed&&v>=0.005?'+':'')+v.toFixed(2)+'%':'—';
+    function mount(){
+      const host=document.getElementById('strategyGPanel'),account=window.trinityLedger;
+      const old=document.getElementById('tmStrategyHealth');
+      if(!host||!account?.enabled){old?.remove();return}
+      const card=document.createElement('section');
+      card.id='tmStrategyHealth';card.setAttribute('aria-label','Strategy Health');
+      const title=node('div','row');
+      const heading=node('div','title','Strategy Health');
+      heading.setAttribute('role','heading');heading.setAttribute('aria-level','2');
+      title.append(heading,node('span','period','Since inception'));card.append(title);
+      const a=account.data;
+      if(account.error||!a){
+        card.append(node('div','note',account.error?'Account data unavailable':'Waiting for account data…'));
+      }else{
+        const dates=window.PRICE_CHART_INDEX?.dates||(window.RS_DATA?.daily_dates||[]).map(r=>r[0]);
+        const h=strategyHealth(a,window.MARKET_INDEX_DATA,dates,window.TRINITY_MID_HISTORY);
+        const row=node('div','row');row.classList.add('th-summary');
+        row.append(node('strong','count',h.n+' closed trade'+(h.n===1?'':'s')),
+          node('span','note',h.wins+' won · '+h.losses+' lost · '+h.flat+' flat'));
+        const bar=node('div','bar');bar.setAttribute('aria-hidden','true');
+        if(h.n)for(const [n,c] of [[h.wins,'#168062'],[h.losses,'#bd5161'],[h.flat,'#c5b68c']]){
+          const part=node('span','piece');part.style.flex=String(n);part.style.background=c;bar.append(part);
+        }
+        card.append(row,bar);
+        const grid=node('div','grid');
+        for(const [label,value,tone] of [
+          ['Win rate',fmt(h.winRate)],['Profit factor',h.factor===null?'—':h.factor.toFixed(2)+'×'],
+          ['Average winner',fmt(h.avgWin,true),h.avgWin],['Average loser',fmt(h.avgLoss,true),h.avgLoss],
+          ['Expectancy / trade',fmt(h.expectancy,true),h.expectancy],['Max drawdown',fmt(h.drawdown),h.drawdown]]){
+          const stat=node('div','stat'),val=node('span','val',value);
+          if(tone)val.classList.add(tone>0?'th-up':'th-down');
+          stat.append(node('span','label',label),val);grid.append(stat);
+        }
+        const bench=node('div','row');bench.classList.add('th-bench');
+        const text=node('div','benchtext');
+        text.append(node('strong','name','Days beating Nifty MidSmallcap 400'),
+          node('div','note',h.days?h.beats+' of '+h.days+' matched sessions':'Awaiting matched closes'));
+        bench.append(text,node('span','val',fmt(h.beatRate)));card.append(grid,bench);
+        if(!h.n)card.append(node('div','note','Trade metrics appear after your first full exit.'));
+        const info=node('details','note');info.open=!!old?.querySelector('details')?.open;
+        info.append(node('summary','help','How these are calculated'),node('div','note',
+          'Each fully exited position counts once, including partial sales and recorded fees. Returns use total purchase cost. Flat trades count in win rate and expectancy. Expectancy is the average return across closed trades. Profit factor divides total net gains by absolute net losses and needs a loss. Drawdown uses verified account closes adjusted for cash flows. Benchmark wins compare daily returns on consecutive matched trading sessions. A dash means insufficient data.'));
+        card.append(info);
+      }
+      old?.remove();host.append(card);
+    }
+    document.addEventListener('sectorrs:strategy-g-rendered',mount);
+    document.addEventListener('DOMContentLoaded',mount);
+    window.addEventListener('ledgerChanged',mount);
+    mount();
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={strategyHealth,rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
 // Companion to Trinity's existing accountHistory() comparison in the quotes module.
 function installGemFlip(readSeries){
   const styles=document.createElement('style');
@@ -293,6 +414,7 @@ function installGemFlip(readSeries){
   window.addEventListener('ledgerChanged',()=>{mount();if(reverse&&head)draw()});
   mount();
 }
+installHealth();
 let gemLive=null;
 installGemFlip(()=>{
   const ledger=window.trinityLedger;
