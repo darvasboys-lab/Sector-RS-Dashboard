@@ -227,6 +227,42 @@ def test(browser,web,width,require_rs50=False):
     # A same-document hash change does not necessarily fetch the private ledger.
     page.reload(wait_until="load")
     page.wait_for_function("window.trinityLedger?.data?.revision===5")
+    # Exercise the real private form with synthetic replies only.
+    saved=[]
+    def record(route):
+        op=route.request.post_data_json
+        saved.append(op)
+        if len(saved)==1:
+            return route.fulfill(status=400,json={"error":"Invalid signal session"})
+        if len(saved)==2:
+            return route.abort()
+        return route.fulfill(json=dict(ledger_fixture,revision=6,
+            transactions=ledger_fixture["transactions"]+[dict(op["event"],id=op["id"])]))
+    page.route("**/api/trinity-v2/ledger",lambda r:record(r) if r.request.method=="POST" else r.fallback())
+    page.evaluate("trinityLedger.trade('buy',{symbol:'TESTC',sector:'Synthetic TESTC'},'2026-12-14')")
+    form=page.locator("#tmPurchase")
+    assert form.evaluate("d=>d.open && d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().right<=innerWidth")
+    form.locator("[name=date]").fill("2026-12-15")
+    form.locator("[name=quantity]").fill("1.5")
+    form.locator("[name=price]").fill("100.25")
+    assert "whole number" in form.inner_text()
+    form.locator("[name=quantity]").fill("9")
+    assert "Insufficient cash" in form.inner_text()
+    form.locator("[name=quantity]").fill("2")
+    form.locator("[name=fees]").fill("1.25")
+    assert "201.75" in form.inner_text() and "613.25" in form.inner_text()
+    form.locator("button[type=submit]").click()
+    form.get_by_text("Invalid signal session").wait_for(timeout=4000)
+    assert form.locator("[name=price]").input_value()=="100.25"
+    form.evaluate("d=>{const f=d.querySelector('form');f.requestSubmit();f.requestSubmit()}")
+    form.get_by_text("Retry same save").click(timeout=4000)
+    form.get_by_text("Done",exact=True).click(timeout=4000)
+    assert len(saved)==3 and saved[0]==saved[1]==saved[2]
+    assert saved[0]["event"]["reference"].startswith("BUY-")
+    assert saved[0]["event"]["fees"]==125 and saved[0]["event"]["price"]==10025
+    page.unroute("**/api/trinity-v2/ledger")
+    page.reload(wait_until="load")
+    page.wait_for_function("window.trinityLedger?.data?.revision===5")
     page.wait_for_function("document.querySelector('.sg-personal-cagr')?.textContent.includes('CAGR*')")
     cagr=page.locator(".sg-personal-cagr")
     assert cagr.is_visible()
