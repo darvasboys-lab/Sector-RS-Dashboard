@@ -37,3 +37,31 @@ assert.equal(basketMark([{mark:a},{mark:{...b,session:"2026-12-14"}}],false).pct
   assert.ok(!later.includes('data-opening'));
   assert.match(later,/L[\d.]+ [\d.]+ M[\d.]+/);
 }
+
+// Strategy Health uses complete round trips, including all fills and fees.
+{
+  const {strategyHealth}=require('./trinity_v2_free_quotes');
+  const buy=(quantity,price,fees=0,symbol='A')=>({type:'buy',symbol,quantity,price,fees});
+  const sell=(quantity,realized,symbol='A')=>({type:'sell',symbol,quantity,realized});
+  const transactions=[buy(1,4900,100),buy(1,5000),sell(1,400),buy(1,5000,0,'B')];
+  const a={transactions};
+  assert.equal(strategyHealth(a).n,0);
+  assert.equal(strategyHealth(a).expectancy,null);
+  transactions.push(sell(1,600));
+  assert.equal(strategyHealth(a).factor,null);
+  assert.equal(strategyHealth(a).avgWin,10);
+  transactions.push(sell(1,-200,'B'),buy(1,5000),sell(1,0));
+  const dates=[10,11,14,15,16].map(n=>'2026-12-'+n);
+  const raw={source:'NSE Indices historical price index',indices:{midsmall400:{
+    name:'NIFTY MIDSMALLCAP 400',rows:dates.map(d=>[d,0,0,0,100])}}};
+  a.inception=dates[1];a.marks=[{date:dates[4]}];
+  a.performance={drawdown:-5,curve:[{date:dates[1],index:101},{date:dates[3],index:104},{date:dates[4],index:98.8}]};
+  const h=strategyHealth(a,raw,dates);
+  assert.deepEqual([h.n,h.wins,h.losses,h.flat],[3,1,1,1]);
+  assert.equal(h.winRate,100/3);
+  assert.deepEqual([h.avgWin,h.avgLoss,h.expectancy,h.factor,h.drawdown],[10,-4,2,5,-5]);
+  assert.deepEqual([h.beats,h.days,h.beatRate],[1,2,50]);
+  assert.equal(strategyHealth(a,null,dates).beatRate,null);
+  assert.equal(strategyHealth(a).n,3);
+  console.log('PASS: Home Strategy Health, fees, partial exits, re-entry, flat trade, missing sessions and empty history');
+}
