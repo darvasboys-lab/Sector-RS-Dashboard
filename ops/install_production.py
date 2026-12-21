@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 FILES = {
-    "test_trinity_unified_release.py": "3906e86624a0f0c6369aaeaf5c61195efc677e57ad61e1ee15c624d31ea4e37a",
+    "test_trinity_unified_release.py": "9c6f9e9e410f33c2f693c42bfc46eb1e07c6c32c0ed67673340ca1f739abbceb",
     "ops/telegram_compact.py": "48c93ac01309580f98bfc475db9ab25c1031ba3c9f0d302370d2a64489289cae",
     "build_rs_rank.py": "f32c02b142a7afc76197d19b7e89f7075904ccd45455849d38fb3873ebf44b3c",
     "test_trinity_mobile_sort.js": "2f9d71bc44d0a415000c5e513363140e6b87808c3701b7621b8d4d4d68d723fd",
@@ -26,9 +26,9 @@ FILES = {
     "ops/test_v2_offline.sh": "2374e20247c1171cce60bc68dc59fedee45cba61c7b0c335e6aec9ceb3132328",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
     "ops/trinity-http.nginx.conf": "a16e27eeb46b51f7a2e252386261712e80a0cde1fb2d5f28464b4b5ccbd9ca59",
-    "ops/trinity_v2_release.py": "99ff58a5b353fe182ff5da278aab817a167e47319f7d34476ffef51a159b5a4d",
+    "ops/trinity_v2_release.py": "605a38cfc6f976ca0f28292b36dfa349b9e5ae33131a5c853eb0ef3b763adca2",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "c02fed3eddd269567ac11efc0ae9d9f27495b4233296e8fe3dad67103ab8670a",
+    "ops/v2-release.json": "0e0c8ff9e1e33554ff308621f367c4ebd0143c740e47eae228866219fbe568a4",
     "ops/v2-two-users.nginx.conf": "cda141cdc94dada49c76cfe19dccf1182d4724ee8433a3c55ee1a90a085456ad",
     "price_chart.js": "4a5e9ec736a53ac8b31039fa784f1b54c65aea11118c0c6f3e0afe1c58905360",
     "rs_leadership.html": "0521a99441317781acacc7a8227ac1388756d00f0230f298ea29bf9deebcc900",

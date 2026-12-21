@@ -925,6 +925,26 @@ def refresh():
     tmp.replace(log)
 
 
+def acquire_release_lock(lock, action, timeout=300):
+    # Only an interactive deploy waits. Scheduled refreshes must not queue.
+    deadline = time.monotonic() + timeout
+    announced = False
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if action != "deploy":
+                raise
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise SystemExit("Release lock still busy. Deployment did not start. Check lslocks before retrying.") from None
+            if not announced:
+                print(f"Release lock busy. Waiting up to {timeout} seconds for the current job to finish...", flush=True)
+                announced = True
+            time.sleep(min(1, remaining))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action",nargs="?",default="audit",
@@ -952,7 +972,7 @@ def main():
           re.fullmatch(r"/[A-Za-z0-9_./-]+",str(V2)),"Private VM configuration directory required")
     os.environ["TRINITY_CALENDAR_DIR"]=str(V2/"calendar")
     with (V2/"release.lock").open("a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        acquire_release_lock(lock,action)
         if action=="stage":
             audit()
             slot=candidate()

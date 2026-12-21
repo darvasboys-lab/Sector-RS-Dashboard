@@ -12,6 +12,24 @@ import trinity_v2_release as release
 
 
 class UnifiedRelease(unittest.TestCase):
+    def test_deploy_lock(self):
+        import fcntl
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "release.lock"
+            with path.open("a") as holder, path.open("a") as deploy:
+                fcntl.flock(holder, fcntl.LOCK_EX)
+                with self.assertRaises(BlockingIOError):
+                    release.acquire_release_lock(deploy, "refresh")
+                with self.assertRaisesRegex(SystemExit, "did not start"):
+                    release.acquire_release_lock(deploy, "deploy", timeout=0)
+                with patch.object(release.time, "sleep", side_effect=lambda _: fcntl.flock(holder, fcntl.LOCK_UN)) as sleep:
+                    release.acquire_release_lock(deploy, "deploy")
+                    sleep.assert_called_once()
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with path.open("a") as free:
+                release.acquire_release_lock(free, "deploy", timeout=0)
+
     def test_service_wiring(self):
         for two_users in (False, True):
             with self.subTest(two_users=two_users), tempfile.TemporaryDirectory() as folder:
