@@ -276,7 +276,23 @@
     window.addEventListener('ledgerChanged',mount);
     mount();
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={strategyHealth,rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
+  function giftHours(now,opened,received){
+    const minute=istMinute(now);
+    if(minute<555||minute>=930)return true;
+    // A closed flag from pre-open must not carry over into the regular session.
+    return !opened&&received>=startTime(istDay(now))&&now-received>=0&&now-received<120000;
+  }
+  function giftDisplay(q,now){
+    const at=Date.parse(q?.quoteAt),age=now-at;
+    if(!(age>=0&&age<=4*86400000&&Number.isFinite(q?.price)&&q.price>0&&
+        Number.isFinite(q.changePct)&&['giftnifty.org','giftcitynifty.com'].includes(q.source)))return null;
+    const samples=Array.isArray(q.samples)?q.samples.filter(r=>Array.isArray(r)&&Number.isFinite(r[0])&&Number.isFinite(r[1])&&r[0]<=at):[];
+    const fresh=age<=180000;
+    const when=new Date(at).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit"});
+    const date=new Date(at).toLocaleDateString("en-GB",{timeZone:"Asia/Kolkata",day:"numeric",month:"short"});
+    return {...q,samples:fresh?samples:[],stamp:fresh?"Last · "+when:"Last · "+date+" "+when};
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={giftHours,giftDisplay,strategyHealth,rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
 // Companion to Trinity's existing accountHistory() comparison in the quotes module.
 function installGemFlip(readSeries){
   const styles=document.createElement('style');
@@ -502,26 +518,45 @@ installGemFlip(()=>{
       }bar.append(n);}
     return n;
   }
-  function setIndex(id,q,saved,expected){
+  let gift=null,giftBusy=false,giftPoll=-Infinity;
+  const showGift=()=>document.body.dataset.tmPage==="home"&&giftHours(Date.now(),opened,marketReceived);
+  async function pollGift(){
+    if(!LOCAL||!enabled||document.hidden||!showGift()||giftBusy||performance.now()-giftPoll<55000)return;
+    giftBusy=true;giftPoll=performance.now();
+    try{
+      const r=await fetch("/api/free-quotes?symbols=INDEX%3AGIFTNIFTY",{cache:"no-store",signal:AbortSignal.timeout(20000)});
+      if(!r.ok)return;
+      const b=await r.json();
+      if(enabled&&showGift())gift=b.quotes?.["INDEX:GIFTNIFTY"]||null;
+    }catch(_){/* Retain only timestamped observations within the display window. */}
+    finally{giftBusy=false;if(enabled&&showGift())render();}
+  }
+  function setIndex(id,q,saved,expected,isGift=false){
     const card=document.getElementById(id);if(!card)return;
+    if(id==="tmCompactNifty")card.querySelector(".tm-index-label").textContent=isGift?"GIFT NIFTY":"NIFTY 50";
     const session=q?istDay(Date.parse(q.quoteAt)):saved?.date;
-    const current=expected&&session===expected;
+    const current=isGift?!!q:expected&&session===expected;
     const shown=current?(q||saved):null;
     card.querySelector(".tm-index-value").textContent=shown?money(shown.price):"—";
     const change=card.querySelector(".tm-index-change");change.textContent=pct(shown?.changePct);change.dataset.tone=tone(shown?.changePct);
     card.querySelector(".tm-index-date").textContent=shown?(q?(opened?"Live · ":"Last · ")+new Date(q.quoteAt).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false}):"Close · "+session.slice(5)):session?"Stale · "+session.slice(5):"Quote unavailable";
+    if(isGift)card.querySelector(".tm-index-date").textContent=q?.stamp||(giftBusy?"Checking…":"Unavailable");
     let chart=card.querySelector(".tm-index-spark");
     if(!chart){chart=el("div",undefined,"tm-index-spark");chart.style.cssText="position:absolute;right:9px;bottom:12px;width:46%;pointer-events:none;overflow:hidden";card.style.position="relative";card.append(chart);}
     const prior=q&&Number.isFinite(q.changePct)&&q.changePct>-100?q.price/(1+q.changePct/100):null;
-    const series=current&&prior>0?basketSeries([{mark:{prior},bars:q.minuteBars}],session,false):[];
+    const series=isGift?(q?.samples||[]):current&&prior>0?basketSeries([{mark:{prior},bars:q.minuteBars}],session,false):[];
     chart.hidden=series.length<2;
     if(!chart.hidden){
-      spark(chart,series,q.changePct);
+      spark(chart,series,q.changePct,isGift);
       chart.querySelector("svg").style.cssText="display:block;width:100%;height:38px;mask-image:linear-gradient(to right,transparent,#000 28%)";
       chart.querySelector("svg").setAttribute("aria-label","Index intraday return versus previous close");
       chart.querySelector(".sg-spark-times").style.cssText="display:flex;justify-content:space-between;font-size:8px;line-height:10px;color:#64748b";
-      chart.title="Actual index minute bars versus previous close";
+      chart.title=isGift?"GIFT Nifty sampled returns versus previous futures close":"Actual index minute bars versus previous close";
     }else chart.replaceChildren();
+    if(isGift){
+      card.title=q?"GIFT Nifty futures · "+q.source+" · "+time(q)+" · vs previous futures close · may be delayed":"GIFT Nifty futures unavailable";
+      return;
+    }
     card.title=shown?(q?source(q)+" · "+time(q):"Verified NSE close "+session):"Latest session quote unavailable";
   }
   function marketBadge(){
@@ -535,17 +570,17 @@ installGemFlip(()=>{
     pill.title="Exchange session status; website connectivity is checked separately.";
   }
   const tone=v=>rounded(v)>0?"up":rounded(v)<0?"down":"flat";
-  function spark(host,series,value){
+  function spark(host,series,value,isGift=false){
     if(!host)return;
     const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 160 62");svg.setAttribute("role","img");svg.setAttribute("aria-label","Intraday return of current basket, matched one-minute prices");
     if(series.length<2){host.replaceChildren(el("span","Intraday chart unavailable"));return;}
     const lo=Math.min(0,...series.map(x=>x[1])),hi=Math.max(0,...series.map(x=>x[1])),span=Math.max(hi-lo,.01);
-    const session=istDay(series[0][0]),open=Date.parse(session+"T09:15:00+05:30"),close=Date.parse(session+"T15:30:00+05:30");
+    const session=istDay(series[0][0]),open=isGift?series[0][0]:Date.parse(session+"T09:15:00+05:30"),close=isGift?series.at(-1)[0]:Date.parse(session+"T15:30:00+05:30");
     const xy=([t,v])=>[3+154*(t-open)/(close-open),4+54*(hi-v)/span];
     const colour=value>0?"#12834d":value<0?"#c43b47":"#64748b";
     const draw=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));svg.append(n);return n;};
     const zero=xy([open,0])[1];draw("line",{x1:3,x2:157,y1:zero,y2:zero,stroke:"#92a69b","stroke-dasharray":"3 4"});
-    const parts=[];for(const point of series){if(!parts.length||point[0]-parts.at(-1).at(-1)[0]>60000)parts.push([]);parts.at(-1).push(point);}
+    const parts=[];for(const point of series){if(!parts.length||point[0]-parts.at(-1).at(-1)[0]>(isGift?180000:60000))parts.push([]);parts.at(-1).push(point);}
     for(const part of parts){const points=part.map(xy),path=points.map((p,i)=>(i?"L":"M")+p.join(" ")).join(" ");if(points.length>1){draw("path",{d:path+" L"+points.at(-1)[0]+" 62 L"+points[0][0]+" 62 Z",fill:colour,"fill-opacity":".10"});draw("path",{d:path,fill:"none",stroke:colour,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"});}}
     const last=xy(series.at(-1));draw("circle",{cx:last[0],cy:last[1],r:2.8,fill:colour});
     const times=el("div",undefined,"sg-spark-times"),fmt=t=>new Date(t).toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false});times.append(el("span",fmt(series[0][0])),el("span",fmt(series.at(-1)[0])));
@@ -643,7 +678,22 @@ installGemFlip(()=>{
     const midSession=mq?istDay(Date.parse(mq.quoteAt)):ms?.date;
     const niftySession=q?istDay(Date.parse(q.quoteAt)):saved?.date;
     const expected=opened?istDay(Date.now()):[niftySession,window.STRATEGY_G_PANEL_DATA?.date].filter(Boolean).sort().at(-1);
-    setIndex("tmCompactNifty",q,saved,expected);
+    const after=showGift();
+    if(after)void pollGift();
+    const future=after&&enabled?giftDisplay(gift,Date.now()):null;
+    setIndex("tmCompactNifty",after?future:q,after?null:saved,expected,after);
+    const desktop=document.getElementById("tmNifty"),mode=document.getElementById("tmNiftyMode");
+    if(desktop&&mode?.parentElement){
+      const label=after?"GIFT NIFTY":"NIFTY 50";
+      if(mode.parentElement.firstChild?.nodeType===3)mode.parentElement.firstChild.nodeValue=label+" ";
+      desktop.setAttribute("aria-label",label+(after?" futures":" market price"));
+      if(after){
+        document.getElementById("tmNiftyPrice").textContent=future?money(future.price):"—";
+        c.textContent=pct(future?.changePct);c.dataset.tone=tone(future?.changePct);
+        mode.textContent="FUT";
+        document.getElementById("tmNiftyDate").textContent=future?future.source+" · "+time(future):giftBusy?"Checking…":"Quote unavailable";
+      }
+    }
     setIndex("tmCompactMid",mq,ms,expected);
     const rows=[],heldCards=[],feed=window.STRATEGY_G_PANEL_DATA,math=window.trinityGemReturns;
     const basket=document.querySelector("#strategyGPanel .sg-basket");
@@ -759,7 +809,8 @@ installGemFlip(()=>{
     }else if(LOCAL){box.append(vault,vaultNote);vaultPoll();setInterval(()=>vaultPoll(),3000);}
     box.append(status,refresh,pause,soundButton,exp,imp,file);bar.append(box);
     document.addEventListener("sectorrs:strategy-g-rendered",()=>{render();tick();});
-    document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();});
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden){render();tick();}});
+    window.addEventListener("hashchange",()=>requestAnimationFrame(render));
     setInterval(tick,60000);setInterval(render,10000);render();tick();
   }
   document.addEventListener("DOMContentLoaded",mount);
