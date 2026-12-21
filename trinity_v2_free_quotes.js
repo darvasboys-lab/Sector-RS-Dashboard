@@ -207,7 +207,12 @@ function installGemFlip(readSeries){
       node.tabIndex=0;node.setAttribute('role','button');node.setAttribute('aria-label',label);node.title=label;
       node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(true,true)}};
     }
-    head.addEventListener('click',e=>{if(!e.target.closest('button,a,input,select,summary,textarea,[contenteditable]')&&!window.getSelection()?.toString())flip(true)});
+    head.addEventListener('click',e=>{
+      // The sparkline replaces its SVG during the click. Use the original event
+      // path so a detached SVG child cannot also trigger the card flip.
+      if(e.composedPath().some(n=>n.matches?.('button,a,input,select,summary,textarea,[contenteditable]')))return;
+      if(!window.getSelection()?.toString())flip(true);
+    });
     setFace(reverse,false);
   }
   document.addEventListener('sectorrs:strategy-g-rendered',mount);
