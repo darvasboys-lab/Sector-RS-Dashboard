@@ -62,3 +62,19 @@ assert.equal(emerging({daily_dates,snapshots},daily_dates.at(-1)[0],s=>s!=='C').
  assert.deepEqual(urls.map(url=>decodeURIComponent(url.split("symbol=")[1].split("#")[0])),["NSE:NIFTY","NSEIX:NIFTY1!","NSE:NIFTY"]);
  console.log("PASS: tap, keyboard, session switch, repeated refresh and layout editing");
 }
+{
+ const {watchSymbols,watchSwipe,watchPrice,chartUrl}=require("./trinity_market_header");
+ assert.deepEqual(watchSymbols(["M&M","SBC","SBC","<tag>","INDEX:NIFTY50",null]),["M&M","SBC"]);
+ assert.ok(watchSwipe(75,15));
+ assert.ok(!watchSwipe(70,95)&&!watchSwipe(5,1)&&!watchSwipe(-80,0));
+ const snapshot={price:125,quoteAt:new Date(now-181000).toISOString()};
+ assert.equal(watchPrice({...snapshot,open:true},now),null);
+ assert.equal(watchPrice(snapshot,now),snapshot);
+ assert.equal(watchPrice({...snapshot,price:0},now),null);
+ assert.equal(watchPrice(undefined,now),null);
+ assert.equal(watchPrice(snapshot,now+8*86400000),null);
+ const web=chartUrl("NSE:M&M",false);
+ assert.equal(new URL(web).searchParams.get("symbol"),"NSE:M&M");
+ assert.ok(chartUrl("NSE:M&M",true).includes(encodeURIComponent(web)));
+ console.log("PASS: watchlist symbols, swipe direction, quote expiry and TradingView routing");
+}
