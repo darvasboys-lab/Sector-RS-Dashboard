@@ -715,7 +715,10 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
           const kind=r.state==="ready"?"Ready":r.state==="emerging"&&r.earlyPlan?"Early plan":r.state==="watch"?"Watch":r.state==="emerging"?"Emerging":"Independent";
           // The shared data-status notice already explains unverified snapshots.
           // Do not repeat PREVIEW / WAIT on each candidate card or imply BUY.
-          if(item.independent&&i<0)card.append(el("div",state.slots.some(h=>h?.symbol===r.symbol)?"WATCHLIST · ALREADY HELD":"WATCHLIST ONLY","sg-status sg-muted"));
+          if(item.independent&&i<0){
+            card.dataset.watchOnly="true";
+            card.append(el("div",state.slots.some(h=>h?.symbol===r.symbol)?"Already held · Watchlist only":"Watchlist only","sg-status sg-muted"));
+          }
           else if(usable&&risk.known)card.append(el("div",risk.remaining>0?"BUY / HALF SIZE":"BUY / NOT HELD","sg-status sg-buy"));else if(usable)card.append(el("div","WAIT / SIZING","sg-status sg-muted"));
           const metrics=el("div",undefined,"sg-gem-metrics");
           metrics.append(el("span",kind,"sg-kind sg-kind-"+r.state));
