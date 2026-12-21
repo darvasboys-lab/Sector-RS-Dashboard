@@ -38,6 +38,40 @@ const trinityMarketHeader=(()=>{
       btn.onclick=()=>onSector(r.name);box.append(btn);
     }
   }
-  return {emerging,savedNifty,displayEmerging};
+  function indexChart(mid,gift,android){
+    const symbol=mid?"NSE:NIFTYMIDSML400":gift?"NSEIX:NIFTY1!":"NSE:NIFTY";
+    const path="www.tradingview.com/chart/?symbol="+encodeURIComponent(symbol);
+    const web="https://"+path;
+    return android?"intent://"+path+"#Intent;scheme=https;package=com.tradingview.tradingviewapp;S.browser_fallback_url="+encodeURIComponent(web)+";end":web;
+  }
+  function bindCharts(doc,android,open){
+    for(const id of ["tmNifty","tmCompactNifty","tmCompactMid"]){
+      const card=doc.getElementById(id);
+      if(!card||card.dataset.chartLink)continue;
+      card.dataset.chartLink="true";
+      card.setAttribute("role","link");
+      card.tabIndex=0;
+      card.style.cursor="pointer";
+      function activate(event){
+        if(event.defaultPrevented||card.closest(".tm-top-editing"))return;
+        const mid=id==="tmCompactMid";
+        const label=card.querySelector(id==="tmNifty"?".tm-header-label":".tm-index-label");
+        const gift=label?.textContent.trim().startsWith("GIFT NIFTY");
+        if(!mid&&!gift&&!label?.textContent.trim().startsWith("NIFTY 50"))return;
+        event.preventDefault();
+        open(indexChart(mid,gift,android));
+      }
+      card.addEventListener("click",activate);
+      card.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.repeat)activate(event)});
+    }
+  }
+  return {emerging,savedNifty,displayEmerging,indexChart,bindCharts};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=trinityMarketHeader;
+else if(typeof document!=="undefined"){
+  const android=/Android/i.test(navigator.userAgent);
+  const openChart=url=>android?window.location.assign(url):window.open(url,"_blank","noopener,noreferrer");
+  const bind=()=>trinityMarketHeader.bindCharts(document,android,openChart);
+  document.addEventListener("sectorrs:live-quotes",bind);
+  document.addEventListener("DOMContentLoaded",bind);
+}
