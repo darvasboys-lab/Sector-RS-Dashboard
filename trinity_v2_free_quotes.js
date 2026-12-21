@@ -137,7 +137,25 @@
       portfolio:[...h.portfolio,[first,value,day,gap]],
       benchmark:[...h.benchmark,[first,benchmarkValue,day,gap]]};
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,nextChartMode};return;}
+  const percent=x=>(x>=.005?'+':'')+x.toFixed(2)+'%';
+  function gemPlot(h){
+    const p=h.portfolio,q=h.benchmark,all=[...p,...q].map(r=>r[1]);
+    const low=Math.min(0,...all),high=Math.max(0,...all),range=high-low||1;
+    // Reserve a visible first segment even on long histories.
+    const lead=p.length>2?Math.max(0,30-584*(p[1][0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1)):0;
+    const X=r=>r[0]===p[0][0]?8:8+lead+(584-lead)*(r[0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1);
+    const Y=v=>high===low?50:89-78*(v-low)/range;
+    const path=rows=>rows.map((r,i)=>(i&&!r[3]?'L':'M')+X(r).toFixed(2)+' '+Y(r[1]).toFixed(2)).join(' ');
+    // A missing opening block leaves the inception marker isolated. Show only
+    // the change between known endpoints. Keep all later breaks intact.
+    const opening=(rows,color)=>rows[1][3]&&rows[0][1]===0?
+      '<path data-opening="true" d="M8 '+Y(0)+' L'+X(rows[1])+' '+Y(rows[1][1])+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="1 4" stroke-linecap="round" vector-effect="non-scaling-stroke" fill="none"><title>Dotted segment to first matched close. Intermediate closes unavailable.</title></path>':'';
+    const line=(rows,color,dash)=>opening(rows,color)+'<path d="'+path(rows)+'" stroke="'+color+'" stroke-width="'+(dash?1.8:2.35)+'" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" '+(dash?'stroke-dasharray="4 4"':'')+' fill="none"/><path d="M592 '+Y(rows.at(-1)[1])+'h.01" stroke="'+color+'" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/>';
+    const fill=p.some(r=>r[3])?'':'<path d="'+path(p)+' L592 100 H8 Z" fill="url(#gfWash)"/>';
+    const svg='<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cumulative returns from zero.'+(p[1][3]?' Dotted opening connects to the first matched close. Intermediate closes unavailable.':'')+' Trinity '+percent(p.at(-1)[1])+', Nifty MidSmallcap 400 '+percent(q.at(-1)[1])+'."><defs><linearGradient id="gfWash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#158467" stop-opacity=".19"/><stop offset="1" stop-color="#158467" stop-opacity="0"/></linearGradient></defs>'+fill+'<path d="M8 '+Y(0)+'H592" stroke="#607467" stroke-opacity=".4" vector-effect="non-scaling-stroke" stroke-dasharray="2 4"/>'+line(q,'#b88227',true)+line(p,'#11765c',false)+'<path d="M8 '+Y(0)+'h.01" stroke="#234d40" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/></svg>';
+    return {svg,Y};
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
 // Companion to Trinity's existing accountHistory() comparison in the quotes module.
 function installGemFlip(readSeries){
   const styles=document.createElement('style');
@@ -174,7 +192,6 @@ function installGemFlip(readSeries){
   `;
   document.head.append(styles);
   const make=(tag,cls,txt)=>{const n=document.createElement(tag);n.className=cls;if(txt)n.textContent=txt;return n};
-  const percent=x=>(x>=.005?'+':'')+x.toFixed(2)+'%';
   const day=d=>new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
   let head,face,autoBtn,heading,plot,keys,foot,reverse=false,automatic=false,timer,busy=false,scene=0;
   const active=()=>head?.isConnected&&!document.hidden&&document.body.dataset.tmPage==='home'&&!document.querySelector('dialog[open],.sg-edit-layout');
@@ -193,17 +210,9 @@ function installGemFlip(readSeries){
       const n=make('span','',name);n.append(make('b','',ok?percent(v):'—'));keys.append(n);
     }
     if(!ok){plot.textContent=h?.reason||'Waiting for matching closes';foot.textContent='Tap to return to Three Gems';return}
-    const p=h.portfolio,q=h.benchmark,all=[...p,...q].map(r=>r[1]);
-    const low=Math.min(0,...all),high=Math.max(0,...all),range=high-low||1;
-    // Reserve a visible first segment even on long histories.
-    const lead=p.length>2?Math.max(0,30-584*(p[1][0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1)):0;
-    const X=r=>r[0]===p[0][0]?8:8+lead+(584-lead)*(r[0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1);
-    const Y=v=>high===low?50:89-78*(v-low)/range;
-    const path=rows=>rows.map((r,i)=>(i&&!r[3]?'L':'M')+X(r).toFixed(2)+' '+Y(r[1]).toFixed(2)).join(' ');
-    const line=(rows,color,dash)=>'<path d="'+path(rows)+'" stroke="'+color+'" stroke-width="'+(dash?1.8:2.35)+'" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" '+(dash?'stroke-dasharray="4 4"':'')+' fill="none"/><path d="M592 '+Y(rows.at(-1)[1])+'h.01" stroke="'+color+'" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/>';
-    const fill=p.some(r=>r[3])?'':'<path d="'+path(p)+' L592 100 H8 Z" fill="url(#gfWash)"/>';
+    const {svg,Y}=gemPlot(h),p=h.portfolio,q=h.benchmark;
     const chart=make('div','gf-chart');
-    chart.innerHTML='<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cumulative returns from zero. Trinity '+percent(p.at(-1)[1])+', Nifty MidSmallcap 400 '+percent(q.at(-1)[1])+'."><defs><linearGradient id="gfWash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#158467" stop-opacity=".19"/><stop offset="1" stop-color="#158467" stop-opacity="0"/></linearGradient></defs>'+fill+'<path d="M8 '+Y(0)+'H592" stroke="#607467" stroke-opacity=".4" vector-effect="non-scaling-stroke" stroke-dasharray="2 4"/>'+line(q,'#b88227',true)+line(p,'#11765c',false)+'<path d="M8 '+Y(0)+'h.01" stroke="#234d40" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/></svg>';
+    chart.innerHTML=svg;
     const ends=[
       {value:p.at(-1)[1],ink:'#126650',stroke:'#11765c'},
       {value:q.at(-1)[1],ink:'#906015',stroke:'#b88227'}
