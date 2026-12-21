@@ -37,6 +37,18 @@ def probe(now):
     if (today-d).days>7:raise RuntimeError("Index probe is unusually stale")
     return d.isoformat()
 
+def production_target(now, reported, cached, verified):
+    # Match the release verifier's IST cut-off. An older provider response
+    # must never cause the refresh to truncate a completed production cache.
+    from trinity_sessions import session_day, previous
+    today=now.date()
+    expected=today.isoformat() if session_day(today) and (now.hour,now.minute)>=(15,45) else previous(today)
+    if reported>expected or (cached>expected and verified):
+        raise RuntimeError("Session ahead of reviewed calendar; expected "+expected)
+    if reported<expected:
+        print("Index probe behind calendar:",reported,"| required session:",expected,flush=True)
+    return expected
+
 def load_cache():
     cache=pd.read_pickle("prices_hlc.pkl")
     return cache,cache["close"].index.max().strftime("%Y-%m-%d")
@@ -113,6 +125,8 @@ def run(args):
         try:eligible,asof=read_eligible()
         except Exception:eligible,asof=set(),None
         quality,_=freshness(cache.get("refresh_meta"),d,now,eligible)
+        if os.environ.get("TRINITY_CALENDAR_DIR"):
+            target=production_target(now,target,d,quality["verified"])
         ready=quality["verified"] and d==target
         if ready and artifacts_ready(target) and not args.force:
             from strategy_g_panel import update as update_strategy_g

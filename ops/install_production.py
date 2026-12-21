@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 FILES = {
-    "test_trinity_unified_release.py": "9c6f9e9e410f33c2f693c42bfc46eb1e07c6c32c0ed67673340ca1f739abbceb",
+    "test_trinity_unified_release.py": "b9767c369668dff6b55b35ed5cdd78fcb5f0bbf25f210f7266f76a1037e18359",
     "ops/telegram_compact.py": "48c93ac01309580f98bfc475db9ab25c1031ba3c9f0d302370d2a64489289cae",
     "build_rs_rank.py": "f32c02b142a7afc76197d19b7e89f7075904ccd45455849d38fb3873ebf44b3c",
     "test_trinity_mobile_sort.js": "2f9d71bc44d0a415000c5e513363140e6b87808c3701b7621b8d4d4d68d723fd",
@@ -17,7 +17,7 @@ FILES = {
     "eligible_breadth.js": "e7d91106e637d83df53cf3a77b87ae91fc3be081161a0dd15d6c96efd57b3a67",
     "fyers_live_server.py": "c9d42f706d8c4aa9442eb42ded4f87960dac31af5f23a8741edf2457bee742af",
     "market_index_charts.js": "50b5a31c60f0a0d95268fb357b7c25b20791ff1773614a46127bf4fa5f7de890",
-    "open_dashboard.py": "e763919cf5384a41ac5a28f708ab42eb615f1a7975225112a85b1ca894b346aa",
+    "open_dashboard.py": "736c936bdc602a75b59196650201062c9d02b575a1d94b77eaa739a39e5cefbe",
     "ops/check_v2_vm.py": "9472e98046245d983ae2ad14f6733a16be0746d80244d1b78756c8edce2fad22",
     "ops/phase7.sh": "c4d10619fc2345e97b4dcd7243040d027df360b4b788024726bae3b03420e083",
     "ops/production.py": "691b15f69f5010cdbe5015402c2cbb57f652fa73e27fdaa28393b88bb8322969",
@@ -28,7 +28,7 @@ FILES = {
     "ops/trinity-http.nginx.conf": "a16e27eeb46b51f7a2e252386261712e80a0cde1fb2d5f28464b4b5ccbd9ca59",
     "ops/trinity_v2_release.py": "605a38cfc6f976ca0f28292b36dfa349b9e5ae33131a5c853eb0ef3b763adca2",
     "ops/v2-ledger.nginx.conf": "729da51066f45732ecb00d922444476cd7d00f1f8552d1e22ecd4d8c86657b6b",
-    "ops/v2-release.json": "0e0c8ff9e1e33554ff308621f367c4ebd0143c740e47eae228866219fbe568a4",
+    "ops/v2-release.json": "ee22ef9923afbd763e3aeddf72f84d3d070c0baf6f434172d7baf0f301edc352",
     "ops/v2-two-users.nginx.conf": "cda141cdc94dada49c76cfe19dccf1182d4724ee8433a3c55ee1a90a085456ad",
     "price_chart.js": "4a5e9ec736a53ac8b31039fa784f1b54c65aea11118c0c6f3e0afe1c58905360",
     "rs_leadership.html": "0521a99441317781acacc7a8227ac1388756d00f0230f298ea29bf9deebcc900",

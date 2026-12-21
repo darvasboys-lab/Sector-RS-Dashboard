@@ -30,6 +30,26 @@ class UnifiedRelease(unittest.TestCase):
             with path.open("a") as free:
                 release.acquire_release_lock(free, "deploy", timeout=0)
 
+    def test_production_session_regression(self):
+        from datetime import datetime
+        import open_dashboard as dashboard
+        fri,mon,tue="2026-12-18","2026-12-21","2026-12-22"
+        target=dashboard.production_target
+        with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ",TRINITY_CALENDAR_DIR=folder):
+            def at(day,clock):
+                return datetime.fromisoformat(day+"T"+clock+"+05:30")
+            night=at(tue,"01:00")
+            self.assertEqual(target(night,fri,mon,True),mon)
+            self.assertEqual(target(night,fri,fri,True),mon)
+            self.assertEqual(target(night,fri,mon,False),mon)
+            self.assertEqual(target(at(mon,"15:44"),fri,fri,True),fri)
+            self.assertEqual(target(at(mon,"15:45"),mon,fri,True),mon)
+            self.assertEqual(target(at("2026-12-20","17:00"),fri,fri,True),fri)
+            with self.assertRaises(RuntimeError):
+                target(night,tue,mon,True)
+            with self.assertRaises(RuntimeError):
+                target(night,fri,tue,True)
+
     def test_service_wiring(self):
         for two_users in (False, True):
             with self.subTest(two_users=two_users), tempfile.TemporaryDirectory() as folder:
