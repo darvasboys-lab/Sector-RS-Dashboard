@@ -223,6 +223,36 @@ def test(browser,web,width,require_rs50=False):
             dict(type="buy",date="2026-12-11",symbol="TESTA",quantity=2,price=10000,fees=0),
             dict(type="buy",date="2026-12-11",symbol="TESTB",quantity=1,price=5000,fees=0),
             dict(type="sell",date="2026-12-14",symbol="TESTB",quantity=1,price=6500,fees=0,realized=1500)])
+    # Correct an already funded portfolio without recording a second deposit.
+    original_fixture=ledger_fixture
+    opening=dict(type="capital",id="original-capital-001",reference="opening",date="2026-12-14",
+                 amount=100000,cashAfter=100000)
+    ledger_fixture=dict(EMPTY,revision=2,funded=opening["date"],cash=80000,netCapital=100000,
+        basis=20000,transactions=[opening,dict(type="buy",date="2026-12-15",symbol="TESTC",
+            quantity=2,price=10000,fees=0,cashAfter=80000)])
+    page.goto(HOST+"/#account")
+    page.reload(wait_until="load")
+    page.get_by_text("Edit starting capital",exact=True).click(timeout=6000)
+    capital=page.locator("#tmCapital")
+    assert capital.evaluate("d=>d.open && d.scrollWidth<=d.clientWidth+1")
+    amount=capital.locator("[name=amount]")
+    assert amount.input_value()=="1000.00"
+    capital.locator("[name=reason]").fill("Opening amount typo")
+    amount.fill("100")
+    assert capital.locator("[type=submit]").is_disabled() and "insufficient cash" in capital.inner_text()
+    amount.fill("1,200.50")
+    assert "1,000.50" in capital.inner_text()
+    corrections=[]
+    def correct(r):
+        corrections.append(r.request.post_data_json)
+        return r.fulfill(json=dict(ledger_fixture,revision=3,cash=100050,netCapital=120050))
+    page.route("**/api/trinity-v2/ledger",lambda r:correct(r) if r.request.method=="POST" else r.fallback())
+    capital.locator("[type=submit]").click()
+    capital.get_by_text("Close",exact=True).click(timeout=4000)
+    assert len(corrections)==1 and corrections[0]["replace"]==opening["id"]
+    assert corrections[0]["event"]==dict(type="capital",reference="opening",date=opening["date"],amount=120050)
+    page.unroute("**/api/trinity-v2/ledger")
+    ledger_fixture=original_fixture
     page.goto(HOST+"/#home",wait_until="domcontentloaded")
     # A same-document hash change does not necessarily fetch the private ledger.
     page.reload(wait_until="load")

@@ -54,6 +54,22 @@ class Portfolio(unittest.TestCase):
                 self.assertEqual(status,400)
                 self.assertNotIn("private details",result["error"])
 
+    def test_correct_opening_with_holdings_and_deposit(self):
+        snap=self.open()
+        old=snap["transactions"][0]
+        self.add("deposit",D2,amount=30000)
+        def amend(amount):
+            return self.db.submit(dict(id=uuid4().hex,revision=3,replace=old["id"],reason="Opening typo",
+                event=dict(type="capital",date=D0,reference=old["reference"],amount=amount)))
+        with self.assertRaisesRegex(ValueError,"Insufficient available cash"):
+            amend(9000)
+        updated=amend(120050)
+        self.assertEqual(updated["netCapital"],150050)
+        self.assertEqual(updated["cash"],140045)
+        self.assertEqual(updated["positions"],snap["positions"])
+        self.assertEqual(len(updated["transactions"]),3)
+        self.assertEqual(updated["audit"][0]["event"]["amount"],100000)
+
     def open(self):
         self.add("capital",D0,amount=100000)
         return self.add("buy",D1,quantity=10,symbol="ABC",price=1000,fees=5,sector="Tech",signalDate=D0)
