@@ -69,4 +69,36 @@ class FreeQuoteTests(unittest.TestCase):
         self.assertIsNotNone(f.static_path("/trinity_v2_performance.js"))
         for p in ("/.git/config","/prices_hlc.pkl","/trinity_free_quotes.py","/../secret"):
             self.assertIsNone(f.static_path(p))
+class GiftTests(unittest.TestCase):
+    now=datetime(2026,12,21,22,45,tzinfo=f.IST)
+    html="<h1>Gift Nifty</h1><b>25,588.00</b> ▲ +4.00 (+0.02%) Open Updated 21 Dec 2026, 22:44 IST Prev. close 25,584.00"
+    alt="Prev Close 25,584.00 Gift Nifty is trading at 25,584.00, up 0.00 (0.00%) as of Dec 21, 22:43 IST on 21 Dec 2026."
+    def test_sources(self):
+        first=f.parse_gift(self.html,"giftnifty.org",self.now)
+        self.assertEqual(first["price"],25588)
+        self.assertAlmostEqual(first["changePct"],400/25584)
+        self.assertEqual(f.parse_gift(self.alt,"giftcitynifty.com",self.now)["price"],25584)
+        for bad in ("",self.html.replace("25,588","15,588"),self.html.replace("22:44","23:00"),
+                    self.html.replace("21 Dec","01 Dec"),self.html.replace("Gift Nifty","Nifty 50")):
+            self.assertIsNone(f.parse_gift(bad,"giftnifty.org",self.now))
+    def test_fallback(self):
+        with patch.object(f.requests,"get",side_effect=[f.requests.Timeout(),Mock(content=self.alt.encode())]):
+            self.assertEqual(f.read_gift(self.now)["source"],"giftcitynifty.com")
+    def test_separate(self):
+        with patch.object(f,"market_open",return_value=True),patch.object(f,"read_gift") as read:
+            self.assertEqual(f.quotes([f.GIFT])["quotes"],{})
+            read.assert_not_called()
+        with self.assertRaises(ValueError):f.quotes([f.INDEX,f.GIFT])
+    def test_samples(self):
+        q=f.parse_gift(self.html,"giftnifty.org",self.now)
+        with patch.object(f,"GIFT_TRIED",-1e10),patch.object(f,"GIFT_SAMPLE",None),patch.object(f,"read_gift",return_value=q) as read:
+            self.assertEqual(len(f.gift_snapshot(self.now)["samples"]),1)
+            f.gift_snapshot(self.now)
+            read.assert_called_once()
+            f.GIFT_TRIED=-1e10
+            read.return_value={**q,"quoteAt":self.now.isoformat()}
+            self.assertEqual(len(f.gift_snapshot(self.now)["samples"]),2)
+            f.GIFT_TRIED=-1e10
+            self.assertEqual(len(f.gift_snapshot(self.now)["samples"]),2)
+
 if __name__=="__main__":unittest.main()

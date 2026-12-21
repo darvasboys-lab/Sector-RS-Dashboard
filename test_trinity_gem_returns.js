@@ -65,3 +65,22 @@ assert.equal(basketMark([{mark:a},{mark:{...b,session:"2026-12-14"}}],false).pct
   assert.equal(strategyHealth(a).n,3);
   console.log('PASS: Home Strategy Health, fees, partial exits, re-entry, flat trade, missing sessions and empty history');
 }
+
+{
+ const {giftHours,giftDisplay}=require('./trinity_v2_free_quotes');
+ const at=t=>Date.parse('2026-12-21T'+t+':00+05:30');
+ assert.equal(giftHours(at('09:14'),false,0),true);
+ assert.equal(giftHours(at('09:15'),false,at('09:14')),false);
+ assert.equal(giftHours(at('12:00'),true,at('11:59')),false);
+ assert.equal(giftHours(at('12:00'),false,at('11:59')),true);
+ assert.equal(giftHours(at('15:29'),true,at('15:29')),false);
+ assert.equal(giftHours(at('15:30'),true,at('15:29')),true);
+ assert.equal(giftHours(at('00:01'),false,0),true);
+ const f={price:25588,changePct:0.02,source:'giftnifty.org',quoteAt:new Date(at('22:44')).toISOString(),samples:[[at('22:44'),0.02]]};
+ assert.equal(giftDisplay(f,at('22:45')).stamp,'Last · 22:44');
+ assert.equal(giftDisplay(f,at('22:50')).samples.length,0);
+ assert.equal(giftDisplay(f,at('22:43')),null);
+ assert.equal(giftDisplay({...f,source:'Yahoo Finance'},at('22:45')),null);
+ assert.equal(giftDisplay(f,at('22:44')+5*86400000),null);
+ console.log('PASS: GIFT Nifty card, session boundaries and quote age');
+}

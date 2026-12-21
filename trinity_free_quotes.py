@@ -278,8 +278,93 @@ def yahoo(wanted,now,opened):
             return s,q
         except Exception:return s,None
     with ThreadPoolExecutor(max_workers=4) as pool:return {s:q for s,q in pool.map(one,wanted) if q}
+# Display-only futures snapshot. Never route this symbol through equity providers.
+GIFT="INDEX:GIFTNIFTY"
+GIFT_URLS=(("giftnifty.org","https://giftnifty.org/"),
+           ("giftcitynifty.com","https://giftcitynifty.com/gift-nifty-dashboard/"))
+GIFT_SAMPLE=None
+GIFT_TRIED=-1e10
+
+def parse_gift(html,source,now):
+    from html.parser import HTMLParser
+    class Visible(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.skip=False
+            self.parts=[]
+        def handle_starttag(self,tag,attrs):
+            if tag in ("script","style","noscript","svg","head"):self.skip=True
+        def handle_endtag(self,tag):
+            if tag in ("script","style","noscript","svg","head"):self.skip=False
+        def handle_data(self,data):
+            if not self.skip:self.parts.append(data)
+    page=Visible()
+    page.feed(html)
+    text=" ".join(" ".join(page.parts).replace("−","-").split())
+    value=r"([0-9,]+(?:\.[0-9]+)?)"
+    if source=="giftnifty.org":
+        m=re.search(r"\bGift Nifty\s+"+value+r"\s*[▲▼–]?\s*([+-]?)\s*"+value+
+                    r"\s*\([^)]{1,24}\)\s*(?:Open|Closed)?\s*Updated (\d{1,2} \w{3} \d{4}),? (\d\d:\d\d) IST",text,re.I)
+        if not m:return None
+        prev=re.search(r"Prev\.? Close\s+"+value,text[m.end():m.end()+450],re.I)
+        if not prev:return None
+        price,prior=num(m[1]),num(prev[1])
+        delta=num(m[2]+m[3])
+        dt=m[4]+" "+m[5]
+    elif source=="giftcitynifty.com":
+        m=re.search(r"Prev\.? Close\s+"+value+r".{0,150}?Gift Nifty is trading at "+value+
+                    r", (up|down) "+value+r" \([^)]{1,24}\) as of (\w{3} \d{1,2}), (\d\d:\d\d) IST on (\d{1,2} \w{3} \d{4})",text,re.I)
+        if not m:return None
+        price,prior=num(m[2]),num(m[1])
+        delta=num(("-" if m[3].lower()=="down" else "")+m[4])
+        dt=m[7]+" "+m[6]
+    else:return None
+    try:t=datetime.strptime(dt,"%d %b %Y %H:%M").replace(tzinfo=IST)
+    except ValueError:return None
+    if not (price and prior and price>0 and prior>0 and delta is not None and
+            abs(price-prior-delta)<0.02 and 0<price/prior<2 and
+            0<=(now-t).total_seconds()<=4*86400):return None
+    return dict(price=price,previousClose=prior,changePct=100*(price/prior-1),
+                quoteAt=t.isoformat(),source=source)
+
+def read_gift(now):
+    best=None
+    for source,url in GIFT_URLS:
+        try:
+            r=requests.get(url,timeout=(3,5),headers={"Accept":"text/html"})
+            r.raise_for_status()
+            q=parse_gift(r.content.decode("utf-8","replace"),source,now)
+            if q and (not best or q["quoteAt"]>best["quoteAt"]):best=q
+            if best and (now-stamp(best["quoteAt"])).total_seconds()<=180:break
+        except (requests.RequestException,ValueError,ArithmeticError):continue
+    return best
+
+def gift_snapshot(now):
+    global GIFT_TRIED,GIFT_SAMPLE
+    with LOCK:
+        clock=time.monotonic()
+        due=clock-GIFT_TRIED>=55
+        if due:GIFT_TRIED=clock
+    q=read_gift(now) if due else None
+    with LOCK:
+        old=GIFT_SAMPLE
+        if q and (not old or stamp(q["quoteAt"])>=stamp(old["quoteAt"])):
+            bars=[]
+            if old and old["previousClose"]==q["previousClose"] and old["source"]==q["source"] and (stamp(q["quoteAt"])-stamp(old["quoteAt"])).total_seconds()<=300:
+                bars=old["samples"]
+                if old["quoteAt"]==q["quoteAt"]:bars=bars[:-1]
+            GIFT_SAMPLE={**q,"samples":bars[-119:]+[[int(stamp(q["quoteAt"]).timestamp()*1000),q["changePct"]]]}
+        if GIFT_SAMPLE and 0<=(now-stamp(GIFT_SAMPLE["quoteAt"])).total_seconds()<=4*86400:
+            return GIFT_SAMPLE
+
 def quotes(wanted):
     now=datetime.now(IST);opened=market_open(now)
+    if GIFT in wanted:
+        if list(wanted)!=[GIFT]:raise ValueError("GIFT requires a separate request")
+        q=None if opened else gift_snapshot(now)
+        served=datetime.now(IST)
+        opened=market_open(served)
+        return {"quotes":{GIFT:q} if q and not opened else {},"servedAt":served.isoformat(),"marketOpen":opened}
     with LOCK:
         clock=time.monotonic()
         due=[s for s in dict.fromkeys(wanted) if clock-ATTEMPT.get(s,-1e10)>=(60 if opened else 900)]
@@ -412,7 +497,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path=="/api/free-quotes":
             try:
                 wanted=list(dict.fromkeys(parse_qs(u.query,max_num_fields=4).get("symbols",[""])[0].split(",")))
-                if not 1<=len(wanted)<=4 or any(s not in (INDEX,MID) and not SYMBOL.fullmatch(s) for s in wanted):return self.js(400,{"error":"Invalid quote symbols"})
+                if wanted!=[GIFT] and (not 1<=len(wanted)<=4 or any(s not in (INDEX,MID) and not SYMBOL.fullmatch(s) for s in wanted)):return self.js(400,{"error":"Invalid quote symbols"})
                 return self.js(200,quotes(wanted))
             except Exception:return self.js(503,{"error":"Quote service unavailable"})
         f=static_path(u.path)
