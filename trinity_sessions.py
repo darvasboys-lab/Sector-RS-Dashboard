@@ -38,3 +38,15 @@ def market_open(now):
         return time(9, 15) <= now.time() < time(15, 30) and session_day(now.date())
     except (OSError, ValueError, TypeError):
         return False
+
+
+def production_target(now, reported, cached, verified):
+    # Match the release verifier's IST cut-off. An older provider response
+    # must never cause the refresh to truncate a completed production cache.
+    today=now.date()
+    expected=today.isoformat() if session_day(today) and (now.hour,now.minute)>=(15,45) else previous(today)
+    if reported>expected or (cached>expected and verified):
+        raise RuntimeError("Session ahead of reviewed calendar; expected "+expected)
+    if reported<expected:
+        print("Index probe behind calendar:",reported,"| required session:",expected,flush=True)
+    return expected

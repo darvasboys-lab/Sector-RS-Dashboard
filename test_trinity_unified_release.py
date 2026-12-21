@@ -32,9 +32,8 @@ class UnifiedRelease(unittest.TestCase):
 
     def test_production_session_regression(self):
         from datetime import datetime
-        import open_dashboard as dashboard
+        from trinity_sessions import production_target as target
         fri,mon,tue="2026-12-18","2026-12-21","2026-12-22"
-        target=dashboard.production_target
         with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ",TRINITY_CALENDAR_DIR=folder):
             def at(day,clock):
                 return datetime.fromisoformat(day+"T"+clock+"+05:30")
