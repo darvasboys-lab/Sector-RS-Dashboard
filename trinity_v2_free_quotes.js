@@ -114,7 +114,30 @@
     return {mode,start,end:points.at(-1).date,portfolio,benchmark,value:portfolio.at(-1)[1],
       benchmarkValue:benchmark.at(-1)?.[1]??null,partial,inception,comparisonClipped};
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid,accountHistory,nextChartMode};return;}
+  // The card is a projection. Never write intraday observations to the ledger.
+  function gemComparison(a,raw,dates,history,live,snapshot,now=Date.now()){
+    const h=accountHistory(a,raw,dates,'VS',history);
+    if(!h.portfolio.length||!live?.enabled||!live.marketOpen||live.error||
+       !snapshot||!Array.isArray(a.positions)||!a.positions.length)return h;
+    const day=istDay(now),mid=live.mid,stamp=Date.parse(mid?.quoteAt);
+    if(h.end!==a.marks.at(-1).date||h.end>=day||now<startTime(day)||now>closeTime(day)||
+       !Number.isFinite(mid?.price)||mid.price<=0)return h;
+    const times=[stamp,...a.positions.map(r=>Date.parse(live.quotes?.[r.symbol]?.quoteAt))];
+    const first=Math.min(...times),last=Math.max(...times);
+    if(!(first>=startTime(day)&&last<=now&&now-first<=180000&&last-first<=60000))return h;
+    const v=snapshot(a,live,now);
+    if(v?.source!=='Live CMP'||v.asOf!==day||!Number.isFinite(v.since))return h;
+    const base=h.inception?100:a.performance.curve.find(r=>r.date===h.start)?.index;
+    const previous=midCloses(raw,history).get(h.end);
+    const value=100*((100+v.since)/base-1);
+    const benchmarkValue=(100+h.benchmarkValue)*mid.price/previous-100;
+    if(!Number.isFinite(value)||!Number.isFinite(benchmarkValue))return h;
+    const gap=dates.some(d=>d>h.end&&d<day);
+    return {...h,value,benchmarkValue,end:day,liveAt:first,
+      portfolio:[...h.portfolio,[first,value,day,gap]],
+      benchmark:[...h.benchmark,[first,benchmarkValue,day,gap]]};
+  }
+  if(typeof module!=="undefined"&&module.exports){module.exports={rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,nextChartMode};return;}
 // Companion to Trinity's existing accountHistory() comparison in the quotes module.
 function installGemFlip(readSeries){
   const styles=document.createElement('style');
@@ -134,6 +157,14 @@ function installGemFlip(readSeries){
   #strategyGPanel .gf button.gf-auto[aria-pressed=true]{background:#165c49!important;color:white!important}
   #strategyGPanel .gf-plot{flex:1;min-height:0;width:100%;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);place-items:center;color:#53695e}
   #strategyGPanel .gf-plot svg{display:block;width:100%;height:100%;min-height:0;overflow:visible}
+  #strategyGPanel .gf-chart{position:relative;width:100%;height:100%;--gf-label-space:68px}
+  #strategyGPanel .gf-chart svg{width:calc(100% - var(--gf-label-space))}
+  #strategyGPanel .gf-end{position:absolute;left:calc(100% - var(--gf-label-space) + 7px);top:var(--gf-label-y);transform:translateY(-50%);font:700 11px/12px system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+  #strategyGPanel .gf-leader{position:absolute;left:calc((100% - var(--gf-label-space)) * .98667);top:min(var(--gf-point-y),var(--gf-label-y));height:calc(max(var(--gf-point-y),var(--gf-label-y)) - min(var(--gf-point-y),var(--gf-label-y)));width:calc((100% - var(--gf-label-space)) * .01333 + 4px);color:var(--gf-series);opacity:.65;pointer-events:none}
+  #strategyGPanel .gf-leader::before{content:"";position:absolute;inset:0 0 0 45%;border-left:1px solid}
+  #strategyGPanel .gf-leader::after{content:"";position:absolute;left:0;right:55%;top:var(--gf-from);border-top:1px solid}
+  #strategyGPanel .gf-leader::before{border-top:var(--gf-top) solid;border-bottom:var(--gf-bottom) solid}
+
   #strategyGPanel .gf-foot{font:550 10px/1.2 system-ui;color:#50645d}
   #strategyGPanel .gf-foot b{color:#234d40}
   #strategyGPanel .gf [role=button]:focus-visible,#strategyGPanel .gf button.gf-auto:focus-visible{outline:2px solid #23735c;outline-offset:2px}
@@ -164,14 +195,41 @@ function installGemFlip(readSeries){
     if(!ok){plot.textContent=h?.reason||'Waiting for matching closes';foot.textContent='Tap to return to Three Gems';return}
     const p=h.portfolio,q=h.benchmark,all=[...p,...q].map(r=>r[1]);
     const low=Math.min(0,...all),high=Math.max(0,...all),range=high-low||1;
-    const X=r=>8+584*(r[0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1);
+    // Reserve a visible first segment even on long histories.
+    const lead=p.length>2?Math.max(0,30-584*(p[1][0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1)):0;
+    const X=r=>r[0]===p[0][0]?8:8+lead+(584-lead)*(r[0]-p[0][0])/(p.at(-1)[0]-p[0][0]||1);
     const Y=v=>high===low?50:89-78*(v-low)/range;
     const path=rows=>rows.map((r,i)=>(i&&!r[3]?'L':'M')+X(r).toFixed(2)+' '+Y(r[1]).toFixed(2)).join(' ');
     const line=(rows,color,dash)=>'<path d="'+path(rows)+'" stroke="'+color+'" stroke-width="'+(dash?1.8:2.35)+'" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" '+(dash?'stroke-dasharray="4 4"':'')+' fill="none"/><path d="M592 '+Y(rows.at(-1)[1])+'h.01" stroke="'+color+'" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/>';
     const fill=p.some(r=>r[3])?'':'<path d="'+path(p)+' L592 100 H8 Z" fill="url(#gfWash)"/>';
-    plot.innerHTML='<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cumulative returns at matching closes. Solid green for Trinity, dashed gold for Nifty MidSmallcap 400."><defs><linearGradient id="gfWash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#158467" stop-opacity=".19"/><stop offset="1" stop-color="#158467" stop-opacity="0"/></linearGradient></defs>'+fill+'<path d="M8 '+Y(0)+'H592" stroke="#607467" stroke-opacity=".4" vector-effect="non-scaling-stroke" stroke-dasharray="2 4"/>'+line(q,'#b88227',true)+line(p,'#11765c',false)+'</svg>';
+    const chart=make('div','gf-chart');
+    chart.innerHTML='<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Cumulative returns from zero. Trinity '+percent(p.at(-1)[1])+', Nifty MidSmallcap 400 '+percent(q.at(-1)[1])+'."><defs><linearGradient id="gfWash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#158467" stop-opacity=".19"/><stop offset="1" stop-color="#158467" stop-opacity="0"/></linearGradient></defs>'+fill+'<path d="M8 '+Y(0)+'H592" stroke="#607467" stroke-opacity=".4" vector-effect="non-scaling-stroke" stroke-dasharray="2 4"/>'+line(q,'#b88227',true)+line(p,'#11765c',false)+'<path d="M8 '+Y(0)+'h.01" stroke="#234d40" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke"/></svg>';
+    const ends=[
+      {value:p.at(-1)[1],ink:'#126650',stroke:'#11765c'},
+      {value:q.at(-1)[1],ink:'#906015',stroke:'#b88227'}
+    ].map(end=>({...end,y:Y(end.value)})).sort((a,b)=>a.y-b.y);
+    // Keep labels aligned to the dots unless they would overlap. CSS resolves
+    // the separation in pixels so resizing doesn't require a redraw.
+    const midpoint='clamp(14px, '+((ends[0].y+ends[1].y)/2)+'%, calc(100% - 14px))';
+    for(const [i,end] of ends.entries()){
+      const point=end.y+'%',natural='clamp(7px, '+point+', calc(100% - 7px))';
+      const labelY=i?'max('+natural+', calc('+midpoint+' + 7px))':'min('+natural+', calc('+midpoint+' - 7px))';
+      const label=make('span','gf-end',percent(end.value)),leader=make('span','gf-leader');
+      for(const el of [leader,label]){
+        el.setAttribute('aria-hidden','true');
+        el.style.setProperty('--gf-label-y',labelY);
+      }
+      label.style.color=end.ink;
+      leader.style.setProperty('--gf-point-y',point);
+      leader.style.setProperty('--gf-series',end.stroke);
+      leader.style.setProperty('--gf-from',i?'0%':'100%');
+      leader.style.setProperty('--gf-top',i?'0px':'1px');
+      leader.style.setProperty('--gf-bottom',i?'1px':'0px');
+      chart.append(leader,label);
+    }
+    plot.append(chart);
     const spread=h.value-h.benchmarkValue;
-    foot.append(make('span','',day(h.start)+' – '+day(h.end)+' '+h.end.slice(0,4)),make('b','',h.comparisonClipped?'Matched closes':'Net return'),make('span','',(spread>0?'+':'')+spread.toFixed(2)+' pp'));
+    foot.append(make('span','',day(h.start)+' – '+day(h.end)+' '+h.end.slice(0,4)),make('b','',h.liveAt?'Live '+new Date(h.liveAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})+' IST':'Last verified close'),make('span','',(spread>0?'+':'')+spread.toFixed(2)+' pp'));
     face.title='Realised + unrealised account return, adjusted for cash flows. Gap in percentage points. Tap to return.';
   }
   function setFace(back,focus){
@@ -219,14 +277,19 @@ function installGemFlip(readSeries){
   document.addEventListener('DOMContentLoaded',mount);
   document.addEventListener('visibilitychange',schedule);
   window.addEventListener('hashchange',schedule);
+  document.addEventListener('sectorrs:live-quotes',e=>{
+    gemLive=e.detail;
+    if(reverse&&head?.isConnected)draw();
+  });
   window.addEventListener('ledgerChanged',()=>{mount();if(reverse&&head)draw()});
   mount();
 }
+let gemLive=null;
 installGemFlip(()=>{
   const ledger=window.trinityLedger;
   const account=ledger?.enabled&&!ledger.error?ledger.data:null;
   const dates=window.PRICE_CHART_INDEX?.dates||(window.RS_DATA?.daily_dates||[]).map(row=>row[0]);
-  return accountHistory(account,window.MARKET_INDEX_DATA,dates,'VS',window.TRINITY_MID_HISTORY);
+  return gemComparison(account,window.MARKET_INDEX_DATA,dates,window.TRINITY_MID_HISTORY,gemLive,ledger?.cagrSnapshot);
 });
   const LOCAL=location.origin==="http://127.0.0.1:8765";
   const keys=["SectorRS.trinityV2.actualPortfolio.v1","SectorRS.trinityV2.strategyG.v1","SectorRS.myWatchlist.v1","SectorRS.watchTracking.v1","SectorRS.fixedWatchlistMin.v1","SectorRS.watchlistCollapsed.v1","SectorRS.boxOrder.v1","SectorRS.threeGemsLayout.v1","SectorRS.topBarLayout.v1"];
@@ -484,7 +547,7 @@ installGemFlip(()=>{
     const active=new Set(symbols());for(const s of emaStates.keys())if(!active.has(s))emaStates.delete(s);
     const requested=requestedSymbols(),visible=Object.fromEntries(requested.map(s=>[s,quote(s)]).filter(x=>x[1]));
     if(status){const n=Object.keys(visible).length;status.textContent=!LOCAL?"Free quotes · local server required":!enabled?"Free quotes · paused":lastError?lastError:"Quotes "+n+"/"+requested.length+" · "+(configured?"Google → Yahoo":"Yahoo");status.dataset.tone=n&&!lastError?"ok":"muted";}
-    document.dispatchEvent(new CustomEvent("sectorrs:live-quotes",{detail:{requested,quotes:visible,marketOpen:opened,enabled:LOCAL&&enabled,error:lastError}}));
+    document.dispatchEvent(new CustomEvent("sectorrs:live-quotes",{detail:{requested,mid:mq,quotes:visible,marketOpen:opened,enabled:LOCAL&&enabled,error:lastError}}));
   }
   async function tick(){
     if(!LOCAL||!enabled||busy)return;

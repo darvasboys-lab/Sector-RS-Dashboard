@@ -64,7 +64,7 @@
   if(typeof module!=="undefined"&&module.exports){module.exports={paise,valuation,cagrSnapshot,cagrLabel};return;}
   const two=document.querySelector('meta[name="trinity-account"]')?.content==="server-v2-auth";
   const enabled=two||!!document.querySelector('meta[name="trinity-account"][content="server-v2"]');
-  const account=window.trinityLedger={enabled,data:null,error:"",view,trade,monitor,cagrButton};
+  const account=window.trinityLedger={enabled,cagrSnapshot,data:null,error:"",view,trade,monitor,cagrButton};
   if(!enabled)return;
   if(two)account.preferenceKey=key=>{
     if(!session||closed)throw Error("Sign in first");
