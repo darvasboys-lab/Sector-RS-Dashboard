@@ -65,3 +65,10 @@ const older={inception:"2026-12-11",marks:monthCurve,performance:{curve:monthCur
 const month=accountHistory(older,null,monthCurve.map(p=>p.date),"1M");
 assert.equal(month.start,"2027-02-28");assert.equal(month.partial,false);approx(month.value,10);
 console.log("PASS: Home chart cycle, actual account index, partial periods, matched comparison, stale benchmark, missing history and month cutoff");
+
+const {breadthPercent}=require("./trinity_v2_free_quotes.js");
+for(const value of [undefined,null,""," ","—","NaN","Infinity","-1","100.1"])
+  assert.equal(breadthPercent(value),null);
+for(const value of ["0.0","23.4","50.0","64.5","100.0"])
+  assert.equal(breadthPercent(value),value+"%");
+console.log("PASS: Home breadth matches the detail score and clears missing values");

@@ -292,7 +292,7 @@
     const date=new Date(at).toLocaleDateString("en-GB",{timeZone:"Asia/Kolkata",day:"numeric",month:"short"});
     return {...q,samples:fresh?samples:[],stamp:fresh?"Last · "+when:"Last · "+date+" "+when};
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={giftHours,giftDisplay,strategyHealth,rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
+  if(typeof module!=="undefined"&&module.exports){module.exports={breadthPercent,giftHours,giftDisplay,strategyHealth,rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
 // Companion to Trinity's existing accountHistory() comparison in the quotes module.
 function installGemFlip(readSeries){
   const styles=document.createElement('style');
@@ -509,13 +509,38 @@ installGemFlip(()=>{
     if(transition.alert)beep();
     n.title="Includes provisional active daily EMA updated from CMP. Sound alert uses the last confirmed active EMA; delayed quotes suppress alerts. Neither live reading is a confirmed sell signal.";
   }
+  function breadthPercent(raw){
+    if(typeof raw!=="string"||!raw.trim())return null;
+    const value=Number(raw);
+    return Number.isFinite(value)&&value>=0&&value<=100?value.toFixed(1)+"%":null;
+  }
+  function addHomeBreadth(grid){
+    const source=document.getElementById("breadthBar");
+    if(!source)return;
+    const link=el("a"),track=el("span"),fill=el("i"),score=el("strong");
+    link.id="tmHomeBreadth";link.href="#breadth";
+    track.setAttribute("aria-hidden","true");track.append(fill);
+    link.append(el("span","Market Breadth"),track,score);
+    grid.append(link);
+    // Mirror the existing detail card, including its selected replay date.
+    function sync(){
+      const pct=breadthPercent(source.querySelector(".b-score-box .b-num")?.textContent);
+      score.textContent=pct??"—";
+      fill.style.width=pct??"0%";
+      link.dataset.state=!pct?"missing":parseFloat(pct)<50?"down":"up";
+      link.setAttribute("aria-label","Market Breadth "+(pct??"unavailable")+", show details");
+    }
+    sync();
+    new MutationObserver(sync).observe(source,{childList:true,subtree:true,characterData:true});
+  }
   function indexStrip(){
     const bar=document.querySelector(".top-bar");if(!bar)return null;
     let n=document.getElementById("tmCompactIndices");
     if(!n){n=el("div");n.id="tmCompactIndices";
       for(const [id,label] of [["tmCompactNifty","NIFTY 50"],["tmCompactMid","MIDSMALL 400"]]){
         const c=el("div",undefined,"tm-compact-index");c.id=id;c.append(el("span",label,"tm-index-label"),el("strong","—","tm-index-value"),el("span","—","tm-index-change"),el("small","Quote unavailable","tm-index-date"));n.append(c);
-      }bar.append(n);}
+      }
+      addHomeBreadth(n);bar.append(n);}
     return n;
   }
   let gift=null,giftBusy=false,giftPoll=-Infinity;
