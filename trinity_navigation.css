@@ -280,3 +280,18 @@ body[data-tm-ready=true] :is(#tmSub,#tmOptions,#uni,.top-bar,.sg-workspace,#trin
 #uni .tm-capital-row strong{min-width:0}
 #uni .tm-capital-row span{grid-column:3;grid-row:1;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #uni .tm-capital-row button{grid-column:2;grid-row:1;min-width:44px;min-height:44px;padding:0 8px;border:0;color:#785009;background:linear-gradient(#fff2d5,#fff2d5) center/100% 28px no-repeat;border-radius:12px;font-size:12px}
+
+/* Compact Home indices are hidden outside the mobile Home route. */
+#tmCompactIndices #tmHomeBreadth{
+ grid-column:1/-1;display:flex;align-items:center;gap:clamp(8px,3vw,14px);
+ min-width:0;min-height:40px;padding:0 12px;border-radius:22px;
+ background:rgba(255,255,255,.91);box-shadow:0 2px 0 #12392d09;
+ color:#152b26;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap
+}
+#tmHomeBreadth span+span{flex:1;height:6px;border-radius:9px;overflow:hidden;background:#ee9294}
+#tmHomeBreadth i{display:block;height:100%;background:#087957;border-radius:9px}
+#tmHomeBreadth strong{color:#086c50;font-size:14px;font-variant-numeric:tabular-nums}
+#tmHomeBreadth[data-state=down] strong{color:#be4156}
+#tmHomeBreadth[data-state=missing] span+span{background:#dce5e1}
+#tmHomeBreadth::after{content:"";width:6px;height:6px;border:solid #184738;border-width:2px 2px 0 0;transform:rotate(45deg)}
+@media(prefers-reduced-motion:no-preference){#tmHomeBreadth i{transition:width .35s ease}}
