@@ -292,7 +292,7 @@
     const date=new Date(at).toLocaleDateString("en-GB",{timeZone:"Asia/Kolkata",day:"numeric",month:"short"});
     return {...q,samples:fresh?samples:[],stamp:fresh?"Last · "+when:"Last · "+date+" "+when};
   }
-  if(typeof module!=="undefined"&&module.exports){module.exports={breadthPercent,giftHours,giftDisplay,strategyHealth,rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
+  if(typeof module!=="undefined"&&module.exports){module.exports={sectorMembers,sectorAverage,breadthPercent,giftHours,giftDisplay,strategyHealth,rankDaily,livePulse,basketSeries,savedMid,accountHistory,gemComparison,gemPlot,nextChartMode};return;}
 // Companion to Trinity's existing accountHistory() comparison in the quotes module.
 function installGemFlip(readSeries){
   const styles=document.createElement('style');
@@ -509,6 +509,30 @@ installGemFlip(()=>{
     if(transition.alert)beep();
     n.title="Includes provisional active daily EMA updated from CMP. Sound alert uses the last confirmed active EMA; delayed quotes suppress alerts. Neither live reading is a confirmed sell signal.";
   }
+  // Same eligible members used by Market > Sector RS. Never average only the holdings.
+  function sectorMembers(snapshot,symbol,allowed){
+    if(!Array.isArray(snapshot))return [];
+    const sector=snapshot.find(row=>row?.[6]?.some(stock=>stock[0]===symbol));
+    return [...new Set((sector?.[6]||[]).map(stock=>stock[0]).filter(allowed))];
+  }
+  function sectorAverage(members,feed,session,lookup,dailyMark,open,now){
+    if(members.length<2||!session||!feed?.verified||feed.retained||feed.preview)return null;
+    const closing=feed.date===session&&!open;
+    let total=0;
+    for(const name of members){
+      const p=feed.prices?.[name];
+      if(!p?.fresh||feed.adjustedSymbols?.includes(name))return null;
+      let value=p.changePct;
+      if(!closing){
+        const peer=dailyMark(p,lookup(name),feed.date,open,now);
+        if(peer?.session!==session)return null;
+        value=peer.pct;
+      }
+      if(!Number.isFinite(value)||value<=-100)return null;
+      total+=value;
+    }
+    return total/members.length;
+  }
   function breadthPercent(raw){
     if(typeof raw!=="string"||!raw.trim())return null;
     const value=Number(raw);
@@ -532,6 +556,56 @@ installGemFlip(()=>{
     }
     sync();
     new MutationObserver(sync).observe(source,{childList:true,subtree:true,characterData:true});
+  }
+  // Keep peer requests separate from the holding quote queue and trading signals.
+  const peerQuotes=new Map();
+  let peerBusy=false,peerNext=0;
+  const mobileHome=()=>enabled&&!document.hidden&&document.body.dataset.tmPage==="home"&&window.matchMedia("(max-width:900px)").matches;
+  async function refreshPeers(){
+    if(!LOCAL||peerBusy||!mobileHome()||Date.now()<peerNext)return;
+    const feed=window.STRATEGY_G_PANEL_DATA,math=window.trinityGemReturns;
+    if(!feed?.verified||feed.retained||feed.preview||!math||typeof stockEligibility==="undefined")return;
+    const peers=new Set(),snapshot=window.RS_DATA?.snapshots?.[feed.date];
+    for(const link of document.querySelectorAll('#strategyGPanel .sg-card[data-sg-mode="held"] .sg-link')){
+      const s=link.textContent.trim(),mark=math.dailyMark(feed.prices?.[s],quote(s),feed.date,opened);
+      if(!mark||mark.session<=feed.date)continue;
+      for(const name of sectorMembers(snapshot,s,stockEligibility.allowed)){
+        if(!quote(name)&&feed.prices?.[name]?.fresh&&/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(name))peers.add(name);
+      }
+    }
+    if(!peers.size)return;
+    peerBusy=true;peerNext=Date.now()+90000;
+    try{
+      for(const group of batches([...peers])){
+        if(!mobileHome()||feed!==window.STRATEGY_G_PANEL_DATA)break;
+        const r=await fetch("/api/free-quotes?"+new URLSearchParams({symbols:group.join(",")}),{cache:"no-store",signal:AbortSignal.timeout(15000)});
+        if(!r.ok)break;
+        const response=await r.json();
+        if(response.marketOpen!==opened)break;
+        for(const name of group)peerQuotes.set(name,response.quotes?.[name]);
+      }
+    }catch{/* Expired and incomplete sectors retain the stock display. */}
+    finally{peerBusy=false;if(mobileHome())render();}
+  }
+  let flipEpoch;
+  function showSectorReturn(host,stock,symbol,mark,feed,math){
+    if(!mark||!mobileHome()||typeof stockEligibility==="undefined")return;
+    const members=sectorMembers(window.RS_DATA?.snapshots?.[feed.date],symbol,stockEligibility.allowed);
+    const avg=sectorAverage(members,feed,mark.session,name=>quote(name)||peerQuotes.get(name),math.dailyMark,opened,Date.now());
+    if(!Number.isFinite(avg))return;
+    const box=el("span",undefined,"tm-daily-pair"),sector=el("strong",pct(avg),"sg-inline-return");
+    sector.dataset.tone=tone(avg);
+    // Keep every card in phase across quote refreshes and DOM replacement.
+    const now=performance.now();
+    flipEpoch??=now;
+    box.style.setProperty("--tm-phase",-(now-flipEpoch)%10000+"ms");
+    stock.replaceWith(box);
+    stock.prepend(el("small","Stock"));
+    sector.prepend(el("small","Sector"));
+    box.append(stock,sector);
+    const detail="Sector average "+pct(avg)+" · "+members.length+" eligible stocks · "+mark.session;
+    host.title+=" · "+detail;
+    host.setAttribute("aria-label",host.getAttribute("aria-label")+", "+detail);
   }
   function indexStrip(){
     const bar=document.querySelector(".top-bar");if(!bar)return null;
@@ -735,6 +809,7 @@ installGemFlip(()=>{
         mobileCmp.replaceChildren(el("span",q?(card.dataset.sgMode==="fresh"?"₹":"")+money(q.price):"CMP —"),change);
         mobileCmp.title=q?source(q)+" · "+time(q)+" · Daily return versus verified prior close":"Live price unavailable";
         mobileCmp.setAttribute("aria-label",q?"Current market price "+money(q.price)+" rupees, daily return "+pct(mark?.pct):"Current market price unavailable");
+        if(card.dataset.sgMode==="held")showSectorReturn(mobileCmp,change,s,mark,feed,math);
       }
       const live=card.querySelector(".sg-live-return");
       if(live){live.textContent=pct(mark?.pct);live.dataset.tone=mark?.pct>0?"up":mark?.pct<0?"down":"flat";live.title=mark?"Session "+mark.session+" · "+time(q)+" · versus verified prior close":"Current session return unavailable";}
@@ -784,7 +859,7 @@ installGemFlip(()=>{
         lastError=failures?(success?"Some quotes unavailable · retrying":"Quote connection unavailable · retrying"):"";
         render();
       }
-    }finally{busy=false;render();}
+    }finally{busy=false;render();void refreshPeers();}
   }
   window.trinityLiveQuotes={refresh:tick,render};
   function mount(){
