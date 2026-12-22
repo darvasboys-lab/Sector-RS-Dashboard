@@ -72,3 +72,25 @@ for(const value of [undefined,null,""," ","—","NaN","Infinity","-1","100.1"])
 for(const value of ["0.0","23.4","50.0","64.5","100.0"])
   assert.equal(breadthPercent(value),value+"%");
 console.log("PASS: Home breadth matches the detail score and clears missing values");
+
+{
+  const {sectorMembers,sectorAverage}=require("./trinity_v2_free_quotes.js");
+  const {dailyMark}=require("./trinity_v2_strategy_g_panel.js");
+  const members=sectorMembers([["Pharma",0,0,0,0,0,[["A"],["B"],["A"],["C"]]],["IT",0,0,0,0,0,[["D"]]]],"A",s=>s!=="C");
+  assert.deepEqual(members,["A","B"]);
+  const prices={A:{close:100,fresh:true,changePct:1},B:{close:200,fresh:true,changePct:-.1}};
+  const feed={date:"2026-12-21",verified:true,prices};
+  const time="2026-12-22T11:00:00+05:30",quotes={A:{price:101,quoteAt:time},B:{price:199.8,quoteAt:time}};
+  const live=()=>sectorAverage(members,feed,"2026-12-22",s=>quotes[s],dailyMark,true,Date.parse(time));
+  const close=()=>sectorAverage(members,feed,feed.date,()=>null,dailyMark,false,Date.parse(time));
+  assert.equal(close(),.45);
+  assert.ok(Math.abs(live()-.45)<1e-8);
+  quotes.B.quoteAt="2026-12-22T10:50:00+05:30";assert.equal(live(),null);
+  quotes.B.quoteAt="2026-12-21T11:00:00+05:30";assert.equal(live(),null);
+  prices.B.changePct=-1;assert.equal(close(),0);
+  prices.B.changePct=-3;assert.equal(close(),-1);
+  prices.B.changePct=null;assert.equal(close(),null);
+  feed.retained=true;assert.equal(close(),null);
+  assert.equal(sectorAverage(["A"],feed,feed.date,null,dailyMark,false),null);
+  console.log("PASS: holding sector average, equal weights, deduplication, eligibility, live and closing sessions, missing and expired quotes");
+}

@@ -295,3 +295,18 @@ body[data-tm-ready=true] :is(#tmSub,#tmOptions,#uni,.top-bar,.sg-workspace,#trin
 #tmHomeBreadth[data-state=missing] span+span{background:#dce5e1}
 #tmHomeBreadth::after{content:"";width:6px;height:6px;border:solid #184738;border-width:2px 2px 0 0;transform:rotate(45deg)}
 @media(prefers-reduced-motion:no-preference){#tmHomeBreadth i{transition:width .35s ease}}
+
+/* Two faces occupy one grid cell. The browser keeps both widths during a flip. */
+#strategyGPanel .tm-daily-pair{display:inline-grid;perspective:240px;justify-items:end;line-height:inherit}
+#strategyGPanel .tm-daily-pair>.sg-inline-return{grid-area:1/1;backface-visibility:hidden;animation:tmDailyFace 10s linear var(--tm-phase) infinite}
+#strategyGPanel .tm-daily-pair>.sg-inline-return:last-child{animation-delay:calc(var(--tm-phase) - 5s)}
+#strategyGPanel .tm-daily-pair small{color:#596f68;margin-right:4px;font-size:10px;font-weight:600}
+@keyframes tmDailyFace{
+ 0%,47%{transform:rotateX(0deg);opacity:1}
+ 50%,97%{transform:rotateX(90deg);opacity:0}
+ 100%{transform:rotateX(0deg);opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+ #strategyGPanel .tm-daily-pair>.sg-inline-return{animation-name:tmDailyFade}
+}
+@keyframes tmDailyFade{0%,47%,100%{opacity:1}50%,97%{opacity:0}}
