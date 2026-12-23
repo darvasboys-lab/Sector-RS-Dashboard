@@ -41,14 +41,14 @@ jobs:
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
           export KEYSTORE="$RUNNER_TEMP/pocket-test.jks" STORE_PASSWORD=temporary-test
-          keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Trinity Pocket CI Test" -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD"
+          keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Trinity Pocket CI Test" -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD"
           bash build.sh
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Trinity-Pocket.apk | grep -E "^package: name='in.trinity.pocket.large' versionCode='3'"
       - uses: actions/upload-artifact@v4
         with:
           name: Trinity-Pocket-Large-TEST-not-for-production
           path: android-pocket/Trinity-Pocket.apk
-          retention-days: 5
+          retention-days: 30
   smoke:
     needs: build
     runs-on: ubuntu-24.04
