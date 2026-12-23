@@ -544,7 +544,8 @@ installGemFlip(()=>{
     const link=el("a"),track=el("span"),fill=el("i"),score=el("strong");
     link.id="tmHomeBreadth";link.href="#breadth";
     track.setAttribute("aria-hidden","true");track.append(fill);
-    link.append(el("span","Market Breadth"),track,score);
+    const move=el("small");move.className="btMove";
+    link.append(el("span","Market Breadth"),track,score,move);
     grid.append(link);
     // Mirror the existing detail card, including its selected replay date.
     function sync(){
@@ -552,7 +553,13 @@ installGemFlip(()=>{
       score.textContent=pct??"—";
       fill.style.width=pct??"0%";
       link.dataset.state=!pct?"missing":parseFloat(pct)<50?"down":"up";
-      link.setAttribute("aria-label","Market Breadth "+(pct??"unavailable")+", show details");
+      const history=pct&&typeof tmBreadthTrend!=="undefined"?tmBreadthTrend.series(document.getElementById("dateSelect")?.value,2):[];
+      const delta=history.length===2&&breadthPercent(String(history[1].v))===pct?tmBreadthTrend.change(history):null;
+      move.hidden=!delta;move.textContent=delta?.text??"";
+      const color=delta?.diff>0?"#057655":delta?.diff<0?"#b43d53":"#516d66";
+      move.style.color=color;move.style.backgroundColor=color+"12";
+      move.title=delta?delta.text+" points vs previous session":"";
+      link.setAttribute("aria-label","Market Breadth "+(pct??"unavailable")+(delta?", "+move.title:"")+", show details");
     }
     sync();
     new MutationObserver(sync).observe(source,{childList:true,subtree:true,characterData:true});

@@ -310,3 +310,6 @@ body[data-tm-ready=true] :is(#tmSub,#tmOptions,#uni,.top-bar,.sg-workspace,#trin
  #strategyGPanel .tm-daily-pair>.sg-inline-return{animation-name:tmDailyFade}
 }
 @keyframes tmDailyFade{0%,47%,100%{opacity:1}50%,97%{opacity:0}}
+
+#tmCompactIndices #tmHomeBreadth .btMove{font:700 11px system-ui;padding:3px 6px;border-radius:10px;margin-left:-4px}
+@media(max-width:375px){#tmCompactIndices #tmHomeBreadth{gap:6px;padding:0 9px;font-size:12px}#tmCompactIndices #tmHomeBreadth .btMove{margin-left:0}}
