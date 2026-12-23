@@ -98,6 +98,143 @@ const tmBreadthTrend=(()=>{
  ];
  const rangeName=i=>i===0?'below 20':i===12?'80–100':bands[i-1][0]+'–<'+bands[i][0];
  const ret=v=>(v>0?'+':'')+v.toFixed(2)+'%';
+ function addStudy(guide){
+   const open=document.createElement('button');
+   open.type='button';
+   open.className='brOpen';
+   open.setAttribute('aria-haspopup','dialog');
+   open.innerHTML='<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 5Q6 2 1 4V16Q6 14 10 17Q14 14 19 16V4Q14 2 10 5V17"/></svg>Read full study';
+   const modal=document.createElement('dialog');
+   modal.className='brPaper';
+   modal.setAttribute('aria-labelledby','brTitle');
+   guide.append(open,modal);
+   open.onclick=()=>{
+     if(!modal.children.length){
+       const market=[
+         ["All", "1471", "56.1", "0.11", "0.57", "1.13", "2.27", "1.45", "64.1", "51.3", "53.6", "-4.05", "1.13"],
+         ["0–&lt;20", "59", "14.9", "0.39", "1.54", "2.31", "5.09", "2.22", "64.4", "59.3", "59.3", "-4.21", "2.34"],
+         ["20–&lt;25", "44", "22.8", "-0.17", "0.30", "1.06", "3.30", "0.41", "52.3", "52.9", "50.0", "-4.88", "1.34"],
+         ["25–&lt;30", "61", "27.5", "0.01", "0.53", "1.50", "1.48", "1.76", "60.7", "55.3", "60.7", "-3.94", "1.78"],
+         ["30–&lt;35", "75", "32.7", "-0.10", "0.59", "1.41", "1.98", "1.20", "66.7", "53.9", "54.7", "-4.38", "1.35"],
+         ["35–&lt;40", "81", "37.4", "-0.11", "-0.04", "-0.19", "-0.68", "-0.12", "49.4", "46.0", "45.7", "-6.50", "-0.09"],
+         ["40–&lt;45", "91", "42.5", "0.05", "-0.05", "0.22", "0.55", "0.45", "53.8", "46.9", "48.4", "-4.86", "0.19"],
+         ["45–&lt;50", "140", "47.5", "0.04", "0.25", "0.48", "0.61", "0.34", "54.3", "48.1", "42.1", "-4.38", "0.41"],
+         ["50–&lt;55", "124", "52.6", "0.05", "0.50", "1.08", "1.93", "1.12", "68.5", "51.2", "50.8", "-4.18", "1.07"],
+         ["55–&lt;60", "106", "57.6", "0.07", "0.09", "0.56", "1.75", "0.40", "53.8", "47.9", "47.2", "-4.47", "0.62"],
+         ["60–&lt;65", "110", "62.6", "0.03", "0.18", "0.41", "1.18", "0.42", "53.6", "46.9", "43.6", "-4.21", "0.44"],
+         ["65–&lt;70", "141", "67.4", "0.24", "0.91", "1.64", "2.81", "1.86", "70.2", "54.3", "60.3", "-2.84", "1.56"],
+         ["70–&lt;80", "316", "74.9", "0.26", "0.99", "1.76", "3.67", "2.49", "74.7", "53.8", "63.3", "-2.86", "1.70"],
+         ["80-100", "123", "83.9", "0.20", "0.81", "1.53", "3.65", "2.11", "76.4", "51.1", "55.3", "-3.17", "1.52"],
+         ["2020", "6", "82.6", "0.76", "4.09", "6.90", "3.93", "6.64", "100.0", "79.7", "100.0", "5.63", "6.07"],
+         ["2021", "248", "66.9", "0.23", "1.12", "2.29", "4.68", "2.82", "73.4", "54.5", "60.9", "-2.98", "2.30"],
+         ["2022", "248", "51.6", "0.06", "0.26", "0.45", "0.88", "1.43", "62.9", "49.9", "55.2", "-5.76", "0.43"],
+         ["2023", "245", "63.7", "0.20", "1.03", "2.12", "4.43", "2.71", "77.6", "57.9", "71.4", "-2.20", "2.13"],
+         ["2024", "246", "61.5", "0.13", "0.64", "1.16", "2.03", "1.14", "63.0", "50.9", "49.6", "-4.17", "1.12"],
+         ["2025", "249", "45.4", "0.01", "0.05", "0.09", "0.17", "0.15", "51.0", "46.9", "43.8", "-4.33", "0.12"],
+         ["2026", "229", "46.4", "0.04", "0.20", "0.52", "1.29", "0.24", "55.5", "47.0", "38.9", "-4.64", "0.53"],
+         ["0–25 up", "20", "21.3", "-0.20", "-0.89", "1.77", "4.91", "1.49", "50.0", "56.4", "50.0", "-4.10", "2.06"],
+         ["0–25 down", "83", "17.5", "0.24", "1.47", "1.78", "4.18", "2.00", "61.4", "56.6", "56.6", "-4.99", "1.88"],
+         ["25–45 up", "104", "36.7", "0.06", "0.05", "0.51", "0.40", "0.66", "57.7", "49.4", "52.9", "-5.60", "0.49"],
+         ["25–45 down", "204", "35.3", "-0.08", "0.30", "0.73", "0.94", "0.76", "56.9", "50.4", "51.0", "-4.87", "0.82"],
+         ["45–60 up", "164", "52.3", "0.16", "0.46", "0.48", "1.09", "0.43", "56.7", "47.5", "42.7", "-4.50", "0.26"],
+         ["45–60 down", "205", "51.9", "-0.04", "0.15", "0.89", "1.61", "1.02", "60.5", "50.4", "49.8", "-4.31", "1.04"],
+         ["60–80 up", "322", "71.3", "0.32", "0.88", "1.27", "3.07", "1.73", "64.3", "51.2", "52.5", "-3.22", "1.08"],
+         ["60–80 down", "244", "69.8", "0.06", "0.72", "1.71", "2.85", "2.17", "76.2", "54.2", "66.8", "-2.74", "1.85"],
+         ["80–100 up", "100", "84.0", "0.19", "0.81", "1.48", "3.47", "2.00", "77.0", "51.0", "55.0", "-2.66", "1.45"],
+         ["80–100 down", "23", "83.4", "0.23", "0.83", "1.76", "4.46", "2.14", "73.9", "52.0", "56.5", "-3.41", "1.79"],
+         ["1D up", "30", "32.6", "0.23", "1.47", "2.70", "3.51", "1.43", "80.0", "60.9", "63.3", "-1.99", "2.10"],
+         ["1D down", "45", "32.8", "-0.32", "-0.01", "0.54", "0.97", "0.46", "57.8", "49.2", "48.9", "-5.16", "0.86"],
+         ["5D up", "19", "33.0", "0.10", "0.69", "2.12", "3.93", "1.47", "73.7", "58.7", "68.4", "-4.64", "2.36"],
+         ["5D down", "56", "32.6", "-0.17", "0.55", "1.16", "1.32", "0.82", "64.3", "52.3", "50.0", "-4.31", "1.01"],
+         ["Under 65", "401", "40.3", "-0.01", "0.08", "0.20", "0.41", "0.07", "51.1", "46.5", "39.4", "-4.89", "0.22"],
+         ["65+", "83", "71.9", "0.19", "0.48", "0.55", "1.54", "0.60", "60.2", "47.7", "48.2", "-3.20", "0.54"],
+         ["Under 45", "226", "30.3", "-0.00", "0.23", "0.27", "0.61", "-0.35", "47.8", "47.5", "43.4", "-5.37", "0.29"],
+         ["60+", "111", "69.5", "0.18", "0.40", "0.40", "1.43", "0.55", "58.6", "46.8", "44.1", "-3.23", "0.35"],
+         ["0–&lt;25", "67", "17.9", "0.04", "0.70", "0.93", "3.54", "0.01", "50.7", "51.2", "47.8", "-5.33", "1.12"],
+         ["25–&lt;45", "159", "35.5", "-0.02", "0.03", "-0.00", "-0.64", "-0.49", "46.5", "45.9", "41.5", "-5.40", "-0.06"],
+         ["45–&lt;60", "147", "51.6", "-0.04", "-0.16", "0.13", "-0.05", "0.21", "55.8", "45.6", "34.7", "-2.74", "0.18"],
+         ["60–&lt;80", "108", "69.2", "0.18", "0.42", "0.39", "1.42", "0.50", "58.3", "46.7", "43.5", "-3.29", "0.35"],
+         ["80–100", "3", "81.1", "-0.04", "-0.48", "0.47", "2.00", "1.99", "66.7", "48.7", "66.7", "-2.18", "0.56"]
+       ];
+       const gems=[
+         ["Base", "69.16", "-26.20", "42.7", "7", "89.6", "185", "0", "0", "0", "6"],
+         ["A45", "54.86", "-27.85", "44.9", "7", "78.9", "147", "53", "69", "87", "3"],
+         ["B50", "29.96", "-30.71", "37.3", "8", "71.9", "153", "60", "77", "108", "11"],
+         ["C55", "45.90", "-39.36", "37.4", "6", "67.2", "131", "66", "93", "107", "7"],
+         ["D60", "35.80", "-32.23", "41.4", "6", "60.5", "116", "68", "93", "93", "4"],
+         ["E65", "49.87", "-25.37", "50.0", "6", "55.5", "98", "73", "98", "85", "3"],
+         ["Fup", "53.46", "-22.37", "42.7", "6", "88.2", "171", "50", "65", "103", "3"],
+         ["Grec", "54.35", "-28.14", "46.1", "6", "80.1", "152", "55", "81", "104", "3"],
+         ["Base", "113.41", "-25.96", "48.6", "7", "91.8", "109", "0", "0", "0", "2"],
+         ["A45", "88.63", "-27.85", "47.4", "7", "83.9", "95", "31", "27", "47", "2"],
+         ["B50", "40.88", "-28.35", "40.8", "8", "78.5", "103", "37", "33", "67", "5"],
+         ["C55", "76.43", "-30.85", "43.4", "6", "74.3", "83", "41", "45", "63", "2"],
+         ["D60", "49.81", "-31.68", "43.0", "6", "68.4", "79", "44", "44", "61", "2"],
+         ["E65", "71.66", "-20.28", "52.2", "6", "64.3", "67", "48", "50", "57", "1"],
+         ["Fup", "69.76", "-22.37", "45.5", "5", "88.7", "112", "31", "29", "65", "1"],
+         ["Grec", "83.89", "-28.14", "53.3", "3", "82.7", "90", "35", "40", "58", "0"],
+         ["Base", "3.66", "-24.70", "32.9", "8", "85.1", "76", "0", "0", "0", "4"],
+         ["A45", "2.95", "-18.68", "36.0", "5", "67.7", "50", "21", "43", "41", "1"],
+         ["B50", "7.97", "-21.44", "29.8", "7", "60.2", "47", "22", "45", "41", "4"],
+         ["C55", "2.27", "-20.30", "26.7", "6", "51.7", "45", "24", "49", "44", "4"],
+         ["D60", "14.07", "-15.88", "38.2", "5", "43.2", "34", "23", "50", "32", "1"],
+         ["E65", "14.44", "-11.54", "46.7", "5", "39.4", "30", "24", "49", "28", "1"],
+         ["Fup", "20.39", "-18.70", "35.0", "6", "86.6", "60", "18", "33", "37", "3"],
+         ["Grec", "4.39", "-17.77", "33.3", "6", "74.5", "63", "19", "38", "45", "4"],
+         ["2020", "1.20", "1.20", "1.20", "1.20", "1.20", "1.20", "1.20", "1.20"],
+         ["2021", "255.91", "251.04", "71.28", "106.91", "111.02", "173.41", "133.85", "167.98"],
+         ["2022", "92.91", "16.21", "-3.65", "3.78", "-12.15", "-3.69", "38.27", "-1.43"],
+         ["2023", "134.16", "95.71", "74.71", "65.78", "76.36", "125.64", "100.18", "151.63"],
+         ["2024", "26.30", "51.11", "31.99", "165.60", "52.03", "42.64", "25.86", "68.63"],
+         ["2025", "-7.74", "-7.56", "0.12", "-16.95", "-12.02", "-1.73", "19.37", "3.67"],
+         ["2026", "23.36", "22.01", "24.81", "21.20", "41.58", "34.22", "32.49", "14.77"]
+       ];
+       const table=(header,rows)=>`<div class="brScroll" tabindex="0" aria-label="Scroll across for all columns"><table><thead><tr>${header.split('|').map(h=>'<th scope="col">'+h+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr><th scope="row">'+row[0]+'</th>'+row.slice(1).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+       const basket=(first,start,end)=>table(first+'|Dates|10D %|Basket up %|5D %|20D %|1D %|Median %|Stocks up %|Majority %|P10 %|Lag 10D %|Avg. score',market.slice(start,end).map(row=>[0,1,5,8,4,6,3,7,9,10,11,12,2].map(i=>row[i])));
+       const sim=i=>table('Rule|CAGR %|Drawdown %|Win %|Loss streak|Invested %|Closed|Missed wins|Skipped losses|Other|Size cuts',gems.slice(i,i+8));
+       modal.innerHTML=`<div class="brHead"><div><small>TRINITY  ·  RESEARCH</small><div id="brTitle">Market breadth</div></div><button type="button" autofocus>Close</button></div>
+       <div class="brBody">
+       <b>23 Dec 2020 – 22 Dec 2026</b> · 1,482 sessions
+       <p>The equal-weight basket gained <strong>1.13% on average</strong> over the next 10 sessions. It rose on 64.1% of dates. On average, only 51.3% of individual stocks rose, so a few large winners could lift the basket.</p>
+       <p>Scores of 70 to under 80 preceded gains on 74.7% of dates. Very low readings sometimes preceded rebounds too. No single score reliably separated good markets from bad ones in the later test.</p>
+       <div class="brNote">Swipe each table sideways for more columns. D means trading sessions. Ranges include the lower limit and exclude the upper limit, except 100.</div>
+       <h4>01 · Returns by breadth score</h4>
+       ${basket('Score',0,14)}
+       <p>The Dates column counts valid 10D windows. Each horizon shows the average return from that close using available dates. Lag 10D starts one close later. Median and P10 show the midpoint and bottom tenth cutoff of 10D returns.</p>
+       <p>Basket up counts positive windows. Stocks up measures the average share of stocks gaining. Majority counts dates when over half gained.</p>
+       <h4>02 · Rising or falling?</h4>
+       <p>At 30 to under 35, the basket gained on 24 of 30 rising days versus 26 of 45 falling days over the next 10 sessions. The samples are small.</p>
+       ${basket('30–&lt;35',31,35)}
+       <p>These groups compare the score with five sessions earlier. Flat readings are excluded.</p>${basket('Score · 5D',21,31)}
+       <h4>03 · By signal year</h4><p>Each row averages forward returns for that year’s dates. The first and last years are partial.</p>${basket('Year',14,21)}
+       <h4>04 · Did the cutoffs hold up?</h4>
+       <p>Both return and downside tests selected 65 using 977 dates through 22 Dec 2024. The development gaps were +0.61 and +1.29 percentage points respectively. On 484 later dates the 10D advantage narrowed to 0.35 points.</p>
+       ${basket('Later scores',35,39)}${basket('App ranges',39,44)}
+       <p>95% intervals from resampling 20-session blocks all include zero. The advantage could have gone either way.</p>
+       ${table('Comparison|Gap in points|95% interval',[['≥65 vs &lt;65 · 10D','+0.35','−1.25 to +1.81'],['Same · P10','+1.22','−9.03 to +10.21'],['≥60 vs &lt;45 · 10D','+0.12','−1.98 to +1.86'],['Same · P10','−0.67','−12.36 to +8.90']])}
+       <h4>05 · Three Gems V2</h4>
+       <p>We separately simulated entry filters. The original strategy had the highest six-year annualized return. Requiring rising breadth reduced the worst decline by 3.83 percentage points but reduced annualized return by 15.70 points.</p>
+       <p>Base allows all dates. A45 through E65 require at least the stated score. Fup requires a daily rise. Grec requires 65 or higher, or a rise from below 35.</p>
+       <b>Full six years · 1,482 sessions</b>${sim(0)}
+       <b>23 Dec 2020 – 20 Dec 2024 · 987 sessions</b>${sim(8)}
+       <b>23 Dec 2024 – 22 Dec 2026 · 495 sessions</b>${sim(16)}
+       <p>Each period starts in cash. CAGR measures annualized growth. Drawdown measures the largest peak-to-trough fall. Loss streak counts consecutive losing trades. Invested shows average exposure. Closed counts completed trades.</p>
+       <p>Missed wins and skipped losses count baseline trades absent on the same stock and fill date. Other counts extra entries. Size cuts count position reductions.</p>
+       <b>Annual returns (%) · continuous portfolio</b>
+       ${table('Year|Base|A45|B50|C55|D60|E65|Fup|Grec',gems.slice(24).concat([['Open days',1482,1062,920,796,690,580,788,726]]))}
+       <p>2020 and 2026 are partial. Open days count dates each rule allowed entries over six years.</p>
+       <h4>06 · Method and limits</h4>
+       <p>Trinity averages the percentages above the 10, 20, 50 and 200-session exponential moving averages. Mean score 56.02, median 57.60. The middle 80% ranged from 29.09 to 79.15.</p>
+       <p>We replayed the 885-stock list from 21 Dec 2026. Daily counts ranged from 556 to 816 with a median of 651. All 1,482 scores matched. Only nine dated membership snapshots were available. Using later membership and sector assignments can bias earlier results.</p>
+       <p>Basket returns exclude costs. We required 95% price coverage, leaving 1,471 of 1,472 possible 10D windows. Median coverage was 100%. On 61 dates at least one stock moved over 100% in absolute terms. Overlapping dates share returns.</p>
+       <p>Three Gems used next-close fills, 0.50% round-trip costs and 6% annual interest on idle cash. Taxes and extra slippage were excluded. There were 1,324 candidate days and 1,225 sessions with prior macro inputs. All 24 simulations matched the V2 replay. Rankings matched six of seven archived sessions. The later period had already been explored.</p>
+       <div class="brNote">These historical simulations describe past outcomes. They do not predict returns or change Trinity’s live rules.</div></div>`;
+       modal.querySelector('button').onclick=()=>modal.close();
+     }
+     modal.showModal();
+     modal.querySelector('.brBody').scrollTop=0;
+   };
+ }
  function makeGuide(card,history){
    const guide=document.createElement('div');
    guide.className='bgGuide';
@@ -113,6 +250,7 @@ const tmBreadthTrend=(()=>{
     <p>For 1,471 dates with sufficient data, we measured the equal-weight stock basket’s return from the signal close to the close 10 sessions later, before costs. “Basket up” counts how often the basket gained. “Stocks up” averages the fraction of individual stocks that gained.</p>
     <p>This fixed historical study uses the December 2026 stock list. Past membership differed, which can bias returns. Dates overlap. The later two years did not establish 65 as a reliable cutoff.</p>
     <p>Three Gems is a separate strategy. None of the seven entry filters beat its original six-year simulated CAGR of 69.16%. The daily-rise filter reduced maximum drawdown from 26.20% to 22.37% while CAGR fell to 53.46%.</p></details>`;
+   addStudy(guide);
    card.append(guide);
    const read=guide.querySelector('.bgRead'),rows=guide.querySelectorAll('.bgBand');
    let selected;
@@ -146,6 +284,25 @@ const tmBreadthTrend=(()=>{
    if(!bar)return;
    const style=document.createElement('style');
    style.textContent=`
+#tmBreadthTrend .brOpen,#tmBreadthTrend .brHead button{display:flex;align-items:center;justify-content:center;gap:7px;background:#164739;color:#fff;cursor:pointer;min-height:38px;padding:8px 14px;border-radius:22px}
+#tmBreadthTrend .brOpen{margin:12px auto 0}
+#tmBreadthTrend .brPaper{margin:auto;padding:0;border:0;border-radius:21px;width:min(730px,94vw);max-width:94vw;max-height:88dvh;overflow:hidden;color:#1c4439;background:#fbfdfb;box-shadow:0 18px 65px #092d2755;text-align:left;font:13px/1.55 system-ui;white-space:normal}
+#tmBreadthTrend .brPaper[open]{display:flex;flex-direction:column}
+#tmBreadthTrend .brPaper::backdrop{background:#0a241fc2}
+#tmBreadthTrend .brHead{display:flex;align-items:center;justify-content:space-between;padding:14px 17px;background:#e6f2eb;font-weight:750}
+#tmBreadthTrend .brHead small{letter-spacing:1.4px;font-size:10px}
+#brTitle{font-size:19px}
+#tmBreadthTrend .brBody{padding:17px;overflow-y:auto;overscroll-behavior:contain}
+#tmBreadthTrend .brBody p{font:inherit;color:#35594f;margin:10px 0 14px}
+#tmBreadthTrend .brNote{border-left:3px solid #b79150;background:#faf5e7;padding:10px 12px;font-size:12px}
+#tmBreadthTrend .brBody h4{font:750 16px system-ui;color:#134839;margin:23px 0 12px}
+#tmBreadthTrend .brScroll{overflow:auto;border-radius:12px;border:1px solid #dce9e2;margin:10px 0 16px}
+#tmBreadthTrend .brScroll table{width:100%;table-layout:auto;border-collapse:separate;border-spacing:0;min-width:0;font:12px system-ui;font-variant-numeric:tabular-nums}
+#tmBreadthTrend .brScroll :is(td,th){position:static;text-align:right;white-space:nowrap;background:#fff;color:#21493f;padding:9px;border:0;width:auto}
+#tmBreadthTrend .brScroll tr:nth-child(even)>*{background:#f2f7f4}
+#tmBreadthTrend .brScroll tr>th:first-child{position:sticky;left:0;z-index:1;text-align:left;border-right:1px solid #dce9e2}
+#tmBreadthTrend .brScroll thead th{background:#dceee6}
+
    #tmBreadthTrend .bgGuide{margin:16px auto 0;max-width:620px;border-top:1px solid #d8e8df;padding-top:15px;font-size:13px;line-height:1.5;color:#234b41}
    #tmBreadthTrend .bgCap{font-weight:750;font-size:10px;letter-spacing:.8px;color:#537569}
    #tmBreadthTrend .bgTitle{font-size:clamp(15px,4.3vw,19px);font-weight:750;letter-spacing:-.35px;margin:5px 0}
@@ -200,7 +357,7 @@ const tmBreadthTrend=(()=>{
      showGuide(last);
      function draw(){
        const data=history.slice(-span),n=data.length;
-       card.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.span)===span));
+       card.querySelectorAll('.btTabs button').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.span)===span));
        if(n<2){plot.textContent='More closing scores are needed to plot a trend.';return}
        const vals=data.map(p=>p.v),lo=Math.max(0,Math.floor((Math.min(...vals)-3)/10)*10),hi=Math.min(100,Math.ceil((Math.max(...vals)+3)/10)*10);
        const x=i=>30+272*i/(n-1),y=v=>15+112*(hi-v)/(hi-lo);
@@ -231,7 +388,7 @@ const tmBreadthTrend=(()=>{
        plot.onpointerdown=plot.onpointermove=e=>{if(e.type==='pointermove'&&!e.buttons&&e.pointerType!=='mouse')return;const box=plot.getBoundingClientRect();inspect(Math.round(((e.clientX-box.left)*326/box.width-30)/272*(n-1)))};
        plot.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();inspect(idx+(e.key==='ArrowLeft'?-1:1))}};
      }
-     card.querySelectorAll('button').forEach(b=>b.onclick=()=>{span=Number(b.dataset.span);draw()});
+     card.querySelectorAll('.btTabs button').forEach(b=>b.onclick=()=>{span=Number(b.dataset.span);draw()});
      draw();bar.prepend(card);
    }
    new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['data-tm-page']});
