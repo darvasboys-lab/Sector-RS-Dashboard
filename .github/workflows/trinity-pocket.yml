@@ -32,6 +32,7 @@ jobs:
           for suite in PortfolioTest AccountFacesTest; do
             java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" "in.trinity.pocket.large.$suite"
           done
+      - uses: android-actions/setup-android@v3
       - name: Build and verify temporary test APK
         working-directory: android-pocket
         run: |
