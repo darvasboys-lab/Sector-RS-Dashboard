@@ -3,7 +3,7 @@
   "base": "655472ed7317991ab5f6d90bb21f5fb99a3489be",
   "strategy": "trinity-v2-rs40-ema30-075",
   "files": {
-    "eligible_breadth.js": "ea7a44d48217343c4d633959c9e0882a6cf12477a5796147906adcae6a899ca8",
+    "eligible_breadth.js": "dba3d27588d8e786e99e72ad2c08a72616225057eb0a69c72a1a1e6630e827a4",
     "fyers_live_server.py": "c9d42f706d8c4aa9442eb42ded4f87960dac31af5f23a8741edf2457bee742af",
     "market_index_charts.js": "50b5a31c60f0a0d95268fb357b7c25b20791ff1773614a46127bf4fa5f7de890",
     "open_dashboard.py": "bd99a73452121a918384bb9ba84c843986092f1ef86eb7aa0686cf4076d03b8c",
