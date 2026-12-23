@@ -56,24 +56,51 @@ def dots(scope, data, holdings, decisions, now, quotes=None):
     return "\n\n".join([" ".join(marks), *details]), stamps, len(marks)
 
 
+def queue_aman(store, chat, key, body, burst):
+    # A single snapshot covers simultaneous crossings. Persist each copy
+    # separately so retrying one never requeues its successful siblings.
+    now = int(time.time())
+    if key.startswith("health:") and " BREAK · INTRADAY" in body:
+        if 0 <= now - store.get("aman:last-live-burst", 0) < 45:
+            return
+    if burst and key.startswith("live:"):
+        store.put("aman:last-live-burst", now)
+    dest = f"alert:user:aman:{chat}:"
+    store.enqueue(dest+key, body)
+    if burst:
+        for copy in (1,2):
+            row = dest+key+f":repeat:{copy}"
+            store.db.execute("INSERT OR IGNORE INTO outbox(k,body,created,due) VALUES(?,?,?,?)",
+                             (row,body,now,now+15*copy))
+
+
 def build():
     anchor = "    def notify(key, body, shared=True, kind=None):\n"
     loop = "            overview_report(store,now,body,at,total,lambda key,msg: notify(key,msg,kind=user),user=user)"
     cross = "            if prior > 0 >= dist:"
     changes = [
-        (anchor, anchor+'''        if kind == "aman":
+        (anchor, '''    aman_live_sent = False
+'''+anchor+'''        nonlocal aman_live_sent
+        if kind == "aman":
             if paused or not users.get(kind) or not books.get(kind):
                 return
+            burst = False
             if key.startswith("live:"):
-                if not body.endswith(" Broken"):
+                if aman_live_sent or not body.endswith(" Broken"):
                     return
                 body = aman_dots(data, books[kind], decisions, now, qmap)[0]
+                if " BREAK · INTRADAY" not in body:
+                    return
+                burst = aman_live_sent = True
             elif key.endswith(":close:aman"):
+                burst = any(decisions.get((kind,h["symbol"]),{}).get("label") == "SELL"
+                            and decisions[kind,h["symbol"]].get("breakDate") == day
+                            for h in books[kind])
                 body = aman_dots(data, books[kind], decisions, now)[0]
             elif not key.startswith("health:"):
                 return
             if body:
-                store.enqueue(f"alert:user:{kind}:{users[kind]}:"+key,body)
+                queue_aman(store,users[kind],key,body,burst)
             return
 '''),
         (cross, '''            if kind=="aman" and prior >= 0 and dist < 0:
@@ -87,6 +114,7 @@ def build():
     '''+loop)]
     with patch.object(base,"CHANGES",base.CHANGES+changes):
         scope = base.load()
+    scope["queue_aman"] = queue_aman
     scope["aman_dots"] = lambda *args: dots(scope,*args)
     return scope
 
@@ -117,7 +145,7 @@ def check(scope):
     close=dots(scope,data,held,sell,now)[0]
     assert close.startswith("🟢 🔴 🟢") and "CONFIRMED CLOSE" in close and "1.02%" in close
     assert dots(scope,data,[],dec,now)[0]==""
-    def simulate(runtime):
+    def simulate(runtime, decisions=dec, simultaneous=False):
         store=runtime["Store"](":memory:")
         store.put("group","-111")
         feeds=[data,dict(state="CURRENT",vault="VERIFIED",target=day),
@@ -127,7 +155,7 @@ def check(scope):
         response.json.return_value={"quotes":quotes}
         with patch.dict(runtime,dict(datetime=dt,market_open=lambda n:True,session_day=lambda d:True,
                 previous=lambda d:day,index_return=lambda *a:0,positions=lambda u:held,
-                signals=lambda *a:dec,read_feed=Mock(side_effect=feeds*6))), \
+                signals=lambda *a:decisions,read_feed=Mock(side_effect=feeds*6))), \
              patch.object(runtime["auth"],"enabled",return_value=True), \
              patch.object(runtime["auth"],"registered",return_value={"aman":"101","udit":"202"}), \
              patch.object(runtime["requests"],"get",return_value=response):
@@ -136,7 +164,10 @@ def check(scope):
                 for q in quotes.values():
                     q.update(price=102,quoteAt=dt.now.return_value.isoformat())
                 quotes["A"]["price"]=v
-                runtime["evaluate"](store,APP)
+                if simultaneous:
+                    quotes["C"]["price"]=v
+                with patch.object(time,"time",return_value=dt.now.return_value.timestamp()):
+                    runtime["evaluate"](store,APP)
         rows=dict(store.db.execute("select k,body from outbox"))
         store.db.close()
         return rows
@@ -145,8 +176,32 @@ def check(scope):
     assert others(old)==others(new)
     assert any(":udit:202:" in k for k in new) and any(":group:-111:" in k for k in new)
     personal=[v for k,v in new.items() if k.startswith("alert:user:aman:101:")]
-    assert personal.count("🟢 🟢 🟢")==4 and len(personal)==5
-    assert sum("A · EMA20 BREAK · INTRADAY" in v for v in personal)==1
+    assert personal.count("🟢 🟢 🟢")==4 and len(personal)==7
+    alerts=[v for v in personal if "A · EMA20 BREAK · INTRADAY" in v]
+    assert len(alerts)==3 and len(set(alerts))==1
+    together=simulate(scope,simultaneous=True)
+    assert sum("C · EMA20 BREAK" in v for k,v in together.items() if ":aman:101:" in k)==3
+    confirmed=simulate(scope,sell)
+    assert [v for k,v in confirmed.items() if ":aman:101:" in k and ":close:" in k]==[close]*3
+    sell["aman","B"]=dict(label="SELL",ema=30,breakDate="2026-12-16")
+    assert sum(":aman:101:" in k and ":close:" in k for k in simulate(scope,sell))==1
+    store=scope["Store"](":memory:")
+    with store.db, patch.object(time,"time",return_value=10000):
+        for _ in range(2):
+            queue_aman(store,"101","live:10000:aman:A",alerts[0],True)
+        queue_aman(store,"101","health:today:560:aman",alerts[0],False)
+    assert list(store.db.execute("SELECT due FROM outbox ORDER BY due"))==[(0,),(10015,),(10030,)]
+    sender=Mock()
+    with patch.object(scope["auth"],"enabled",return_value=True), \
+         patch.object(scope["auth"],"registered",return_value={"aman":"101","udit":"202"}), \
+         patch.dict(scope,{"market_open":lambda n:True}):
+        for offset,expected in [(0,1),(14,1),(15,2),(30,3),(60,3)]:
+            with patch.object(time,"time",return_value=10000+offset):
+                store.flush(sender)
+            assert sender.send.call_count==expected
+            assert all(c.args==(alerts[0],"101") for c in sender.send.call_args_list)
+    store.db.close()
+    print("PASS: three identical copies, spaced delivery, simultaneous crosses, no re-burst for old confirmed breaks")
     print("PASS: Aman only, four reports, EMA20/30, stale quotes, touch, break, recovery, unchanged Udit and group")
 
 
@@ -167,7 +222,31 @@ def install():
     new[2]=str(TARGET)
     current=args()
     if current==new and TARGET.read_bytes()==Path(__file__).read_bytes():
-        print("Aman dots already active")
+        print("Aman triple EMA alerts already installed")
+        return
+    if current==new and DROP.is_file() and not TARGET.is_symlink() and os.getuid()!=0:
+        original=TARGET.read_bytes()
+        if hashlib.sha256(original).hexdigest()!="3a188a7441e8867bb3e8c83946e5f4869fe14fcbaec1b7a8c7e4a595c95ff695":
+            raise SystemExit("Unexpected Aman version, no change made")
+        with tempfile.TemporaryDirectory(dir=V2) as tmp:
+            previous=Path(tmp)/"previous"
+            previous.write_bytes(original)
+            candidate=Path(tmp)/"candidate"
+            candidate.write_bytes(Path(__file__).read_bytes())
+            sudo("true")
+            before=unit("MainPID")
+            candidate.replace(TARGET)
+            try:
+                sudo("systemctl","restart",SERVICE)
+                pid=unit("MainPID")
+                time.sleep(6)
+                if pid==before or args()!=new or unit("MainPID")!=pid:
+                    raise RuntimeError("New Telegram process failed verification")
+            except BaseException:
+                previous.replace(TARGET)
+                sudo("systemctl","restart",SERVICE)
+                raise
+        print("ACTIVE: Aman triple EMA alerts | Telegram process verified")
         return
     if current!=expected or os.getuid()==0 or not DROP.parent.is_dir():
         raise SystemExit("Unexpected service configuration, no change made")
