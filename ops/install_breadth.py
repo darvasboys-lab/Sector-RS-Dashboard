@@ -10,8 +10,8 @@ import tempfile
 from pathlib import Path
 
 PINS = {
-    "eligible_breadth.js": "6898e6bf29d8b8fbc8d31e95ad381858e8071578bdfd4dcdc6c0751ee5737a15",
-    "ops/breadth_ui_update.py": "2928c3c8ff55f7e57243caeef1387db4c354241f7d89a0317db2b49a6cfa414e",
+    "eligible_breadth.js": "1c4c7e1a1e004d0fb8266d2f8e9be5ddb8873052ae2400642565df6dde278f7b",
+    "ops/breadth_ui_update.py": "6bd7fa1716b19ad314457c8acc375d6c9ee030c6ef2e2ec68e56eccdab63b2e7",
     "ops/breadth_snapshots.py": "f9ddcdc58d4dc08bd194f7585deee01cd0e8ea9cb3cc906eefb74fc37f5bec54"
 }
 BASE = Path.home()/"Trinity"

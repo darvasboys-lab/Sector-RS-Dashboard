@@ -137,7 +137,7 @@ const tmBreadthTrend=(()=>{
      <div class="btMuted">IST · Changes vs previous close${r.previous==null?'':' ('+r.previous.toFixed(1)+'%)'}<br>${r.count} / ${r.total} stocks with enough history · ${r.eligible} eligible<br>Published ${new Date(r.published).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})} IST</div>
      <div class="btRow" style="margin:9px 0">${r.ema.map((x,i)=>'<div>EMA '+[10,20,50,200][i]+'<br><b>'+x.toFixed(1)+'%</b></div>').join('')}</div>
      <div class="btMuted">${rows.some(x=>x.slot!=='close')?'Intraday estimates use staggered quotes over the preceding 10 minutes. ':''}A dash means no qualifying reading. Strategy data through ${day(latest())}.</div>`;
-   card.prepend(box);
+   card.querySelector('.btFoot').after(box);
  }
  async function refreshReadings(){
    if(document.hidden||!['home','breadth'].includes(document.body.dataset.tmPage))return;
@@ -405,7 +405,7 @@ const tmBreadthTrend=(()=>{
 
 
    #tmHomeBreadth [data-when]::after{content:attr(data-when);display:block;font:550 10px system-ui;color:#506e65}
-   #tmBreadthTrend .bsPanel{margin:0 0 14px;border-bottom:1px solid #cfe2da;padding-bottom:14px}
+   #tmBreadthTrend .bsPanel{margin:16px auto 0;max-width:620px;border-top:1px solid #cfe2da;padding-top:15px}
    #tmBreadthTrend .bsCells{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#edf5f0;border-radius:13px;padding:4px;margin:5px 0 8px}
    #tmBreadthTrend .bsCells>div{text-align:center;padding:7px 0;font-size:11px}
    #tmBreadthTrend .bsCells b{display:block;font-size:16px}
