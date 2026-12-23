@@ -1,0 +1,5 @@
+*.apk
+*.jks
+*.keystore
+*.class
+build/
