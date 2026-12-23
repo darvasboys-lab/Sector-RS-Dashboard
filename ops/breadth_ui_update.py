@@ -15,7 +15,7 @@ import fcntl
 import time
 
 ASSET = "eligible_breadth.js"
-NEW = "a32ca5f404ec04b5846ac4ceb12b7fa2668d73d465008704d8e72b6beda9fc6e"
+NEW = "6898e6bf29d8b8fbc8d31e95ad381858e8071578bdfd4dcdc6c0751ee5737a15"
 MANIFEST = "ops/v2-release.json"
 
 

@@ -77,6 +77,85 @@ const tmBreadthTrend=(()=>{
    const amount=Math.abs(diff)<.05&&diff!==0?'<0.1':Math.abs(diff).toFixed(1);
    return {diff,text:(diff>0?'↑ ':diff<0?'↓ ':'→ ')+amount};
  }
+ // Separate from filteredBreadth.row(), which strategy and historical replays use.
+ let readings=[];
+ const todayIST=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
+ const latest=()=>window.ELIGIBLE_BREADTH_DATA?.latest_cache_date;
+ const shown=()=>document.getElementById('dateSelect')?.value;
+ function current(){
+   if(!latest()||shown()!==latest())return [];
+   const eligible=readings.filter(r=>r.day>=latest()&&(r.slot==='close'||(r.day===todayIST()&&r.day>latest())));
+   const d=eligible.at(-1)?.day;
+   return readings.filter(r=>r.day===d);
+ }
+ function stamp(r){return day(r.day)+' · '+(r.slot==='close'?'Close':r.slot+' IST')}
+ function updateHome(){
+   const a=document.getElementById('tmHomeBreadth');
+   if(!a||!latest())return;
+   const r=current().at(-1);
+   const name=a.firstElementChild;
+   if(!name)return;
+   const text=(el,s)=>{if(el&&el.textContent!==s)el.textContent=s};
+   if(!r){
+     if(a.dataset.snapshot){
+       delete a.dataset.snapshot;
+       const src=document.querySelector('#breadthBar .b-score-box .b-num');
+       if(src)src.textContent=src.textContent;
+     }
+     if(shown())name.dataset.when=day(shown())+' · Close';
+     return;
+   }
+   a.dataset.snapshot=r.day;
+   name.dataset.when=stamp(r);
+   const pct=r.score.toFixed(1)+'%';
+   const move=r.previous==null?null:change([{v:r.previous},{v:r.score}]);
+   text(a.querySelector('strong'),pct);
+   a.querySelector('i').style.width=pct;
+   a.dataset.state=r.score<50?'down':'up';
+   const m=a.querySelector('.btMove');
+   if(m){
+     m.hidden=!move;text(m,move?.text||'');
+     m.style.color=colour(move?.diff);m.style.backgroundColor=colour(move?.diff)+'12';
+     m.title=move?move.text+' points vs previous close':'';
+   }
+   a.setAttribute('aria-label','Market Breadth '+pct+' '+stamp(r)+' '+(move?.text||''));
+ }
+ function snapshotCard(card){
+   const rows=current(),r=rows.at(-1);
+   if(!r)return;
+   const box=document.createElement('div');
+   box.className='bsPanel';
+   const diff=p=>p.previous==null?null:change([{v:p.previous},{v:p.score}]);
+   const t=diff(r);
+   const cells=['11:00','15:20','close'].map(k=>{
+     const p=rows.find(x=>x.slot===k);
+     return `<div class="${p===r?'bsLatest':''}">${k==='close'?'Close':k}<b>${p?p.score.toFixed(1)+'%':'—'}</b><small>${p?diff(p)?.text||'':''}</small></div>`;
+   }).join('');
+   box.innerHTML=`<div class="btRow"><b>MARKET BREADTH</b><span>${stamp(r)}</span></div>
+     <div style="font-size:30px;font-weight:750">${r.score.toFixed(1)}% <small style="font-size:13px;color:${colour(t?.diff)}">${t?t.text+' pts':''}</small></div>
+     <div class="bsCells">${cells}</div>
+     <div class="btMuted">IST · Changes vs previous close${r.previous==null?'':' ('+r.previous.toFixed(1)+'%)'}<br>${r.count} / ${r.total} stocks with enough history · ${r.eligible} eligible<br>Published ${new Date(r.published).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})} IST</div>
+     <div class="btRow" style="margin:9px 0">${r.ema.map((x,i)=>'<div>EMA '+[10,20,50,200][i]+'<br><b>'+x.toFixed(1)+'%</b></div>').join('')}</div>
+     <div class="btMuted">${rows.some(x=>x.slot!=='close')?'Intraday estimates use staggered quotes over the preceding 10 minutes. ':''}A dash means no qualifying reading. Strategy data through ${day(latest())}.</div>`;
+   card.prepend(box);
+ }
+ async function refreshReadings(){
+   if(document.hidden||!['home','breadth'].includes(document.body.dataset.tmPage))return;
+   try{
+     const response=await fetch('/breadth-snapshots.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+     if(!response.ok)return;
+     const rows=await response.json();
+     if(!Array.isArray(rows))return;
+     const good=rows.filter(r=>r&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)&&r.day<=todayIST()
+       &&['11:00','15:20','close'].includes(r.slot)&&valid(r.score)&&(r.previous==null||valid(r.previous))
+       &&r.ema?.length===4&&Array.isArray(r.ema)&&r.ema.every(valid)&&Number.isInteger(r.total)&&r.total>0
+       &&Number.isInteger(r.count)&&r.count>=r.total*.95&&r.count<=r.total&&Number.isInteger(r.eligible)&&r.eligible>=r.total
+       &&Date.parse(r.published)<=Date.now()+60000);
+     good.sort((a,b)=>(a.day+a.slot).localeCompare(b.day+b.slot));
+     readings=good;
+   }catch{}
+ }
+
  let span=10;
  // Frozen six-year study, 23 Dec 2020 to 22 Dec 2026. Upper bound
  // (exclusive except 100), completed dates, 10D return, positive baskets,
@@ -324,6 +403,13 @@ const tmBreadthTrend=(()=>{
    #tmBreadthTrend .bgCurrent{background:#fcf2dd;color:#6c4d13;font-weight:700}
    #tmBreadthTrend details p{font:400 12px/1.55 system-ui;color:#435f57;margin:0 0 12px}
 
+
+   #tmHomeBreadth [data-when]::after{content:attr(data-when);display:block;font:550 10px system-ui;color:#506e65}
+   #tmBreadthTrend .bsPanel{margin:0 0 14px;border-bottom:1px solid #cfe2da;padding-bottom:14px}
+   #tmBreadthTrend .bsCells{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#edf5f0;border-radius:13px;padding:4px;margin:5px 0 8px}
+   #tmBreadthTrend .bsCells>div{text-align:center;padding:7px 0;font-size:11px}
+   #tmBreadthTrend .bsCells b{display:block;font-size:16px}
+   #tmBreadthTrend .bsLatest{background:#18483b;color:white;border-radius:10px}
    #tmBreadthTrend{display:none}
    body[data-tm-page=breadth] #breadthBar>#tmBreadthTrend{display:block!important;grid-column:1/-1!important;min-width:0;box-sizing:border-box;border-radius:19px;background:linear-gradient(155deg,#f6fcf9,#fff 62%);border:1px solid #dbe9e2;padding:15px;text-align:left;font:500 12px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#183e35}
    #tmBreadthTrend .btRow{display:flex;align-items:center;justify-content:space-between;gap:5px}
@@ -340,9 +426,14 @@ const tmBreadthTrend=(()=>{
      if(document.body.dataset.tmPage!=='breadth')return;
      const end=document.getElementById('dateSelect')?.value;
      const old=bar.querySelector('#tmBreadthTrend');
-     if(old&&old.dataset.end===end)return;
+     const key=JSON.stringify(current());
+     if(old&&old.dataset.end===end&&old.dataset.snapshot===key)return;
+     if(old?.querySelector('dialog[open]'))return;
      old?.remove();
      const history=series(end,20);
+     if(end===latest())for(const p of readings){
+       if(p.slot==='close'&&p.day>end)history.push({d:p.day,v:p.score});
+     }
      if(!history.length)return;
      const card=document.createElement('div');card.id='tmBreadthTrend';card.dataset.end=end;
      const last=history.at(-1),prev=history.at(-2),move=change(history);
@@ -389,10 +480,27 @@ const tmBreadthTrend=(()=>{
        plot.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();inspect(idx+(e.key==='ArrowLeft'?-1:1))}};
      }
      card.querySelectorAll('.btTabs button').forEach(b=>b.onclick=()=>{span=Number(b.dataset.span);draw()});
-     draw();bar.prepend(card);
+     draw();card.dataset.snapshot=key;snapshotCard(card);bar.prepend(card);
    }
    new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['data-tm-page']});
    new MutationObserver(sync).observe(bar,{childList:true});sync();
+   if(location.protocol==='https:'&&document.querySelector('meta[name="trinity-account"]')){
+     const refresh=async()=>{await refreshReadings();sync();updateHome()};
+     const connect=()=>{
+       const a=document.getElementById('tmHomeBreadth');
+       if(a&&!a.dataset.bsBound){
+         a.dataset.bsBound='1';
+         new MutationObserver(updateHome).observe(a,{childList:true,subtree:true,characterData:true});
+       }
+       updateHome();
+     };
+     new MutationObserver(connect).observe(bar,{childList:true});
+     new MutationObserver(()=>{connect();refresh()}).observe(document.body,{attributes:true,attributeFilter:['data-tm-page']});
+     document.addEventListener('visibilitychange',refresh);
+     bar.addEventListener('close',()=>setTimeout(sync,0),true);
+     setInterval(()=>{connect();refresh()},30000);
+     connect();refresh();
+   }
  }
  if(typeof document!=='undefined'&&typeof MutationObserver!=='undefined'){
    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
