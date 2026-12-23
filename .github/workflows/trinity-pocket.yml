@@ -33,6 +33,9 @@ jobs:
             java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" "in.trinity.pocket.large.$suite"
           done
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Build and verify temporary test APK
         working-directory: android-pocket
         run: |
@@ -59,6 +62,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
