@@ -36,6 +36,37 @@ final class Portfolio {
         Face(String n,double x,String t,String k,String d,int[] colors){name=n;pct=x;time=t;kind=k;display=d;dots=colors;pf="basket".equals(k)||"day".equals(k)||"overall".equals(k);}
         String value(){return display!=null?display:Double.isFinite(pct)?String.format(Locale.US,"%+.2f%%", Math.abs(pct)<.005?0:pct):"—";}
     }
+    static double verifiedPct(JSONObject panel,String symbol,LocalDate quoteDate,double price,double pct){
+        if(panel==null||quoteDate==null||!Double.isFinite(price)||price<=0||!Double.isFinite(pct)||pct<=-100)return pct;
+        if(!panel.optBoolean("verified")||panel.optBoolean("preview")||panel.optBoolean("retained")
+            ||!panel.optString("refreshIssue","").isEmpty()||!"trinity-v2-rs40-ema30-075".equals(panel.optString("strategy")))return pct;
+        try{
+            LocalDate pDate=LocalDate.parse(panel.getString("date"));
+            if(!pDate.isBefore(quoteDate)||pDate.isBefore(quoteDate.minusDays(7)))return pct;
+            JSONArray adj=panel.optJSONArray("adjustedSymbols");
+            if(adj!=null)for(int k=0;k<adj.length();k++)if(symbol.equals(adj.optString(k)))return pct;
+            JSONObject ps=panel.optJSONObject("prices"),p=ps==null?null:ps.optJSONObject(symbol);
+            if(p==null||!p.optBoolean("fresh"))return pct;
+            double pClose=p.optDouble("close");
+            if(!Double.isFinite(pClose)||pClose<=0)return pct;
+            double implied=price/(1+pct/100);
+            if(Math.abs(implied/pClose-1)<=.01)return pct;
+            JSONObject histMap=panel.optJSONObject("history");
+            JSONArray hist=histMap==null?null:histMap.optJSONArray(symbol);
+            if(hist==null)return pct;
+            String pDateStr=pDate.toString();
+            for(int i=0;i<hist.length();i++){
+                JSONArray row=hist.optJSONArray(i);
+                if(row==null||row.length()<2)continue;
+                String d=row.optString(0,"");
+                double c=row.optDouble(1);
+                if(d.compareTo(pDateStr)<0&&Double.isFinite(c)&&c>0&&Math.abs(implied/c-1)<=.01){
+                    return 100*(price/pClose-1);
+                }
+            }
+        }catch(Exception ignored){}
+        return pct;
+    }
     static List<Face> compute(Map<String,Long> held,JSONObject response,JSONObject panel,Instant now)throws Exception {
         boolean open=response.getBoolean("marketOpen");
         JSONObject qs=response.getJSONObject("quotes");
@@ -81,7 +112,7 @@ final class Portfolio {
                 }
             } else if(t!=null && t.atZone(IST).toLocalDate().equals(date)){
                 JSONObject q=qs.getJSONObject(s);
-                price=q.optDouble("price");pct=q.optDouble("changePct");
+                price=q.optDouble("price");pct=verifiedPct(panel,s,date,price,q.optDouble("changePct"));
                 if(oldest==null||t.isBefore(oldest))oldest=t;
                 label=quoteStamp(t,today);
             }

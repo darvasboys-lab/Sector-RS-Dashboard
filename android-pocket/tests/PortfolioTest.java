@@ -19,6 +19,13 @@ public class PortfolioTest {
         check(faces.get(2).pf&&Math.abs(faces.get(2).pct-1)<1e-8);
         check(faces.get(2).value().equals("+1.00%"));
         check(Portfolio.compute(Portfolio.held(new JSONObject("{positions:[]}")),data,null,now).isEmpty());
+        JSONObject stalePanel=new JSONObject("{strategy:'trinity-v2-rs40-ema30-075',verified:true,date:'2026-12-22',history:{A:[['2026-12-21',100,99,98],['2026-12-22',105,101,100]]},prices:{A:{fresh:true,close:105,changePct:5}}}");
+        JSONObject staleData=new JSONObject().put("marketOpen",true).put("quotes",new JSONObject().put("A",quote(110.25,10.25,10)));
+        List<Portfolio.Face> fixed=Portfolio.compute(Portfolio.held(new JSONObject("{positions:[{symbol:'A',quantity:1}]}")),staleData,stalePanel,now);
+        check(Math.abs(fixed.get(0).pct-5)<1e-8&&fixed.get(0).value().equals("+5.00%"));
+        JSONObject splitData=new JSONObject().put("marketOpen",true).put("quotes",new JSONObject().put("A",quote(55,10,10)));
+        List<Portfolio.Face> split=Portfolio.compute(Portfolio.held(new JSONObject("{positions:[{symbol:'A',quantity:1}]}")),splitData,stalePanel,now);
+        check(Math.abs(split.get(0).pct-10)<1e-8);
         quotes.remove("A");
         faces=Portfolio.compute(held,data,null,now);
         check(Double.isNaN(faces.get(0).pct)&&Double.isNaN(faces.get(2).pct));
@@ -37,6 +44,6 @@ public class PortfolioTest {
             try{Portfolio.origin(url);throw new AssertionError();}catch(IllegalArgumentException ok){}
         }
         check(Portfolio.origin("https://trinity.test/#breadth").equals("https://trinity.test"));
-        System.out.println("PASS holdings only, sold and watchlist excluded, PF weights, incomplete, stale, mixed sessions, verified close, empty holdings, HTTPS");
+        System.out.println("PASS holdings only, sold and watchlist excluded, PF weights, incomplete, stale, mixed sessions, verified close, stale prev-close guard, empty holdings, HTTPS");
     }
 }

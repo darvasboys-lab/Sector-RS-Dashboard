@@ -163,7 +163,7 @@ final class AccountFaces {
             if(!open){
                 if(at==null||day(at).toString().compareTo(pDate)<=0){dots[i]=GREEN;continue;}
             }else if(at==null||!day(at).equals(day(now))||pDate.compareTo(day(now).toString())>=0)continue;
-            double v=q.optDouble("price"),delta=q.optDouble("changePct"),close=p.optDouble("close"),base=p.optDouble("ema"+sig.period);
+            double v=q.optDouble("price"),delta=Portfolio.verifiedPct(panel,s,day(at),v,q.optDouble("changePct")),close=p.optDouble("close"),base=p.optDouble("ema"+sig.period);
             if(!positive(v)||!positive(base)||!positive(close)||!Double.isFinite(delta)||delta<=-100||Math.abs(v/(1+delta/100)/close-1)>.01)continue;
             double ema=base+(2.0/(sig.period+1))*(v-base);
             dots[i]=v<=ema?RED:GREEN;stamp=Portfolio.quoteStamp(at,day(now));
