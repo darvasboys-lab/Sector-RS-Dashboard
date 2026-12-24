@@ -15,7 +15,11 @@ public final class AccountFacesTest {
         live.getJSONObject("quotes").put("ABC",q(116,16,181));
         check(Double.isNaN(AccountFaces.account(a,live,NOW).get(0).pct),"stale quote suppressed with pending cash flow");
         a.put("transactions",new JSONArray("[{type:'capital',date:'2026-12-21',amount:10000}]"));
-        live.put("marketOpen",false);faces=AccountFaces.account(a,live,NOW);near(faces.get(0).pct,5);near(faces.get(1).pct,50);
+        live.put("marketOpen",false).getJSONObject("quotes").put("ABC",q(116,16,86400));
+        faces=AccountFaces.account(a,live,NOW);near(faces.get(0).pct,5);near(faces.get(1).pct,50);
+        live.getJSONObject("quotes").put("ABC",q(105,5,3600));
+        faces=AccountFaces.account(a,live,NOW);near(faces.get(0).pct,10);near(faces.get(1).pct,65);
+        check(faces.get(0).time.equals("10:30")&&faces.get(1).time.equals("10:30"),"after-hours newer closing quote updates TODAY and TOTAL");
         JSONObject panel=new JSONObject("{date:'2026-12-22',verified:true,strategy:'trinity-v2-rs40-ema30-075',sessions:['2026-12-21','2026-12-22'],history:{ABC:[['2026-12-21',100,99,98],['2026-12-22',108,105,106]]},prices:{ABC:{fresh:true,close:108,ema20:105,ema30:106}}}");
         JSONObject update=new JSONObject("{state:'CURRENT',target:'2026-12-22',vault:'VERIFIED'}");
         check(AccountFaces.panelOk(panel,update,NOW),"verified panel");
@@ -24,7 +28,10 @@ public final class AccountFacesTest {
         faces=AccountFaces.health(a,live,panel,update,NOW);
         check(faces.size()==2&&faces.get(0).kind.equals("ema")&&faces.get(0).value().equals("EMA30 ↓"),"fresh live EMA30 break");
         check(faces.get(1).dots[0]==AccountFaces.RED&&faces.get(1).dots[1]==AccountFaces.GRAY,"health only actual holdings; empty slots grey");
-        live.getJSONObject("quotes").put("ABC",q(105,100.0*(105.0/108-1),181));
+        live.put("marketOpen",false).getJSONObject("quotes").put("ABC",q(105,100.0*(105.0/108-1),3600));
+        faces=AccountFaces.health(a,live,panel,update,NOW);
+        check(faces.size()==2&&faces.get(0).time.equals("10:30 CLOSE")&&faces.get(1).dots[0]==AccountFaces.RED&&faces.get(1).time.equals("10:30"),"after-hours newer closing quote updates HEALTH");
+        live.put("marketOpen",true).getJSONObject("quotes").put("ABC",q(105,100.0*(105.0/108-1),181));
         faces=AccountFaces.health(a,live,panel,update,NOW);
         check(faces.size()==1&&faces.get(0).dots[0]==AccountFaces.GRAY,"stale EMA suppresses warning");
         panel.getJSONObject("history").getJSONArray("ABC").getJSONArray(1).put(3,109);

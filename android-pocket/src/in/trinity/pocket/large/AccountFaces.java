@@ -44,26 +44,33 @@ final class AccountFaces {
             }
         }
         // Same start-of-day cash-flow chaining as trinity_v2_ledger.cagrSnapshot.
-        if(response.optBoolean("marketOpen")&&!response.has("error")&&tx!=null&&!inception.isEmpty()&&recent(prior,now,7)&&(last==null?today.compareTo(prior)>=0:today.compareTo(prior)>0)){
+        boolean open=response.optBoolean("marketOpen");
+        if(!response.has("error")&&tx!=null&&!inception.isEmpty()&&recent(prior,now,7)){
             double equity=ledger.optDouble("cash"),base=last==null?0:last.optDouble("equity");
             boolean good=Double.isFinite(equity)&&equity>=0;
             Instant oldest=null; JSONObject qs=response.optJSONObject("quotes");
             JSONArray positions=ledger.getJSONArray("positions");
-            for(int i=0;i<positions.length();i++){
+            String quoteDay=open?today:null;
+            if(!open&&positions.length()==0)good=false;
+            for(int i=0;good&&i<positions.length();i++){
                 JSONObject p=positions.getJSONObject(i),q=qs==null?null:qs.optJSONObject(p.getString("symbol"));
-                Instant at=time(q,now,180);
+                Instant at=time(q,now,open?180:604800);
                 double price=q==null?Double.NaN:q.optDouble("price");
-                if(at==null||!day(at).equals(day(now))||!positive(price)){good=false;break;}
+                if(at==null||!positive(price)){good=false;break;}
+                String d=day(at).toString();
+                if(open?!d.equals(today):(quoteDay!=null&&!quoteDay.equals(d))){good=false;break;}
+                quoteDay=d;
                 equity+=p.getLong("quantity")*Math.round(price*100);
                 if(oldest==null||at.isBefore(oldest))oldest=at;
             }
-            for(int i=0;i<tx.length();i++){
+            if(good&&(quoteDay==null||!recent(quoteDay,now,7)||(last==null?quoteDay.compareTo(prior)<0:quoteDay.compareTo(prior)<=0)))good=false;
+            for(int i=0;good&&i<tx.length();i++){
                 JSONObject t=tx.getJSONObject(i);String d=t.optString("date"),type=t.optString("type");
-                if(d.compareTo(today)>0){good=false;break;}
+                if(d.compareTo(quoteDay)>0){good=false;break;}
                 if(!Arrays.asList("capital","deposit","withdraw").contains(type))continue;
                 double amount=t.optDouble("amount")*("withdraw".equals(type)?-1:1);
                 if(last==null&&d.compareTo(inception)<=0)base+=amount;
-                else if(d.compareTo(prior)>0){if(!today.equals(d))good=false;base+=amount;}
+                else if(d.compareTo(prior)>0){if(!quoteDay.equals(d))good=false;base+=amount;}
             }
             double index=last==null?1:perf==null?Double.NaN:1+perf.optDouble("since")/100;
             if(good&&positive(base)&&Double.isFinite(equity)&&equity>=0){
@@ -139,7 +146,7 @@ final class AccountFaces {
         List<Portfolio.Face> out=new ArrayList<>();
         JSONArray held=ledger.getJSONArray("positions");int[] dots={GRAY,GRAY,GRAY};
         boolean usable=panelOk(panel,update,now),open=quotes.optBoolean("marketOpen");
-        String stamp=usable?dateLabel(panel.optString("date")):"Waiting";
+        String pDate=usable?panel.optString("date"):"",stamp=usable?dateLabel(pDate):"Waiting";
         JSONObject map=quotes.optJSONObject("quotes");
         for(int i=0;i<held.length()&&i<3;i++){
             if(!usable)continue;
@@ -151,14 +158,16 @@ final class AccountFaces {
                 dots[i]=RED;out.add(new Portfolio.Face(s,-1,dateLabel(sig.breakDate)+" CLOSE","ema","EMA"+sig.period+" ↓",null));continue;
             }
             JSONObject p=panel.getJSONObject("prices").getJSONObject(s);
-            if(!open){dots[i]=GREEN;continue;}
-            JSONObject q=map==null?null:map.optJSONObject(s);Instant at=time(q,now,180);
-            if(at==null||!day(at).equals(day(now))||panel.optString("date").compareTo(day(now).toString())>=0)continue;
+            JSONObject q=map==null?null:map.optJSONObject(s);
+            Instant at=time(q,now,open?180:604800);
+            if(!open){
+                if(at==null||day(at).toString().compareTo(pDate)<=0){dots[i]=GREEN;continue;}
+            }else if(at==null||!day(at).equals(day(now))||pDate.compareTo(day(now).toString())>=0)continue;
             double v=q.optDouble("price"),delta=q.optDouble("changePct"),close=p.optDouble("close"),base=p.optDouble("ema"+sig.period);
             if(!positive(v)||!positive(base)||!positive(close)||!Double.isFinite(delta)||delta<=-100||Math.abs(v/(1+delta/100)/close-1)>.01)continue;
             double ema=base+(2.0/(sig.period+1))*(v-base);
             dots[i]=v<=ema?RED:GREEN;stamp=Portfolio.quoteStamp(at,day(now));
-            if(v<=ema)out.add(new Portfolio.Face(s,-1,stamp+" LIVE","ema","EMA"+sig.period+" ↓",null));
+            if(v<=ema)out.add(new Portfolio.Face(s,-1,stamp+(open?" LIVE":" CLOSE"),"ema","EMA"+sig.period+" ↓",null));
         }
         out.add(new Portfolio.Face("HEALTH",0,stamp,"health","",dots));
         return out;
