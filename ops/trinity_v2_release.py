@@ -352,12 +352,23 @@ def verify_seal(app,day):
     panel=load(app,"trinity_v2_panel_data","STRATEGY_G_PANEL_DATA")
     check(all(panel.get(k)==sealed.get(k) for k in ("strategy","date","ranked","prices","sessions")),
           "Sealed V2 readings differ")
+    records={}
     for date in panel["sessions"]:
         check(re.fullmatch(r"\d{4}-\d{2}-\d{2}",date),"Invalid session")
         record=json.loads((app/"trinity_v2_signals"/(date+".json")).read_text())
         check(record.get("date")==date,"Missing V2 session seal")
-        check(not set(panel.get("quarantinedSymbols") or []) & {r["symbol"] for r in record["ranked"]},
-              "Quarantined symbol was ranked in sealed history")
+        records[date]=record
+    quarantined=set(panel.get("quarantinedSymbols") or [])
+    if quarantined:
+        check(not quarantined & {r["symbol"] for r in panel.get("ranked",[])},
+              "Quarantined symbol is ranked today")
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("_tm_v2_feed",app/"trinity_v2_feed.py")
+        mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        touched=set()
+        _,why=mod.replay(records,panel["sessions"],touched=touched)
+        check(not why,"Sealed V2 replay incomplete")
+        check(not quarantined & touched,"Quarantined symbol was held or pending in sealed V2 model")
 
 
 def stage(app,origin):
