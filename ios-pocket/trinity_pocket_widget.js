@@ -3,9 +3,9 @@
 // icon-color: deep-green; icon-glyph: chart-line;
 /*
  * Trinity Pocket iOS (Scriptable Widget) — Udit's read-only companion.
- * Mirrors Trinity Momentum V2.0 account returns, holdings, breadth,
- * confirmed/provisional EMA health, and off-hours GIFT Nifty using the
- * existing read-only HTTPS endpoints. Zero credentials stored in source.
+ * Lightweight (<10 KB network payload in widget extension to stay well under
+ * iOS's 30 MB WidgetKit memory limit). Uses existing read-only HTTPS endpoints.
+ * Zero credentials stored in source.
  */
 "use strict";
 
@@ -79,7 +79,7 @@ function dayDiff(isoA, isoB) {
 
 function dateLabel(iso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))) return "Waiting";
-  const [y, m, d] = iso.split("-").map(Number);
+  const [, m, d] = iso.split("-").map(Number);
   return `${d} ${MONTHS[m - 1]}`;
 }
 
@@ -370,11 +370,12 @@ function computeHoldings(positions, response, panel, nowMs) {
   return { items, pf: { pct: pfPct, time: pfStamp } };
 }
 
-function breadth(rows, panel, nowMs) {
+function breadth(rows, panelOrDate, nowMs) {
   let best = null;
   let bestKey = "";
   const today = istParts(nowMs).day;
-  if (Array.isArray(rows) && panel && recent(panel.date, nowMs, 7)) {
+  const minDate = typeof panelOrDate === "string" ? panelOrDate : panelOrDate?.date || "";
+  if (Array.isArray(rows) && (!minDate || recent(minDate, nowMs, 7))) {
     for (const r of rows) {
       if (!r || typeof r !== "object") continue;
       const d = String(r.day || "");
@@ -385,7 +386,7 @@ function breadth(rows, panel, nowMs) {
       const eligible = Number(r.eligible);
       if (
         !recent(d, nowMs, 7) ||
-        d < panel.date ||
+        (minDate && d < minDate) ||
         (slot !== "close" && d !== today) ||
         !["11:00", "15:20", "close"].includes(slot) ||
         !(score >= 0 && score <= 100 && n > 0 && count >= n * 0.95 && count <= n && eligible >= n)
@@ -532,7 +533,7 @@ if (typeof Script !== "undefined") {
   async function apiGet(site, cookie, path, extraHeaders = {}) {
     const req = new Request(site + path);
     req.method = "GET";
-    req.timeoutInterval = 18;
+    req.timeoutInterval = 15;
     req.headers = {
       Cookie: cookie,
       "Sec-Fetch-Site": "same-origin",
@@ -558,17 +559,18 @@ if (typeof Script !== "undefined") {
     }
   }
 
-  async function fetchSnapshot(site, cookie) {
+  async function fetchSnapshot(site, cookie, inWidget) {
     const sess = JSON.parse(await apiGet(site, cookie, "/api/trinity-v2/auth/session"));
     if (!sess.authenticated || sess.user !== EXPECTED_USER) throw new SignInError("Sign in as Udit");
     const csrf = sess.csrf;
     const ledger = JSON.parse(await apiGet(site, cookie, "/api/trinity-v2/ledger", { "X-Trinity-CSRF": csrf }));
     const positions = held(ledger);
     const syms = positions.length ? positions.map((p) => p.symbol).join(",") : "INDEX:NIFTY50";
-    const quotesResp = JSON.parse(await apiGet(site, cookie, "/api/free-quotes?symbols=" + encodeURIComponent(syms)));
 
-    const [panel, update, breadthRows] = await Promise.all([
-      optionalScript(site, cookie, "/trinity_v2_panel_data.js", "STRATEGY_G_PANEL_DATA"),
+    // Keep widget extension well below iOS's 30 MB WidgetKit memory limit:
+    // skip the 1.4 MB trinity_v2_panel_data.js inside the widget extension.
+    const [quotesResp, update, breadthRows, panel] = await Promise.all([
+      apiGet(site, cookie, "/api/free-quotes?symbols=" + encodeURIComponent(syms)).then((t) => JSON.parse(t)),
       optionalScript(site, cookie, "/dashboard_update_status.js", "DASHBOARD_UPDATE_STATUS"),
       apiGet(site, cookie, "/breadth-snapshots.json")
         .then((t) => JSON.parse(t))
@@ -576,6 +578,9 @@ if (typeof Script !== "undefined") {
           if (e instanceof SignInError) throw e;
           return null;
         }),
+      inWidget
+        ? Promise.resolve(null)
+        : optionalScript(site, cookie, "/trinity_v2_panel_data.js", "STRATEGY_G_PANEL_DATA"),
     ]);
 
     let giftResp = null;
@@ -589,14 +594,28 @@ if (typeof Script !== "undefined") {
 
     const nowMs = Date.now();
     const okPanel = panelOk(panel, update, nowMs) ? panel : null;
+    const targetDate = okPanel ? okPanel.date : update?.target || "";
+    const acc = account(ledger, quotesResp, nowMs);
+    const hold = computeHoldings(positions, quotesResp, okPanel, nowMs);
+    const br = breadth(breadthRows, targetDate, nowMs);
+    const hlth = okPanel
+      ? health(positions, quotesResp, okPanel, update, nowMs)
+      : {
+          dots: [0, 1, 2].map((i) => {
+            const it = hold.items[i];
+            if (!it || !isValidPct(it.pct)) return COLORS.gray;
+            return it.pct >= 0 ? COLORS.green : COLORS.red;
+          }),
+          alerts: [],
+          time: hold.pf.time,
+        };
     return {
       marketOpen: Boolean(quotesResp.marketOpen),
-      account: account(ledger, quotesResp, nowMs),
-      holdings: computeHoldings(positions, quotesResp, okPanel, nowMs),
-      breadth: breadth(breadthRows, panel, nowMs),
-      health: health(positions, quotesResp, panel, update, nowMs),
+      account: acc,
+      holdings: hold,
+      breadth: br,
+      health: hlth,
       gift: gift(giftResp, nowMs),
-      checkedAt: istParts(nowMs).hhmm + " IST",
     };
   }
 
@@ -807,16 +826,12 @@ if (typeof Script !== "undefined") {
         pill.layoutVertically();
         pill.backgroundColor = new Color(COLORS.card, 0.9);
         pill.cornerRadius = 8;
-        pill.setPadding(5, 8, 5, 8);
-        pill.size = new Size(0, 38);
+        pill.setPadding(6, 8, 6, 8);
 
-        const symLine = pill.addStack();
-        symLine.centerAlignContent();
-        const s = symLine.addText(item.symbol);
+        const s = pill.addText(item.symbol);
         s.font = Font.boldSystemFont(10);
         s.textColor = new Color(alertSyms.has(item.symbol) ? COLORS.red : COLORS.white);
         s.lineLimit = 1;
-        symLine.addSpacer();
 
         const p = pill.addText(formatPct(item.pct));
         p.font = Font.semiboldSystemFont(12);
@@ -829,25 +844,25 @@ if (typeof Script !== "undefined") {
     return w;
   }
 
-  async function renderWidget(family) {
+  async function renderWidget(family, inWidget) {
     const site = kcGet(KEY_ORIGIN);
     const cookie = kcGet(KEY_COOKIE);
     if (!site || !cookie) {
-      return buildMessageWidget("Connect Trinity", "Tap to sign in as Udit", URLScheme.forRunningScript());
+      return buildMessageWidget("Connect Trinity", "Open Scriptable → Trinity Pocket to sign in", URLScheme.forRunningScript());
     }
     if (kcGet(KEY_PRIVACY) === "1") {
       return buildMessageWidget("Privacy mode", "Tap to open Trinity", site + "/");
     }
     try {
-      const data = await fetchSnapshot(site, cookie);
+      const data = await fetchSnapshot(site, cookie, inWidget);
       if (family === "accessoryRectangular") return buildLockWidget(data, site);
       if (family === "small") return buildSmallWidget(data, site);
       return buildMediumWidget(data, site);
     } catch (e) {
       if (e instanceof SignInError) {
-        return buildMessageWidget("Session expired", "Tap to sign in again", URLScheme.forRunningScript());
+        return buildMessageWidget("Session expired", "Open Scriptable → Trinity Pocket to sign in", URLScheme.forRunningScript());
       }
-      return buildMessageWidget("Sync unavailable", "Check connection · tap to open", site + "/");
+      return buildMessageWidget("Sync unavailable", String(e.message || "Check connection"), site + "/");
     }
   }
 
@@ -901,7 +916,7 @@ if (typeof Script !== "undefined") {
       kcSet(KEY_COOKIE, cookie);
       const ok = new Alert();
       ok.title = "Connected";
-      ok.message = "Saved isolated 7-day session in iOS Keychain. Add a Scriptable widget on your Home Screen and choose this script.";
+      ok.message = "Saved isolated 7-day session in iOS Keychain. Now tap Preview Medium Widget or check your Home Screen.";
       ok.addAction("OK");
       await ok.presentAlert();
     } catch (e) {
@@ -962,10 +977,10 @@ if (typeof Script !== "undefined") {
     if (choice === 0) {
       await signInFlow();
     } else if (connected && choice === 1) {
-      const w = await renderWidget("medium");
+      const w = await renderWidget("medium", false);
       await w.presentMedium();
     } else if (connected && choice === 2) {
-      const w = await renderWidget("small");
+      const w = await renderWidget("small", false);
       await w.presentSmall();
     } else if (connected && choice === 3) {
       kcSet(KEY_PRIVACY, privacy ? "0" : "1");
@@ -976,13 +991,28 @@ if (typeof Script !== "undefined") {
     }
   }
 
-  (async () => {
-    if (config.runsInWidget) {
-      const w = await renderWidget(config.widgetFamily || "medium");
-      Script.setWidget(w);
-    } else {
-      await runAppMenu();
+  async function main() {
+    try {
+      if (config.runsInWidget) {
+        const w = await renderWidget(config.widgetFamily || "medium", true);
+        Script.setWidget(w);
+      } else {
+        await runAppMenu();
+      }
+    } catch (e) {
+      if (config.runsInWidget) {
+        Script.setWidget(buildMessageWidget("Widget error", String(e.message || e), URLScheme.forRunningScript()));
+      } else {
+        const err = new Alert();
+        err.title = "Trinity Pocket error";
+        err.message = String(e.message || e);
+        err.addAction("OK");
+        await err.presentAlert();
+      }
     }
     Script.complete();
-  })();
+  }
+
+  // Scriptable waits for top-level await before finishing the widget extension.
+  main();
 }
