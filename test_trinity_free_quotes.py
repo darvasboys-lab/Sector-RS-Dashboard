@@ -63,6 +63,24 @@ class FreeQuoteTests(unittest.TestCase):
             h.do_POST()
             start.assert_called_once()
             h.js.assert_called_once_with(202,{"state":"running"})
+    def test_yahoo_closed_uses_daily_close(self):
+        import pandas as pd, sys
+        m_idx=pd.DatetimeIndex([datetime(2026,12,23,15,29,tzinfo=f.IST)])
+        d_idx=pd.DatetimeIndex([datetime(2026,12,22,tzinfo=f.IST),datetime(2026,12,23,tzinfo=f.IST)])
+        m_df=pd.DataFrame({"Close":[2200.0],"Low":[2195.0]},index=m_idx)
+        d_df=pd.DataFrame({"Close":[2118.10,2217.90]},index=d_idx)
+        fake_ticker=Mock()
+        fake_ticker.history.side_effect=lambda **kw:m_df if kw.get("interval")=="1m" else d_df
+        fake_yf=Mock();fake_yf.Ticker.return_value=fake_ticker
+        now_closed=datetime(2026,12,24,9,0,tzinfo=f.IST)
+        with patch.dict(sys.modules,{"yfinance":fake_yf}),patch.object(f,"DAILY",{}):
+            closed=f.yahoo(["SAILIFE"],now_closed,False)["SAILIFE"]
+            self.assertEqual(closed["price"],2217.90)
+            self.assertAlmostEqual(closed["changePct"],(2217.90/2118.10-1)*100,places=6)
+        now_open=datetime(2026,12,23,15,29,30,tzinfo=f.IST)
+        with patch.dict(sys.modules,{"yfinance":fake_yf}),patch.object(f,"DAILY",{}):
+            opened=f.yahoo(["SAILIFE"],now_open,True)["SAILIFE"]
+            self.assertEqual(opened["price"],2200.0)
     def test_private_files(self):
         self.assertIsNotNone(f.static_path("/trinity_v2_free_quotes.js"))
         self.assertIsNotNone(f.static_path("/trinity_performance.css"))

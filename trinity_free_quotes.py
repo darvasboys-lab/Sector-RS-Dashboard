@@ -267,13 +267,19 @@ def yahoo(wanted,now,opened):
                 # Optional metadata only; a missing Low column must not discard the quote.
                 try:q.update(recent_minute_low(history["Low"].reindex(bars.index),datetime.now(IST),t))
                 except (KeyError,ValueError,TypeError,AttributeError):pass
-            key=(s,t.date().isoformat());prev=DAILY.get(key)
-            if prev is None:
+            key=(s,t.date().isoformat());prev=DAILY.get(key);close_day=None
+            if prev is None or not opened:
                 try:
                     hist=ticker.history(period="5d",interval="1d",auto_adjust=False,timeout=8,raise_errors=True)["Close"].dropna()
-                    vals=[num(v) for d,v in hist.items() if d.date()<t.date()]
-                    if vals and vals[-1] and vals[-1]>0:prev=vals[-1];DAILY[key]=prev
+                    if prev is None:
+                        vals=[num(v) for d,v in hist.items() if d.date()<t.date()]
+                        if vals and vals[-1] and vals[-1]>0:prev=vals[-1];DAILY[key]=prev
+                    if not opened and (t.date()<now.date() or now.time()>=clocktime(15,30)):
+                        same=[num(v) for d,v in hist.items() if d.date()==t.date()]
+                        if same and same[-1] and same[-1]>0:close_day=same[-1]
                 except Exception:pass
+            if close_day:
+                p=close_day;q["price"]=p
             if prev:q["changePct"]=(p/prev-1)*100
             return s,q
         except Exception:return s,None
