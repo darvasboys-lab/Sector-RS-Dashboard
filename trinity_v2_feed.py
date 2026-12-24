@@ -66,7 +66,7 @@ def metrics(rows):
     if x:m['yearReturn']=pct(x);m['yearCagr']=annual(x,(d-y).days)
     return m
 
-def replay(records,sessions):
+def replay(records,sessions,touched=None):
     """Immutable post-launch marks. Missing data stops model, never bridges it."""
     cash=100.;pos={};pending=[];exits=[];streak=0;until=-1;rows=[];last=None
     for i,d in enumerate(sessions):
@@ -85,6 +85,7 @@ def replay(records,sessions):
             budget=min(cash,budget);v=marks[s][0]
             if budget>0:pos[s]=dict(sector=sector,paid=budget,units=budget/(v*(1+COST/2)),entry=v,slow=False);cash-=budget
         pending=[]
+        if touched is not None:touched.update(pos)
         for s,p in pos.items():
             v,e20,e30=marks[s];p['slow']=p['slow'] or v>=p['entry']*(1+TRIGGER)
             if v<(e30 if p['slow'] else e20):exits.append(s)
@@ -95,6 +96,7 @@ def replay(records,sessions):
             s,sector=x['symbol'],x['sector']
             if s in pos or sector in sectors or s not in marks:continue
             budget=min(equity*(1/6 if i<until else 1/3),reserved);pending.append((s,sector,budget));sectors.add(sector);reserved-=budget
+            if touched is not None:touched.add(s)
     return rows,''
 
 def publish_model(records,sessions,target,issue=''):
@@ -134,10 +136,14 @@ def legacy_purchase_history(root,cache,panel):
     except (OSError,ValueError,KeyError,TypeError,zipfile.BadZipFile):
         return None
 
-def quarantine_unranked(records,adjusted,ranked):
+def quarantine_unranked(records,adjusted,ranked,sessions=None):
     if not records:return []
-    used={r["symbol"] for record in records.values() for r in record["ranked"]}
-    used.update(r["symbol"] for r in ranked)
+    used={r["symbol"] for r in ranked}
+    seq=sessions if sessions is not None else sorted(records)
+    touched=set()
+    _,why=replay(records,seq,touched=touched)
+    if why:used.update(r["symbol"] for record in records.values() for r in record["ranked"])
+    else:used.update(touched)
     return sorted(set(adjusted)-used)
 
 def update(cache,panel):
@@ -172,7 +178,7 @@ def update(cache,panel):
     data.update(history=history,sessions=sessions,adjustedSymbols=sorted(adjusted),reason='Verified close · independent Trinity Momentum 2.0 ranking')
     data['legacyPurchaseHistory']=legacy_purchase_history(ROOT,cache,data)
     if issue:data['retained']=True;data['refreshIssue']=issue
-    quarantined=quarantine_unranked(records,adjusted,data["ranked"])
+    quarantined=quarantine_unranked(records,adjusted,data["ranked"],sessions)
     data["quarantinedSymbols"]=quarantined
     if adjusted-set(quarantined): # Never replay a model exposed to a revised historical basis.
         issue=issue or 'Historical adjusted-price revision detected; model withheld for review.'
@@ -188,7 +194,16 @@ def tests():
     rec={d:{'ranked':[{'symbol':'A','sector':'X'}],'marks':{'A':p}} for d,p in zip(ds,v)}
     rows,why=replay(rec,ds);assert not why and rows[3][2]==['A'] and rows[4][2]==['A'] and not rows[5][2]
     del rec[ds[3]];rows,why=replay(rec,ds);assert len(rows)==3 and 'missing' in why.lower()
-    print('PASS: exact score weight mapping, no mutation, winner extension, next-close sale, missing-session stop.')
+    q_ds=['2026-12-14','2026-12-15','2026-12-16']
+    q_m={'S1':[100,95,90],'S2':[100,95,90],'S3':[100,95,90],'BOSCHLTD':[58000,55000,54000],'GAIL':[200,190,185]}
+    q_r1=[{'symbol':'S1','sector':'A'},{'symbol':'S2','sector':'B'},{'symbol':'S3','sector':'C'},{'symbol':'BOSCHLTD','sector':'D'}]
+    q_rt=[{'symbol':'S1','sector':'A'},{'symbol':'S2','sector':'B'},{'symbol':'S3','sector':'C'}]
+    q_rec={'2026-12-14':{'ranked':q_r1,'marks':q_m},'2026-12-15':{'ranked':q_r1,'marks':q_m},'2026-12-16':{'ranked':q_rt,'marks':q_m}}
+    assert quarantine_unranked(q_rec,{'BOSCHLTD','GAIL'},q_rt,q_ds)==['BOSCHLTD','GAIL']
+    assert quarantine_unranked(q_rec,{'S1','BOSCHLTD'},q_rt,q_ds)==['BOSCHLTD']
+    assert quarantine_unranked(q_rec,{'BOSCHLTD'},[{'symbol':'BOSCHLTD','sector':'D'}],q_ds)==[]
+    assert quarantine_unranked({k:v for k,v in q_rec.items() if k!='2026-12-15'},{'BOSCHLTD','GAIL'},q_rt,q_ds)==['GAIL']
+    print('PASS: exact score weight mapping, no mutation, winner extension, next-close sale, missing-session stop, unheld quarantine.')
 
 if __name__=='__main__':
     if '--test' in sys.argv:tests()
