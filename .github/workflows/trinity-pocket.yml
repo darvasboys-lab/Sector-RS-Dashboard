@@ -1,0 +1,75 @@
+name: Trinity Pocket Android validation
+on:
+  push:
+    paths:
+      - 'android-pocket/**'
+      - '.github/workflows/trinity-pocket.yml'
+  pull_request:
+    paths:
+      - 'android-pocket/**'
+      - '.github/workflows/trinity-pocket.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Logic tests
+        working-directory: android-pocket
+        run: |
+          curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
+          mkdir "$RUNNER_TEMP/classes"
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/json.jar" -d "$RUNNER_TEMP/classes" src/in/trinity/pocket/large/{Portfolio,AccountFaces,Rotation}.java tests/*.java
+          for suite in PortfolioTest AccountFacesTest; do
+            java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" "in.trinity.pocket.large.$suite"
+          done
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Build and verify temporary test APK
+        working-directory: android-pocket
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          export KEYSTORE="$RUNNER_TEMP/pocket-test.jks" STORE_PASSWORD=temporary-test
+          keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Trinity Pocket CI Test" -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD"
+          bash build.sh
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Trinity-Pocket.apk | grep -E "^package: name='in.trinity.pocket.large' versionCode='3'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trinity-Pocket-Large-TEST-not-for-production
+          path: android-pocket/Trinity-Pocket.apk
+          retention-days: 30
+  smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Trinity-Pocket-Large-TEST-not-for-production
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: adb install Trinity-Pocket.apk && adb shell am start -W -n in.trinity.pocket.large/.Main && adb shell dumpsys appwidget | grep 'in.trinity.pocket.large'
