@@ -179,6 +179,9 @@ def build_site(app,dest,origin,now=None):
         f=cache/(str(i)+".js")
         check(not f.is_symlink() and f.is_file() and f.stat().st_size,"Missing chart chunk")
         shutil.copyfile(f,charts/f.name)
+    # Optional compact research cache; never publish the raw price cache or vault.
+    from trinity_recommendation_history import publish_cached
+    publish_cached(app,dest,day)
     folder=pack(dest,source=app/"rs_leadership_data.js")
     check(day in json.loads((dest/folder/"0.js").read_text().split("=",1)[1].rstrip(";"))["snapshots"],"Missing current RS data")
     if two_user_mode():
@@ -372,6 +375,14 @@ def verify_seal(app,day):
 
 
 def stage(app,origin):
+    # History is isolated: a missing/invalid research cache must not block EOD publication.
+    try:
+        target=verify_feed(app)
+        from trinity_recommendation_history import OUTPUT,load_json,valid_doc
+        if not valid_doc(load_json(app/OUTPUT),target):
+            subprocess.run([PY,"-B",app/"trinity_recommendation_history.py","--target",target],cwd=app,timeout=180,check=True)
+    except Exception as exc:
+        print("Recommendation history not refreshed; live release proceeds:",exc,flush=True)
     site=Path(tempfile.mkdtemp(dir=WEB,prefix="release-tmv2-"))
     try:
         day=build_site(app,site,origin,datetime.now(IST))

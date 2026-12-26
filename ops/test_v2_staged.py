@@ -62,6 +62,9 @@ def fixture(app):
         z.writestr("strategy_panel.json",raw)
         z.writestr("manifest.json",json.dumps(dict(strategy=release.STRATEGY,date=DAY,
             sha256={"strategy_panel.json":hashlib.sha256(raw).hexdigest()})))
+    from trinity_recommendation_history import OUTPUT, STRATEGY
+    (app/OUTPUT).write_text(json.dumps(dict(version=1,strategy=STRATEGY,target=DAY,start="2024-12-14",
+        sessions=[DAY],rows={DAY:dict(source="archived",eligibilityAsOf=DAY,picks=[])})))
     seals=app/"trinity_v2_signals"
     seals.mkdir()
     (seals/(DAY+".json")).write_text(json.dumps(dict(date=DAY,ranked=ranked)))
@@ -98,6 +101,7 @@ def main():
             assert (site/"trinity_login.html").exists()==two
             assert not (site/"trinity_v2_signals").exists()
             assert not (site/"trinity_data_vault").exists()
+            assert (site/"trinity_recommendation_history.json").is_file()
             sites[mode]=site
             print("PASS: sealed reproducible staging",mode,len(release.files(site)),flush=True)
         if args.build_only:

@@ -323,6 +323,12 @@ def test(browser,web,width,require_rs50=False):
             noOverflow:document.documentElement.scrollWidth<=innerWidth&&b.scrollWidth<=b.clientWidth+1};
         }""")
         assert all(layout.values()), (width,layout)
+        toggle=page.locator(".sg-risk-toggle")
+        toggle.click()
+        assert page.locator(".sg-risk small").is_visible()
+        assert "33.33% / new stock" in page.locator(".sg-risk small").inner_text()
+        toggle.click()
+        assert page.locator(".sg-risk small").is_hidden()
     cagr.click()
     modal=page.get_by_role("dialog",name="Personal CAGR and trades")
     assert modal.is_visible()

@@ -111,7 +111,7 @@ def entry_setups(c,h,l,e10,e20,monthly,yearly,high52,pattern=None,pattern_age=No
     ok=structure&(kind>0)&(d10<=2.5)&(d20<=6)&(entry/e10<=1.025)&(entry/e20<=1.06)&(risk>=.5)&(risk<=3)&(rr>=2)
     return kind,entry,stop,target,risk,rr,ok
 
-def build(cache,mapping,eligible,asof,snapshot_limit=750):
+def build(cache,mapping,eligible,asof,snapshot_limit=750,*,eligible_by_date=None):
     c=cache["close"].sort_index()
     if not c.index.is_unique or not c.columns.is_unique:raise ValueError("Duplicate price dates or symbols")
     c=c.loc[:,c.columns.intersection(list(mapping))].where(lambda x:np.isfinite(x)&(x>0))
@@ -120,13 +120,16 @@ def build(cache,mapping,eligible,asof,snapshot_limit=750):
     c=c.where(good);h=h.where(good);l=l.where(good)
     # Full-universe long-term RS, same weighted return formula as main dashboard.
     rs=sum(w*c.pct_change(n,fill_method=None) for n,w in ((63,.4),(126,.2),(189,.2),(252,.2))).rank(axis=1,pct=True)*100
+    # Optional research-only session membership. The default live scanner is unchanged.
     names=[s for s in c.columns if s in eligible]
     if len(c)<300 or not names:raise ValueError("Need 300 sessions and eligible stocks")
     c=c[names];h=h[names];l=l[names];rs=rs[names]
     dates=c.index.strftime("%Y-%m-%d").tolist();n=len(dates);m=len(names)
+    active=pd.DataFrame(True,index=c.index,columns=names) if eligible_by_date is None else pd.DataFrame(
+        [np.isin(names,list(eligible_by_date.get(d,()))) for d in dates],index=c.index,columns=names)
     e10,e20,e50,e200=[c.ewm(span=k,adjust=False,min_periods=k).mean() for k in (10,20,50,200)]
     clean=clean_profile(c,e10,e20)
-    valid=c.notna()&e200.notna()
+    valid=c.notna()&e200.notna()&active
     breadth=sum(((c>e)&valid).sum(axis=1) for e in (e10,e20,e50,e200))/(4*valid.sum(axis=1).replace(0,np.nan))*100
     regime=np.select([breadth>=60,breadth>=45,breadth.notna()],["Strong","Selective","Weak"],default="Unknown")
     r5=c.pct_change(5,fill_method=None)*100
@@ -211,11 +214,14 @@ def build(cache,mapping,eligible,asof,snapshot_limit=750):
         members=[s for s in names if mapping[s]==sec]
         if len(members)<4:continue
         cols=[names.index(s) for s in members]
-        ov=old_valid[members];nv=now_valid[members]
+        membership=active[members]
+        ov=old_valid[members]&membership;nv=now_valid[members]&membership
         pn=ov.sum(axis=1).to_numpy()[:,None]-ov.to_numpy(dtype=int)
         nn=nv.sum(axis=1).to_numpy()[:,None]-nv.to_numpy(dtype=int)
-        moved=old_moved[members].sum(axis=1).to_numpy()[:,None]-old_moved[members].to_numpy(dtype=int)
-        healthy=now_healthy[members].sum(axis=1).to_numpy()[:,None]-now_healthy[members].to_numpy(dtype=int)
+        moved_mask=old_moved[members]&membership
+        moved=moved_mask.sum(axis=1).to_numpy()[:,None]-moved_mask.to_numpy(dtype=int)
+        healthy_mask=now_healthy[members]&membership
+        healthy=healthy_mask.sum(axis=1).to_numpy()[:,None]-healthy_mask.to_numpy(dtype=int)
         def mean_ex_self(x,mask):
             z=x[members].where(mask);a=z.to_numpy(dtype=float)
             ct=np.isfinite(a).sum(axis=1)[:,None]-np.isfinite(a)
@@ -231,7 +237,7 @@ def build(cache,mapping,eligible,asof,snapshot_limit=750):
         ir=intent[members].to_numpy()
         stock_rs=rs[members].to_numpy()
         rsi_now=rsi[members].to_numpy()
-        required=max(3,int(np.ceil((len(members)-1)*.6)))
+        required=np.maximum(3,np.ceil((membership.sum(axis=1).to_numpy()-1)*.6).astype(int))[:,None]
         # Use the same observed peers across three dates for momentum comparison.
         # Median excludes the candidate and is robust to a single extreme mover.
         comparable=(nv&ov&old_valid[members].shift(1,fill_value=False))
@@ -248,13 +254,14 @@ def build(cache,mapping,eligible,asof,snapshot_limit=750):
                     out[:,k]=np.nanmedian(np.delete(a,k,axis=1),axis=1)
             return out
         med=median_ex_self(current);prevmed=median_ex_self(previous);med2=median_ex_self(earlier)
-        nh=near_high[members].sum(axis=1).to_numpy()[:,None]-near_high[members].to_numpy(dtype=int)
-        hc=high_valid[members].sum(axis=1).to_numpy()[:,None]-high_valid[members].to_numpy(dtype=int)
+        nh_mask=near_high[members]&membership;hc_mask=high_valid[members]&membership
+        nh=nh_mask.sum(axis=1).to_numpy()[:,None]-nh_mask.to_numpy(dtype=int)
+        hc=hc_mask.sum(axis=1).to_numpy()[:,None]-hc_mask.to_numpy(dtype=int)
         improving=(med>=prevmed)&(prevmed>=med2)&(med>med2)
         broad_highs=(hc>=required)&(nh>=2)&(nh>=.15*hc)
-        peer_ok=(pn>=required)&(nn>=required)&(coverage>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)&(med>0)&(prevmed>0)&improving&broad_highs
+        peer_ok=membership.to_numpy()&(pn>=required)&(nn>=required)&(coverage>=required)&(moved>=2)&(frac>=.3)&(health>=.6)&(pm>=2)&(cm>=1)&(sr>=60)&(med>0)&(prevmed>0)&improving&broad_highs
         for k,j in enumerate(cols):
-            sector_details[j]=(nn[:,k],coverage[:,k],med[:,k],prevmed[:,k],med2[:,k],nh[:,k],hc[:,k],required)
+            sector_details[j]=(nn[:,k],coverage[:,k],med[:,k],prevmed[:,k],med2[:,k],nh[:,k],hc[:,k],required[:,0])
 
         strict_sector[:,cols]=peer_ok
         match=peer_ok&strength[members].to_numpy()&(regime[:,None]!="Unknown")
@@ -262,7 +269,7 @@ def build(cache,mapping,eligible,asof,snapshot_limit=750):
         watch[:,cols]=peer_ok&watch_strength[members].to_numpy()&~match&(regime[:,None]!="Unknown")
         # Exceptional individual strength without sector confirmation is a
         # separate observation, never a rotation recommendation or modeled trade.
-        observed=(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
+        observed=membership.to_numpy()&(pn>=required)&(nn>=required)&np.isfinite(sr)&np.isfinite(pm)&np.isfinite(cm)&np.isfinite(r5[members].to_numpy())
         # Earlier rotation: meaningful breadth, positive typical peer return,
         # and improvement versus two sessions ago, without insisting on three
         # consecutive monotonic readings or a fully developed high cluster.
@@ -332,7 +339,8 @@ def build(cache,mapping,eligible,asof,snapshot_limit=750):
             s=names[j];sec=mapping[s]
             ready=bool(signals[t,j])
             blockers=[]
-            nn,coverage,med,prevmed,med2,nh,hc,required=sector_details[j]
+            nn,coverage,med,prevmed,med2,nh,hc,requirements=sector_details[j]
+            required=int(requirements[t])
             pn,moved,health,pm,cm,sr,gap,score=metrics[j]
             sector_fail=[]
             if pn[t]<required or nn[t]<required or coverage[t]<required or hc[t]<required:sector_fail.append("Insufficient comparable peer coverage")
@@ -364,7 +372,7 @@ def build(cache,mapping,eligible,asof,snapshot_limit=750):
             pn,moved,health,pm,cm,sr,gap,score=metrics[j]
             evidence=[history(k,t) for k in keys(j,sec,reg)]
             # Store peers by name for explainability, using only prior-day move.
-            peer_names=[x for x in names if x!=s and mapping[x]==sec and bool(old_moved.at[c.index[t],x])]
+            peer_names=[x for x in names if x!=s and mapping[x]==sec and bool(active.at[c.index[t],x]) and bool(old_moved.at[c.index[t],x])]
             peer_names.sort(key=lambda x:float(old5.at[c.index[t],x]),reverse=True)
             tags=[]
             for flag,label in [(rsi_cross,"RSI cross"),(reclaim,"10E reclaim"),(reclaim20,"20E reclaim"),(break3,"3D breakout"),(rising,"Rising RSI"),(fresh_month,"Fresh monthly R1 break")]:

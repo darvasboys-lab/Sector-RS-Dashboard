@@ -146,6 +146,7 @@ function discover(p){
  if(!card)l.append(window.trinityRecommendationEvidence.why(r,window.trinityRecommendationEvidence.chooseFresh(d,window.DASHBOARD_UPDATE_STATUS).valid))
  action(l,card?'View Gem':'Stock details',()=>{if(!card)return open(r);go('home');card.scrollIntoView({block:'center'})})
  })
+ if(window.trinityRecommendationEvidence?.historyView)b.append(window.trinityRecommendationEvidence.historyView())
  const more=ranked.filter(r=>!picks.some(x=>x.symbol===r.symbol))
  const dt=node('details');dt.append(node('summary','Other ranked candidates ('+more.length+')'));b.append(dt)
  if(!more.length)dt.remove()
