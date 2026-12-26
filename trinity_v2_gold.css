@@ -24,17 +24,20 @@ body[data-trinity-v2=true] #strategyGPanel .sg-risk .sg-personal-cagr:focus-visi
     box-shadow:0 3px 9px #2148340a!important;
   }
   body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true]>strong{
-    grid-area:1/1;min-width:0;padding:4px 2px 4px clamp(7px,3vw,14px);
-    color:#11694e;line-height:1.25;font-size:clamp(11px,3.2vw,13px);overflow-wrap:anywhere;
+    grid-area:1/1;min-width:0;padding:0 2px 0 clamp(7px,2.4vw,11px);
+    color:#11694e;line-height:1.1;font-size:clamp(11px,2.9vw,12px);overflow-wrap:anywhere;
   }
-  body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true] .sg-size-state{display:flex;align-items:center;gap:7px}
+  body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true] .sg-size-state{display:flex;align-items:center;gap:5px;white-space:nowrap}
   body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true] .sg-size-state::before{
     content:"";flex:none;width:6px;height:6px;border-radius:50%;
     background:#16815e;box-shadow:0 0 0 3px #16815e22;margin-left:2px;
   }
   body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true] .sg-size-separator{display:none}
   body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true] :is(.sg-streak,.sg-last-trigger){
-    display:block;font-size:clamp(10px,2.72vw,12px);color:#586c65;font-weight:400;margin-top:2px;
+    display:block;font-size:clamp(10px,2.55vw,10.5px);line-height:1.1;color:#586c65;font-weight:400;margin-top:0;
+  }
+  body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true] .sg-streak{
+    white-space:nowrap;
   }
   body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true] .sg-streak b{color:#192f2a;font-variant-numeric:tabular-nums}
   body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-risk[data-tone=normal][data-has-cagr=true]>.sg-personal-cagr{
