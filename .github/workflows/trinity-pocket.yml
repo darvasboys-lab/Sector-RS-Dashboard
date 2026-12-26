@@ -28,8 +28,8 @@ jobs:
         run: |
           curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
           mkdir "$RUNNER_TEMP/classes"
-          javac -encoding UTF-8 -cp "$RUNNER_TEMP/json.jar" -d "$RUNNER_TEMP/classes" src/in/trinity/pocket/large/{Portfolio,AccountFaces,Rotation}.java tests/*.java
-          for suite in PortfolioTest AccountFacesTest; do
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/json.jar" -d "$RUNNER_TEMP/classes" src/in/trinity/pocket/large/{Portfolio,AccountFaces,Rotation,DashboardModel}.java tests/*.java
+          for suite in PortfolioTest AccountFacesTest DashboardModelTest; do
             java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" "in.trinity.pocket.large.$suite"
           done
       - uses: android-actions/setup-android@v3
@@ -43,7 +43,7 @@ jobs:
           export KEYSTORE="$RUNNER_TEMP/pocket-test.jks" STORE_PASSWORD=temporary-test
           keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Trinity Pocket CI Test" -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD"
           bash build.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Trinity-Pocket.apk | grep -E "^package: name='in.trinity.pocket.large' versionCode='3'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Trinity-Pocket.apk | grep -E "^package: name='in.trinity.pocket.large' versionCode='4'"
       - uses: actions/upload-artifact@v4
         with:
           name: Trinity-Pocket-Large-TEST-not-for-production
@@ -72,4 +72,4 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: adb install Trinity-Pocket.apk && adb shell am start -W -n in.trinity.pocket.large/.Main && adb shell dumpsys appwidget | grep 'in.trinity.pocket.large'
+          script: adb install Trinity-Pocket.apk && adb shell am start -W -n in.trinity.pocket.large/.Main && adb shell dumpsys appwidget > /tmp/pocket-widgets && grep -E 'in\.trinity\.pocket\.large[/].*\.Widget|in\.trinity\.pocket\.large\.Widget' /tmp/pocket-widgets && grep -E 'in\.trinity\.pocket\.large[/].*\.DashboardWidget|in\.trinity\.pocket\.large\.DashboardWidget' /tmp/pocket-widgets

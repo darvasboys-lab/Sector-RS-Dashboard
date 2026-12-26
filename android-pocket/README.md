@@ -1,8 +1,8 @@
-# Trinity Pocket Large 1.2
+# Trinity Pocket Large 1.3
 
 Android 8–15 companion for Aman's existing Trinity Momentum account. Original
 1×1 widget layout, original logo, enlarged scale (1.12× and −4dp translation),
-same package `in.trinity.pocket.large`, version code 3. Separate from web app,
+same package `in.trinity.pocket.large`, version code 4. Separate from web app,
 Telegram, trading executor and original launcher shortcut.
 
 ## Setup and preferences
@@ -61,3 +61,16 @@ smoke-tests app launch/provider registration on Android 15. Actual rotation
 and clock/size on the intended phone launcher require device verification.
 Web backend uses existing read-only endpoints; no server deployment or
 production credentials change is required.
+
+## Dashboard widget (1.3)
+
+Choose **Add dashboard widget** in the companion or long-press Home → Widgets →
+Trinity Pocket Dashboard (4×2 recommended). The existing 1×1 classic widget and
+its settings remain available. Both share a single cached account refresh,
+sign-in, privacy switch, and scheduler. The dashboard shows TODAY, TOTAL,
+BREADTH, three health dots with their source timestamp, up to three holdings,
+EMA alerts, and GIFT NIFTY when available. The header's LIVE indicates the
+snapshot was live when drawn; the synced timestamp is authoritative. Dates
+rather than live times expose prior closing data. A red breadth reading means
+below 50%, matching the iOS companion. Layout uses a wide fixed aspect ratio
+inside the launcher allocation; exact physical size varies by device.

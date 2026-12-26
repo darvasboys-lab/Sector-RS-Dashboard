@@ -86,6 +86,7 @@ final class Feed {
         Portfolio.Face future=AccountFaces.gift(gift,now);
         if(future!=null)result.add(future);
         for(Portfolio.Face f:holdings)if(f.pf)result.add(f);
+        result.add(new Portfolio.Face("Session",Double.NaN,now.toString(),"session",quotes.optBoolean("marketOpen")?"OPEN":"CLOSED",null));
         return result;
     }
 }
