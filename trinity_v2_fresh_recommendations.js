@@ -76,5 +76,83 @@ function why(r,valid,opts={}){
   d.append(el("small","Ranking is not a probability of profit. Independent candidates may lack sector and entry confirmation. V2: next-session close entry; EMA20 until +7.5% closing gain, then EMA30; exit next session close after active EMA break."));
   return d;
 }
-window.trinityRecommendationEvidence={why,whyFacts,chooseFresh};
+// History is fetched once, only after explicit expansion. It never replaces
+// the live panel, account holdings, quote subscription or dated market replay.
+let historyPromise=null, historyDate="", historyOpen=false;
+const historySources={
+  archived:"Archived · verified V2 close",
+  point_in_time:"Reconstructed · dated NSE eligibility",
+  current_universe:"Reconstructed · today's universe (biased)",
+  unavailable:"Unavailable"
+};
+function historyDay(d){return new Date(d+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});}
+function validateHistory(data){
+  if(data?.version!==1||data.strategy!=="trinity-v2-rs40-ema30-075"||!Array.isArray(data.sessions)||!data.rows||data.sessions.length>800)throw Error("Invalid history");
+  if(data.sessions.some((d,i)=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<data.start||d>data.target||(i&&d<=data.sessions[i-1])||!historySources[data.rows[d]?.source]||!Array.isArray(data.rows[d].picks)||data.rows[d].picks.length>3))throw Error("Invalid history dates");
+  return data;
+}
+function getHistory(){
+  if(!historyPromise)historyPromise=fetch("/trinity_recommendation_history.json",{credentials:"same-origin",cache:"no-store"})
+    .then(r=>{if(!r.ok)throw Error("History not published");return r.json();}).then(validateHistory)
+    .catch(e=>{historyPromise=null;throw e;});
+  return historyPromise;
+}
+function historyView(){
+  const details=el("details",undefined,"sg-why tm-recommendation-history");
+  details.open=historyOpen;
+  const title=el("summary","Recommendation history · 2 years");details.append(title);
+  const body=el("div");details.append(body);
+  let loaded=false;
+  async function load(){
+    if(loaded)return;loaded=true;body.replaceChildren(el("small","Loading daily recommendations…"));
+    try{
+      const data=await getHistory();
+      if(!details.isConnected)return;
+      body.replaceChildren();
+      if(!data.sessions.length){body.append(el("p","No historical sessions published yet."));return;}
+      const dates=[...data.sessions].reverse();
+      if(!dates.includes(historyDate))historyDate=dates[0];
+      const controls=el("div",undefined,"tm-history-controls");
+      controls.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0";
+      const previous=el("button","◀ 1D"),next=el("button","1D ▶"),latest=el("button","Latest");
+      for(const b of [previous,next,latest])b.type="button";
+      const select=el("select");select.setAttribute("aria-label","Recommendation history date");
+      select.style.cssText="min-width:0;max-width:100%;flex:1";
+      for(const d of dates){const o=el("option",historyDay(d));o.value=d;select.append(o);}
+      select.value=historyDate;controls.append(previous,select,next,latest);
+      const result=el("div");result.setAttribute("aria-live","polite");body.append(controls,result);
+      const show=()=>{
+        historyDate=select.value;
+        previous.disabled=select.selectedIndex>=dates.length-1;
+        next.disabled=select.selectedIndex===0;latest.disabled=next.disabled;
+        const r=data.rows[historyDate];result.replaceChildren();
+        result.append(el("strong",historyDay(historyDate)+" · "+historySources[r.source]));
+        const note=r.source==="archived"?"Actual sealed V2 ranking from that close.":r.source==="point_in_time"?"Current V2 rules replayed with dated 20-session NSE eligibility; today's price/sector coverage may omit delisted or reclassified stocks.":r.source==="current_universe"?"Current V2 rules using the current eligible universe (survivorship and future-membership bias). This is not an original historical recommendation.":"No reliable scanner data for this session.";
+        result.append(el("small",note));
+        if(r.eligibilityAsOf)result.append(el("small","Eligibility as of "+r.eligibilityAsOf));
+        if(Number.isFinite(r.breadth))result.append(el("small","Market breadth "+r.breadth.toFixed(1)+"%"+(r.regime?" · "+r.regime:"")));
+        if(!r.picks.length){result.append(el("p",r.source==="unavailable"?"History unavailable":"No qualifying candidates"));return;}
+        for(const [i,p] of r.picks.entries()){
+          const card=el("div",undefined,"line");card.style.cssText="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #64748b33";
+          const l=el("div"),v=el("div");v.style.textAlign="right";
+          l.append(el("strong",(i+1)+" · "+p.symbol),el("small",p.sector+" · "+(p.state||"Ranked")));
+          v.append(el("strong","RS "+fmt(p.rs)+" · Priority "+fmt(p.priority)),el("small","Close ₹"+money(p.close)+" · "+pct(p.changePct)));
+          card.append(l,v);result.append(card);
+        }
+        result.append(el("small","Independent historical watchlist · excludes current holdings, CMP, and trade controls. Not a backtest or a live signal."));
+      };
+      select.onchange=show;previous.onclick=()=>{if(!previous.disabled){select.selectedIndex++;show();}};
+      next.onclick=()=>{if(!next.disabled){select.selectedIndex--;show();}};
+      latest.onclick=()=>{select.selectedIndex=0;show();};
+      show();
+    }catch(e){
+      loaded=false;body.replaceChildren(el("small","History cache unavailable. Live recommendations are unaffected."));
+      const retry=el("button","Retry");retry.type="button";retry.onclick=load;body.append(retry);
+    }
+  }
+  details.addEventListener("toggle",()=>{if(!details.isConnected)return;historyOpen=details.open;if(details.open)load();});
+  if(details.open)queueMicrotask(load);
+  return details;
+}
+window.trinityRecommendationEvidence={why,whyFacts,chooseFresh,historyView,validateHistory};
 })();

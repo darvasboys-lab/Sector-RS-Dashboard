@@ -827,6 +827,7 @@ body[data-trinity-v2=true][data-tm-page=home] #strategyGPanel .sg-card .sg-mini-
         if(freshRefreshNote){const note=el("small",freshRefreshNote,"sg-fresh-stamp");note.setAttribute("role","status");title.append(note);}
         if(!freshGrid.children.length)title.append(el("small","No qualifying recommendations in this feed.","sg-fresh-stamp"));
         section.append(title,freshGrid);
+        if(window.trinityRecommendationEvidence?.historyView)section.append(window.trinityRecommendationEvidence.historyView());
       }
       updateActualQuotes();fitHome();
       document.dispatchEvent(new CustomEvent("sectorrs:strategy-g-rendered",{detail:{holdings:storageError?[]:state.slots.filter(Boolean).map(h=>({symbol:h.symbol,bought:h.bought})),date:data.date,usable:usable&&!storageError}}));

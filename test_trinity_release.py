@@ -69,6 +69,14 @@ class Release(unittest.TestCase):
             self.assertFalse((self.site/name).exists())
         self.assertIn('location.origin==="https://dashboard.invalid"',(self.site/"trinity_v2_free_quotes.js").read_text())
 
+    def test_recommendation_history_publication(self):
+        from trinity_recommendation_history import OUTPUT, STRATEGY
+        payload=dict(version=1,strategy=STRATEGY,target=self.day,start="2024-12-14",sessions=[self.day],rows={self.day:dict(source="unavailable",picks=[])})
+        (self.app/OUTPUT).write_text(json.dumps(payload))
+        self.stage()
+        self.assertEqual(json.loads((self.site/OUTPUT).read_text()),payload)
+        self.assertFalse((self.site/"trinity_recommendation_history_pit.json").exists())
+
     def test_benchmark_timeout_preserves_refresh(self):
         import subprocess
         with patch.object(release,"verify_feed",return_value=self.day),patch.object(release.subprocess,"run",side_effect=[None,subprocess.TimeoutExpired("benchmark",180),None]) as run:

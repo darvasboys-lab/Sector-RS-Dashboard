@@ -85,5 +85,7 @@ jobs:
         run: |
           python -m pip install numpy pandas requests yfinance cryptography keyring playwright==1.57.0
           python -m playwright install --with-deps chromium
+      - name: Recommendation history date navigation
+        run: python -B ops/test_recommendation_history_browser.py
       - name: Both account modes at 360, 390, 430 and 1440 pixels
         run: python -B ops/test_v2_staged.py --engine chromium

@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict");
+global.window={};
+require("./trinity_v2_fresh_recommendations.js");
+const e=window.trinityRecommendationEvidence;
+const rows=[["A","X"],["B","X"],["C","Y"],["D","Z"],["E","Q"]].map(([symbol,sector])=>({symbol,sector}));
+const prices=Object.fromEntries(rows.map(r=>[r.symbol,{fresh:true,close:100,ema20:95}]));
+prices.C.fresh=false;
+const feed={version:1,verified:true,strategy:"trinity-v2-rs40-ema30-075",date:"2026-12-24",ranked:rows,prices};
+assert.deepEqual(e.chooseFresh(feed,{state:"CURRENT",target:feed.date}).picks.map(x=>x.r.symbol),["A","D","E"]);
+const data={version:1,strategy:feed.strategy,start:"2024-12-24",target:feed.date,sessions:["2026-12-23","2026-12-24"],rows:{"2026-12-23":{source:"current_universe",picks:[]},"2026-12-24":{source:"archived",picks:[]}}};
+assert.equal(e.validateHistory(data),data);
+assert.throws(()=>e.validateHistory({...data,sessions:["2026-12-24","2026-12-23"]}));
+assert.throws(()=>e.validateHistory({...data,sessions:["2026-12-25"],rows:{"2026-12-25":{source:"archived",picks:[]}}}));
+assert.throws(()=>e.validateHistory({...data,rows:{"2026-12-23":{source:"live",picks:[]},"2026-12-24":data.rows["2026-12-24"]}}));
+assert.equal(e.chooseFresh(feed,{state:"CURRENT",target:feed.date}).valid,true);
+console.log("PASS: history schema, ascending sessions, no future session, same top-three selector");
