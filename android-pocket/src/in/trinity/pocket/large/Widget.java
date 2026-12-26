@@ -18,7 +18,9 @@ public final class Widget extends AppWidgetProvider {
     static final Handler ui=new Handler(Looper.getMainLooper());
     static int[] ids(Context c){return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c,Widget.class));}
     @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){Sync.schedule(c,true);}
-    @Override public void onDisabled(Context c){Sync.cancel(c);c.stopService(new Intent(c,Live.class));}
+    @Override public void onDisabled(Context c){stopIfUnused(c);}
+    static boolean hasWidgets(Context c){return ids(c).length>0||DashboardWidget.ids(c).length>0;}
+    static void stopIfUnused(Context c){if(!hasWidgets(c)){Sync.cancel(c);c.stopService(new Intent(c,Live.class));}}
     @Override public void onReceive(Context c,Intent i){
         super.onReceive(c,i);
         if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())&&ids(c).length>0)Sync.schedule(c,true);
@@ -49,6 +51,7 @@ public final class Widget extends AppWidgetProvider {
         c.drawText(s,96,y,p);
     }
     static void render(Context c,List<Portfolio.Face> faces){
+        DashboardWidget.render(c,faces);
         int[] all=ids(c);
         if(all.length==0)return;
         String pkg=c.getPackageName();

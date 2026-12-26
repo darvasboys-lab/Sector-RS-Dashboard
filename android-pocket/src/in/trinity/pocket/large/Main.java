@@ -64,10 +64,15 @@ public final class Main extends Activity {
         }else{
             String site=Feed.server(this);
             line(site,13,0xffadbac9);
-            action("Add to home screen",true,v->{
+            action("Add classic widget",true,v->{
                 AppWidgetManager m=getSystemService(AppWidgetManager.class);
                 if(m.isRequestPinAppWidgetSupported()&&m.requestPinAppWidget(new ComponentName(this,Widget.class),null,null))return;
                 status.setText("Long-press Home → Widgets → Trinity Pocket.");
+            });
+            action("Add dashboard widget",true,v->{
+                AppWidgetManager m=getSystemService(AppWidgetManager.class);
+                if(m.isRequestPinAppWidgetSupported()&&m.requestPinAppWidget(new ComponentName(this,DashboardWidget.class),null,null))return;
+                status.setText("Long-press Home → Widgets → Trinity Pocket Dashboard.");
             });
             action("Refresh now",false,v->sync());
             action("Widget settings",false,v->widgetSettings());
