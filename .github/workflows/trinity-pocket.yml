@@ -72,4 +72,16 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: adb install Trinity-Pocket.apk && adb shell am start -W -n in.trinity.pocket.large/.Main && adb shell dumpsys appwidget > /tmp/pocket-widgets && grep -E 'in\.trinity\.pocket\.large[/].*\.Widget|in\.trinity\.pocket\.large\.Widget' /tmp/pocket-widgets && grep -E 'in\.trinity\.pocket\.large[/].*\.DashboardWidget|in\.trinity\.pocket\.large\.DashboardWidget' /tmp/pocket-widgets
+          script: |
+            adb install Trinity-Pocket.apk
+            adb shell am start -W -n in.trinity.pocket.large/.Main
+            adb shell input keyevent KEYCODE_HOME
+            sleep 3
+            adb shell dumpsys package in.trinity.pocket.large > /tmp/pocket-package
+            cat /tmp/pocket-package
+            grep -F 'DashboardWidget' /tmp/pocket-package
+            grep -E '([./])Widget([[:space:]}]|$)' /tmp/pocket-package
+            adb shell dumpsys appwidget > /tmp/pocket-widgets
+            cat /tmp/pocket-widgets
+            grep -F 'DashboardWidget' /tmp/pocket-widgets
+            grep -E '([./])Widget([[:space:]}]|$)' /tmp/pocket-widgets
