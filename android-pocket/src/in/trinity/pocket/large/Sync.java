@@ -12,7 +12,7 @@ public final class Sync extends JobService {
     }
     static void cancel(Context c){c.getSystemService(JobScheduler.class).cancelAll();}
     @Override public boolean onStartJob(JobParameters args){
-        if(Widget.ids(this).length==0||Live.active)return false;
+        if(!Widget.hasWidgets(this)||Live.active)return false;
         Widget.refresh(this,()->jobFinished(args,false));return true;
     }
     @Override public boolean onStopJob(JobParameters args){return false;}

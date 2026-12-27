@@ -20,6 +20,13 @@ public final class AccountFacesTest {
         live.getJSONObject("quotes").put("ABC",q(105,5,3600));
         faces=AccountFaces.account(a,live,NOW);near(faces.get(0).pct,10);near(faces.get(1).pct,65);
         check(faces.get(0).time.equals("10:30")&&faces.get(1).time.equals("10:30"),"after-hours newer closing quote updates TODAY and TOTAL");
+        // A weekend/holiday with partial quotes must keep the verified last session's mark.
+        Instant weekend=Instant.parse("2026-12-27T03:30:00Z");
+        JSONObject closedLedger=new JSONObject("{inception:'2026-12-21',cash:1000,positions:[{symbol:'ABC',quantity:1,bought:'2026-12-21'}],marks:[{date:'2026-12-24',equity:12345}],transactions:[{type:'capital',date:'2026-12-21',amount:10000}],performance:{since:23.45,lastMove:2.5,curve:[{date:'2026-12-24',index:123.45}]}}");
+        JSONObject partial=new JSONObject("{marketOpen:false,quotes:{}}");
+        List<Portfolio.Face> weekendFaces=AccountFaces.account(closedLedger,partial,weekend);
+        near(weekendFaces.get(0).pct,2.5);near(weekendFaces.get(1).pct,23.45);
+        check(weekendFaces.get(0).time.equals("24 Dec")&&weekendFaces.get(1).time.equals("24 Dec"),"market holiday uses dated verified mark, not fabricated live data");
         JSONObject panel=new JSONObject("{date:'2026-12-22',verified:true,strategy:'trinity-v2-rs40-ema30-075',sessions:['2026-12-21','2026-12-22'],history:{ABC:[['2026-12-21',100,99,98],['2026-12-22',108,105,106]]},prices:{ABC:{fresh:true,close:108,ema20:105,ema30:106}}}");
         JSONObject update=new JSONObject("{state:'CURRENT',target:'2026-12-22',vault:'VERIFIED'}");
         check(AccountFaces.panelOk(panel,update,NOW),"verified panel");
