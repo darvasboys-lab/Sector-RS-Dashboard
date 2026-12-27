@@ -1,0 +1,88 @@
+name: Trinity Pocket signed release
+on:
+  push:
+    branches: [trinity-pocket-release]
+    paths:
+      - 'android-pocket/**'
+      - '.github/workflows/trinity-pocket-release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: trinity-pocket-signed-release
+  cancel-in-progress: false
+jobs:
+  signed:
+    if: github.repository == 'darvasboys-lab/Sector-RS-Dashboard' && github.ref == 'refs/heads/trinity-pocket-release' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: trinity-pocket-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Logic and update selection tests
+        working-directory: android-pocket
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
+          mkdir "$RUNNER_TEMP/classes"
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/json.jar" -d "$RUNNER_TEMP/classes" src/in/trinity/pocket/large/{Portfolio,AccountFaces,Rotation,DashboardModel,DashboardSize,PocketUpdates}.java tests/*.java
+          for suite in PortfolioTest AccountFacesTest DashboardModelTest DashboardSizeTest PocketUpdatesTest; do
+            java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" "in.trinity.pocket.large.$suite"
+          done
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install official Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Verify signing inputs and build
+        working-directory: android-pocket
+        env:
+          POCKET_KEYSTORE_B64: ${{ secrets.POCKET_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.POCKET_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.POCKET_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$POCKET_KEYSTORE_B64" && test -n "$STORE_PASSWORD"
+          [[ "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]]
+          export KEYSTORE="$RUNNER_TEMP/trinity-pocket.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$POCKET_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+          unset POCKET_KEYSTORE_B64
+          bash build.sh
+          CERT=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Trinity-Pocket.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$CERT" = "$EXPECTED_CERT"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Trinity-Pocket.apk | grep -q "^package: name='in.trinity.pocket.large'"
+          sha256sum Trinity-Pocket.apk > Trinity-Pocket.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trinity-Pocket-verified-release
+          path: |
+            android-pocket/Trinity-Pocket.apk
+            android-pocket/Trinity-Pocket.apk.sha256
+          retention-days: 30
+      - name: Publish versioned update
+        working-directory: android-pocket
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          CODE=$(python -c 'import xml.etree.ElementTree as E; print(E.parse("AndroidManifest.xml").getroot().attrib["{http://schemas.android.com/apk/res/android}versionCode"])')
+          VERSION=$(python -c 'import xml.etree.ElementTree as E; print(E.parse("AndroidManifest.xml").getroot().attrib["{http://schemas.android.com/apk/res/android}versionName"])')
+          [[ "$CODE" =~ ^[1-9][0-9]{0,8}$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          TAG="trinity-pocket-build-$CODE"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version already published; increment versionCode rather than overwriting."; exit 1
+          fi
+          gh release create "$TAG" Trinity-Pocket.apk Trinity-Pocket.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Trinity Pocket $VERSION" \
+            --notes "Permanently signed Trinity Pocket app (build $CODE). Android confirms installation." --latest=false

@@ -73,3 +73,11 @@ EMA alerts, and GIFT NIFTY when available. The header's LIVE indicates the
 snapshot was live when drawn; the synced timestamp is authoritative. Dates
 rather than live times expose prior closing data. A red breadth reading means
 below 50%, matching the iOS companion. The new default is a compact 2×2 allocation; launcher-provided dimensions drive a square or tall rendering. Larger wide allocations retain the original wide arrangement. Existing placed widgets may need a one-time long-press and resize, or remove/re-add only the dashboard widget (not the app). Actual cell sizes depend on the launcher. Refresh fetches data; Android requires a same-signature package upgrade to change native layout. No updater downloads executable code from the dashboard.
+
+## Permanent release signing and updates
+
+- Distribution branch: `trinity-pocket-release`. Release job runs only on a push to this branch, not on a pull request. Keep the signing environment limited to this branch. Review every source change before pushing it there.
+- Environment `trinity-pocket-release`: encrypted secrets `POCKET_KEYSTORE_B64` and `POCKET_KEYSTORE_PASSWORD`; variable `POCKET_CERT_SHA256` (public signing certificate fingerprint, lowercase hex, no colons). Do not add private keys, passwords or base64 keys to source, artifacts, chat or logs. Use a secure offline backup outside GitHub if available; GitHub secrets cannot be read back.
+- Signed release workflow verifies the package and signing certificate before publishing only the APK and SHA-256 checksum. The certificate must match every previous permanent release. Never replace the key to resolve a build failure. Increase versionCode and versionName for every release. Tags are `trinity-pocket-build-<versionCode>`.
+- Open the companion and tap **Check app update**. The app reads public release metadata from the specific GitHub repository, without sending account credentials. It offers only a newer stable release with the exact expected APK asset. Android's installer validates the signature and prompts for confirmation. It cannot silently install updates. Widget data refresh remains independent.
+- First installation signed by the permanent key may require removal of the earlier temporary-key build; it resets local login/settings once. All future upgrades signed with the same key retain the package and app data.

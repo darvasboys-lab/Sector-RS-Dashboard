@@ -28,8 +28,8 @@ jobs:
         run: |
           curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$RUNNER_TEMP/json.jar"
           mkdir "$RUNNER_TEMP/classes"
-          javac -encoding UTF-8 -cp "$RUNNER_TEMP/json.jar" -d "$RUNNER_TEMP/classes" src/in/trinity/pocket/large/{Portfolio,AccountFaces,Rotation,DashboardModel,DashboardSize}.java tests/*.java
-          for suite in PortfolioTest AccountFacesTest DashboardModelTest DashboardSizeTest; do
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/json.jar" -d "$RUNNER_TEMP/classes" src/in/trinity/pocket/large/{Portfolio,AccountFaces,Rotation,DashboardModel,DashboardSize,PocketUpdates}.java tests/*.java
+          for suite in PortfolioTest AccountFacesTest DashboardModelTest DashboardSizeTest PocketUpdatesTest; do
             java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" "in.trinity.pocket.large.$suite"
           done
       - name: Verify 2x2 launcher metadata
@@ -54,7 +54,8 @@ jobs:
           export KEYSTORE="$RUNNER_TEMP/pocket-test.jks" STORE_PASSWORD=temporary-test
           keytool -genkeypair -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Trinity Pocket CI Test" -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD"
           bash build.sh
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Trinity-Pocket.apk | grep -E "^package: name='in.trinity.pocket.large' versionCode='5'"
+          CODE=$(python -c 'import xml.etree.ElementTree as E; print(E.parse("AndroidManifest.xml").getroot().attrib["{http://schemas.android.com/apk/res/android}versionCode"])')
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Trinity-Pocket.apk | grep -F "package: name='in.trinity.pocket.large' versionCode='$CODE'"
       - uses: actions/upload-artifact@v4
         with:
           name: Trinity-Pocket-Large-TEST-not-for-production

@@ -100,9 +100,32 @@ public final class Main extends Activity {
                 WebStorage.getInstance().deleteAllData();setup();
             });
         }
+        action("Check app update",false,v->checkAppUpdate((Button)v));
         line("Choose the widget frames and rotation interval in Widget settings. TODAY and TOTAL use your actual cash-flow-adjusted account; optional PF is the original holdings-only daily return. EMA alerts are informational, not trade orders.",14,0xffbdcadb);
         line("Times are IST. A date marks a closing or older reading. A dash means a quote is missing. Android schedules background sync roughly every 15 minutes and may delay it.",13,0xffa1b3c9);
         line("This companion uses its own Trinity sign-in session. Disconnect removes its local session. Your regular Trinity app stays separate.",13,0xffa1b3c9);
+    }
+    void checkAppUpdate(Button button){
+        button.setEnabled(false);button.setText("Checking app version…");
+        new Thread(()->{
+            PocketUpdates.Candidate candidate=null;String error=null;
+            try{candidate=PocketUpdates.check(getPackageManager().getPackageInfo(getPackageName(),0).versionCode);}
+            catch(Exception ignored){error="Could not check GitHub releases. Try again later.";}
+            final PocketUpdates.Candidate update=candidate;final String failure=error;
+            runOnUiThread(()->{
+                if(isDestroyed()||isFinishing()||browser!=null)return;
+                button.setEnabled(true);button.setText("Check app update");
+                AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Trinity Pocket update");
+                if(failure!=null)dialog.setMessage(failure).setPositiveButton("OK",null);
+                else if(update==null)dialog.setMessage("You are on the latest available version.").setPositiveButton("OK",null);
+                else dialog.setMessage("A newer signed build is available (build "+update.code+"). Download it and choose Update in Android. No uninstall is needed for releases signed by the same key.")
+                    .setNegativeButton("Later",null).setPositiveButton("Download update",(d,w)->{
+                        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(update.url)));}
+                        catch(ActivityNotFoundException e){status.setText("No browser is available to open the update.");}
+                    });
+                dialog.show();
+            });
+        },"trinity-app-update").start();
     }
     void widgetSettings(){
         Set<String> selected=new HashSet<>(Feed.prefs(this).getStringSet("frames",Rotation.DEFAULTS));
