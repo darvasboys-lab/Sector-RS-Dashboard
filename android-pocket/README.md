@@ -1,0 +1,63 @@
+# Trinity Pocket Large 1.2
+
+Android 8–15 companion for Aman's existing Trinity Momentum account. Original
+1×1 widget layout, original logo, enlarged scale (1.12× and −4dp translation),
+same package `in.trinity.pocket.large`, version code 3. Separate from web app,
+Telegram, trading executor and original launcher shortcut.
+
+## Setup and preferences
+
+Install a correctly signed APK, open Trinity Pocket Large, connect using your
+usual HTTPS Trinity URL and sign in as Aman. Choose Add to home screen, or
+long-press Home → Widgets → Trinity Pocket Large. Tap the widget to open the
+dashboard. Open the companion (not the dashboard shortcut) → Widget settings
+to select frames and 3, 5 or 10 seconds; 3 seconds is the default. The launcher
+flips pre-rendered cached frames, independent from network refresh. Some
+launchers suspend widget animations; exact timing is not guaranteed.
+
+Defaults: logo, TODAY (actual account daily return), separate frames for
+confirmed open holdings, BREADTH, HEALTH, TOTAL (cash-flow-adjusted since
+inception), and GIFT NIFTY when the existing provider supplies an off-hours
+quote. EMA warning priority is on: confirmed close breaks or current provisional
+EMA touches/breaks alternate with normal faces. EMA warnings are informational,
+never a trade instruction. Optional PF preserves the old value-weighted daily
+holdings-only basket (excluding cash, fees and realized trades). Grey dots are
+unfilled/unknown slots; red means below/touch or confirmed break; green means
+above the active EMA. Health follows actual open holdings, not watchlists.
+
+TODAY/TOTAL follow the ledger's start-of-day flow convention and verified
+close curve, not an average of stock returns. Date/time labels are IST and
+indicate the quote/close used, not the display time. Unavailable values show
+a dash; unverified EMA readings are grey. A dated prior close is not today's
+live return. GIFT is omitted if the upstream feed has no qualifying quote;
+this backend does not serve GIFT during the regular NSE session.
+
+## Privacy and refresh
+
+All requests are read-only with the existing isolated Aman session. No
+credentials, account data or signing keys are in this source. No watchlist,
+recommendations or simulated positions in native holding frames. Cache is in
+memory and rendered to the launcher; anyone seeing the screen can see it.
+Privacy/disconnect immediately clear widget data and suppress late responses.
+Default Android JobScheduler refresh ~15 minutes, which Android can defer.
+Manual Refresh now and the original opt-in 1-minute foreground sync for up
+to two hours remain. Rotation causes no requests. A previously rendered
+frame can remain on a launcher until refresh; its timestamp is authoritative.
+
+## Build and checks
+
+JDK 21, zip, Android SDK platform 35, build-tools 35.0.0. Export
+ANDROID_HOME, KEYSTORE, STORE_PASSWORD, then run `bash build.sh`.
+The filename is Trinity-Pocket.apk; ID is the Large variant. To update the
+previous installed Large APK without reinstalling, the original signing key
+is required. Do not commit signing secrets. The CI-generated smoke-test APK
+uses a temporary key, is not an in-place upgrade, and is not a production
+release.
+
+Logic tests (org.json 20240303) cover existing portfolio math and new account
+returns, EMA switch/close priority, stale/coverage guards, GIFT, selection and
+privacy. The Android CI workflow compiles, verifies the temporary APK and
+smoke-tests app launch/provider registration on Android 15. Actual rotation
+and clock/size on the intended phone launcher require device verification.
+Web backend uses existing read-only endpoints; no server deployment or
+production credentials change is required.
