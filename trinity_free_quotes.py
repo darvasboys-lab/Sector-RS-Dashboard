@@ -247,6 +247,25 @@ def google(wanted,now,opened):
                 chunks.append(chunk)
             return google_csv(b"".join(chunks).decode("utf-8-sig"),now,opened,wanted)
     except (requests.RequestException,ValueError,UnicodeError):return {}
+def panel_prev_close(symbol,quote_date):
+    """Return verified previous-session close from trinity_v2_panel_data.js when available."""
+    if symbol in (INDEX,MID):return None
+    try:
+        from trinity_sessions import previous
+        expected=str(previous(quote_date))
+        raw=(ROOT/"trinity_v2_panel_data.js").read_text(encoding="utf-8")
+        m=re.search(r"=\s*(\{.*\})\s*;?\s*$",raw,re.S)
+        if not m:return None
+        panel=json.loads(m.group(1))
+        if panel.get("date")!=expected or panel.get("verified") is not True or panel.get("retained"):
+            return None
+        if symbol in (panel.get("adjustedSymbols") or []):return None
+        entry=(panel.get("prices") or {}).get(symbol) or {}
+        if entry.get("fresh") is not True:return None
+        c=num(entry.get("close"))
+        return c if c and c>0 else None
+    except Exception:
+        return None
 def yahoo(wanted,now,opened):
     import yfinance as yf
     from concurrent.futures import ThreadPoolExecutor
@@ -268,11 +287,19 @@ def yahoo(wanted,now,opened):
                 try:q.update(recent_minute_low(history["Low"].reindex(bars.index),datetime.now(IST),t))
                 except (KeyError,ValueError,TypeError,AttributeError):pass
             key=(s,t.date().isoformat());prev=DAILY.get(key);close_day=None
+            if prev is None:
+                prev=panel_prev_close(s,t.date())
+                if prev:DAILY[key]=prev
             if prev is None or not opened:
                 try:
                     hist=ticker.history(period="5d",interval="1d",auto_adjust=False,timeout=8,raise_errors=True)["Close"].dropna()
                     if prev is None:
-                        vals=[num(v) for d,v in hist.items() if d.date()<t.date()]
+                        try:
+                            from trinity_sessions import previous
+                            expected_prev=str(previous(t.date()))
+                            vals=[num(v) for d,v in hist.items() if d.date().isoformat()==expected_prev]
+                        except Exception:
+                            vals=[num(v) for d,v in hist.items() if d.date()<t.date()]
                         if vals and vals[-1] and vals[-1]>0:prev=vals[-1];DAILY[key]=prev
                     if not opened and (t.date()<now.date() or now.time()>=clocktime(15,30)):
                         same=[num(v) for d,v in hist.items() if d.date()==t.date()]
