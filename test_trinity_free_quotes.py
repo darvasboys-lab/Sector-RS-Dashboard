@@ -81,6 +81,56 @@ class FreeQuoteTests(unittest.TestCase):
         with patch.dict(sys.modules,{"yfinance":fake_yf}),patch.object(f,"DAILY",{}):
             opened=f.yahoo(["SAILIFE"],now_open,True)["SAILIFE"]
             self.assertEqual(opened["price"],2200.0)
+    def test_yahoo_prev_close_prefers_verified_panel(self):
+        import json, pandas as pd, sys, tempfile
+        from pathlib import Path
+        m_idx=pd.DatetimeIndex([datetime(2026,12,29,11,10,tzinfo=f.IST)])
+        # Yahoo 1d missing 2026-12-28 (jumps from 2026-12-24 to 2026-12-29)
+        d_idx=pd.DatetimeIndex([datetime(2026,12,24,tzinfo=f.IST),datetime(2026,12,29,tzinfo=f.IST)])
+        m_df=pd.DataFrame({"Close":[1600.6],"Low":[1595.0]},index=m_idx)
+        d_df=pd.DataFrame({"Close":[1563.7,1600.6]},index=d_idx)
+        fake_ticker=Mock()
+        fake_ticker.history.side_effect=lambda **kw:m_df if kw.get("interval")=="1m" else d_df
+        fake_yf=Mock();fake_yf.Ticker.return_value=fake_ticker
+        now_open=datetime(2026,12,29,11,10,30,tzinfo=f.IST)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            panel={"date":"2026-12-28","verified":True,"adjustedSymbols":[],"prices":{"MEDANTA":{"close":1591.5,"fresh":True}}}
+            (root/"trinity_v2_panel_data.js").write_text("window.STRATEGY_G_PANEL_DATA="+json.dumps(panel)+";",encoding="utf-8")
+            with patch.object(f,"ROOT",root),patch.dict(sys.modules,{"yfinance":fake_yf}),patch.object(f,"DAILY",{}):
+                res=f.yahoo(["MEDANTA"],now_open,True)["MEDANTA"]
+                self.assertEqual(res["price"],1600.6)
+                self.assertAlmostEqual(res["changePct"],(1600.6/1591.5-1)*100,places=6)
+    def test_yahoo_prev_close_rejects_stale_yahoo_bar(self):
+        import json, pandas as pd, sys, tempfile
+        from pathlib import Path
+        m_idx=pd.DatetimeIndex([datetime(2026,12,29,11,10,tzinfo=f.IST)])
+        d_idx=pd.DatetimeIndex([datetime(2026,12,24,tzinfo=f.IST),datetime(2026,12,29,tzinfo=f.IST)])
+        m_df=pd.DataFrame({"Close":[1600.6],"Low":[1595.0]},index=m_idx)
+        d_df=pd.DataFrame({"Close":[1563.7,1600.6]},index=d_idx)
+        fake_ticker=Mock()
+        fake_ticker.history.side_effect=lambda **kw:m_df if kw.get("interval")=="1m" else d_df
+        fake_yf=Mock();fake_yf.Ticker.return_value=fake_ticker
+        now_open=datetime(2026,12,29,11,10,30,tzinfo=f.IST)
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(f,"ROOT",Path(tmp)),patch.dict(sys.modules,{"yfinance":fake_yf}),patch.object(f,"DAILY",{}):
+                res=f.yahoo(["MEDANTA"],now_open,True)["MEDANTA"]
+                self.assertEqual(res["price"],1600.6)
+                self.assertIsNone(res["changePct"])
+    def test_panel_prev_close_guards(self):
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for bad in (
+                {"date":"2026-12-28","verified":False,"prices":{"MEDANTA":{"close":1591.5,"fresh":True}}},
+                {"date":"2026-12-28","verified":True,"retained":True,"prices":{"MEDANTA":{"close":1591.5,"fresh":True}}},
+                {"date":"2026-12-28","verified":True,"adjustedSymbols":["MEDANTA"],"prices":{"MEDANTA":{"close":1591.5,"fresh":True}}},
+                {"date":"2026-12-24","verified":True,"prices":{"MEDANTA":{"close":1591.5,"fresh":True}}},
+            ):
+                (root/"trinity_v2_panel_data.js").write_text("window.STRATEGY_G_PANEL_DATA="+json.dumps(bad)+";",encoding="utf-8")
+                with patch.object(f,"ROOT",root):
+                    self.assertIsNone(f.panel_prev_close("MEDANTA",datetime(2026,12,29,tzinfo=f.IST).date()))
     def test_private_files(self):
         self.assertIsNotNone(f.static_path("/trinity_v2_free_quotes.js"))
         self.assertIsNotNone(f.static_path("/trinity_performance.css"))
