@@ -142,6 +142,7 @@ def test(browser,web,width,require_rs50=False):
         assert page.locator("#tmCmp").is_visible()
     rows=[]
     home_header=None
+    home_chrome=None
     for cycle in range(4):
         for name in PAGES:
             page.evaluate("name=>location.hash=name",name)
@@ -169,7 +170,17 @@ def test(browser,web,width,require_rs50=False):
                   const tabs=[...document.querySelectorAll('#tmSub button')];
                   const box=el=>el.getBoundingClientRect();
                   const replay=['#modeBtn','#prevBtn','#dateSelect','#nextBtn','#latestBtn'].map(s=>rect(s));
-                  return {header:[h.width,h.height], badge:!!document.querySelector('#tmMarketSession')?.getClientRects().length,
+                  const style=(el,keys,pseudo=null)=>keys.map(k=>getComputedStyle(el,pseudo).getPropertyValue(k));
+                  const header=document.querySelector('#tmNav'), nav=header.querySelector('nav');
+                  const surface=['background-color','background-image','box-shadow','border-radius','border-top-width','border-top-color','padding-top','padding-right','padding-bottom','padding-left'];
+                  const n=box(nav);
+                  const shared={header:style(header,surface),nav:style(nav,surface),
+                    before:style(nav,['content','background-color','box-shadow','border-radius'],'::before'),
+                    navRect:[n.left,n.top,n.width,n.height].map(Math.round),
+                    active:style(nav.querySelector('button[aria-current]'),['background-color','color','font-size','font-weight','gap','padding','border-radius']),
+                    body:style(document.body,['padding-top','padding-right','padding-bottom','padding-left','background-color','background-image','background-attachment','font-family']),
+                    scroll:style(document.documentElement,['scroll-padding-top','scroll-padding-bottom'])};
+                  return {shared,header:[h.width,h.height], badge:!!document.querySelector('#tmMarketSession')?.getClientRects().length,
                     statusHidden:!document.querySelector('#tmSite').getClientRects().length&&!document.querySelector('#tmCmp').getClientRects().length,
                     cmpLine:(()=>{const c=rect('#tmCmpMobile'), badge=rect('#tmMarketSession'), brand=rect('#tmNav>strong');return {visible:c.width>0&&c.height>0,below:c.top>=badge.bottom-1,inside:c.left>=h.left&&c.right<=h.right&&c.bottom<=h.bottom,clear:brand.right<=c.left+1,text:document.getElementById('tmCmpMobile').textContent}})(),
                     tabY:tabs.map(b=>box(b).top), nonselectable:tabs.every(b=>getComputedStyle(b).userSelect==='none'),
@@ -178,6 +189,12 @@ def test(browser,web,width,require_rs50=False):
                 }""")
                 if name=="home":
                     home_header=chrome["header"]
+                    home_chrome=chrome["shared"]
+                expected=home_chrome
+                if name=="account":
+                    # Existing Portfolio Overview intentionally uses an opaque header.
+                    expected={**home_chrome,"header":["rgb(255, 255, 255)",*home_chrome["header"][1:]]}
+                assert chrome["shared"]==expected, (name,expected,chrome["shared"])
                 assert home_header and all(abs(a-b)<=1 for a,b in zip(chrome["header"],home_header)), (name,home_header,chrome)
                 assert chrome["badge"] and chrome["statusHidden"], (name,chrome)
                 cmp=chrome["cmpLine"]
