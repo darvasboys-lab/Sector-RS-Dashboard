@@ -1,0 +1,134 @@
+name: Dashboard Production Operations
+run-name: ${{ inputs.action }} | ${{ inputs.commit_sha || inputs.unit }} | ${{ inputs.reason }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Production operation
+        required: true
+        type: choice
+        options: [verify_live, deploy_release, rollback_release, restart_safe_unit, run_backup]
+      commit_sha:
+        description: Full Dashboard SHA-1 for deploy_release only
+        type: string
+        default: ''
+      unit:
+        description: Service for restart_safe_unit only
+        type: choice
+        options: ['', trinity-quotes.service, trinity-telegram.service, trinity-refresh.service]
+      reason:
+        description: Short operational reason (public, never include secrets)
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: trinity-dashboard-production
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'darvasboys-lab/Sector-RS-Dashboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      command: ${{ steps.validate.outputs.command }}
+    steps:
+      - name: Check operation, main ancestry, CI and manifest
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          SHA: ${{ inputs.commit_sha }}
+          UNIT: ${{ inputs.unit }}
+          REASON: ${{ inputs.reason }}
+        shell: python
+        run: |
+          import json, os, re, subprocess
+          action, sha, unit, reason = (os.environ[k] for k in ('ACTION','SHA','UNIT','REASON'))
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+          def api(path, raw=False):
+              args = ['gh','api']
+              if raw:
+                  args += ['-H','Accept: application/vnd.github.raw+json']
+              return json.loads(subprocess.check_output(args + ['repos/darvasboys-lab/Sector-RS-Dashboard/' + path]))
+          require(re.fullmatch(r'[A-Za-z0-9 .,_#-]{5,120}', reason) and len(reason.strip()) >= 5, 'Invalid reason')
+          cmd = action
+          if action == 'deploy_release':
+              require(not unit and re.fullmatch('[0-9a-f]{40}', sha), 'Expected full SHA only')
+              require(api('compare/'+sha+'...main')['status'] in ('ahead','identical'), 'Outside main history')
+              runs = api('actions/workflows/trinity-ci.yml/runs?event=push&branch=main&head_sha='+sha)['workflow_runs']
+              require(runs, 'Missing CI')
+              r = runs[0]
+              require(r['head_sha']==sha and r['head_branch']=='main' and r['event']=='push'
+                      and r['status']=='completed' and r['conclusion']=='success', 'CI gate failed')
+              files = api('contents/ops/v2-release.json?ref='+sha, True)['files']
+              require(isinstance(files,dict) and len(files)==61, 'Expected 61 entries')
+              for path, digest in files.items():
+                  require(re.fullmatch('[A-Za-z0-9_./-]+', path)
+                          and not set(path.split('/')).intersection({'','.','..'})
+                          and re.fullmatch('[a-f0-9]{64}', digest), 'Invalid manifest')
+              print('Verified', sha, 'CI run', r['id'])
+              cmd += ' '+sha
+          elif action == 'restart_safe_unit':
+              require(not sha and unit in ('trinity-quotes.service','trinity-telegram.service','trinity-refresh.service'), 'Invalid unit')
+              cmd += ' '+unit
+          else:
+              require(action in ('verify_live','rollback_release','run_backup') and not sha and not unit, 'Invalid operation')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('command='+cmd, file=f)
+
+  execute:
+    needs: preflight
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'darvasboys-lab/Sector-RS-Dashboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          create_credentials_file: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Invoke forced SSH command through IAP
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.TRINITY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.TRINITY_KNOWN_HOSTS }}
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          ZONE: ${{ vars.GCP_ZONE }}
+          COMMAND: ${{ needs.preflight.outputs.command }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$PROJECT" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]]
+          [[ "$ZONE" =~ ^[a-z][a-z0-9-]+$ ]]
+          [[ -n "$DEPLOY_KEY" && -n "$KNOWN_HOSTS" && -n "$COMMAND" ]]
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          unset DEPLOY_KEY KNOWN_HOSTS
+          ssh -F /dev/null -T -i "$dir/key" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ForwardAgent=no \
+            -o StrictHostKeyChecking=yes -o HostKeyAlias=trinity-production \
+            -o UserKnownHostsFile="$dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=30 -o ServerAliveInterval=20 \
+            -o "ProxyCommand=gcloud compute start-iap-tunnel trinity-production 22 --listen-on-stdin --project=$PROJECT --zone=$ZONE --verbosity=error" \
+            dbot0258@trinity-production "$COMMAND"
