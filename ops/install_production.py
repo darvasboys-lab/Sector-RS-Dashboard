@@ -22,7 +22,7 @@ FILES = {
     "ops/phase7.sh": "c4d10619fc2345e97b4dcd7243040d027df360b4b788024726bae3b03420e083",
     "ops/production.py": "691b15f69f5010cdbe5015402c2cbb57f652fa73e27fdaa28393b88bb8322969",
     "ops/telegram_audit.py": "31c41b67de33012957406127315a4256a5afb5bf9b3854acefd77c54690e05b9",
-    "ops/test_v2_browser.py": "39b6c97958e4f8c8d4daa7558d011198b0a797541e47c71c27a455d6f9e6c1d2",
+    "ops/test_v2_browser.py": "47f1aca3d129afaec90b65f41eff3dcd76376ba940f56c627f69bb7f6506de2c",
     "ops/test_v2_offline.sh": "a16455b8bdde854c5539975e5e183ee37ae7223cded7dceb53e391b7e5d3918d",
     "ops/trinity_fast.py": "168fe27716421c29bd0a9f123b67a61a486f298d32cc100358fecc747e28f33e",
     "ops/trinity-http.nginx.conf": "a16e27eeb46b51f7a2e252386261712e80a0cde1fb2d5f28464b4b5ccbd9ca59",

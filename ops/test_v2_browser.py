@@ -164,6 +164,9 @@ def test(browser,web,width,require_rs50=False):
                     or result[6] or result[7]>1 or result[8]!=(name=="more")):
                 errors.append((width,cycle,name,result))
             if width<=900:
+                # Compare settled styles, not intermediate active-tab transition colors.
+                page.wait_for_function("""() => [...document.querySelectorAll('#tmNav nav button')]
+                    .every(button=>button.getAnimations().every(animation=>animation.playState!=='running'))""")
                 chrome=page.evaluate("""() => {
                   const rect=s=>document.querySelector(s).getBoundingClientRect();
                   const h=rect('#tmNav'), row=document.querySelector('#tmSub .tm-sub-row');
